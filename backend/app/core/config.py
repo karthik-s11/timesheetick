@@ -4,8 +4,7 @@ from typing import Optional
 
 class Settings(BaseSettings):
     # Database
-    DATABASE_URL: str = "postgresql://postgres.vjjbjyllpedhgtrzivdd:ZVgFoLjzTk8dL4rj@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres
-"
+    DATABASE_URL: str = "postgresql://postgres.vjjbjyllpedhgtrzivdd:ZVgFoLjzTk8dL4rj@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres"
     
     # JWT
     SECRET_KEY: str = "G7vI0lPoOaCe-a8KKPhvs_NjuL6V6NNhEGPB7saywxE"
