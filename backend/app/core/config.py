@@ -1,9 +1,9 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
-
 
 class Settings(BaseSettings):
     # Database
+    # We use Optional so it doesn't crash if the env var is missing during a local test
     DATABASE_URL: str = "postgresql://postgres.vjjbjyllpedhgtrzivdd:ZVgFoLjzTk8dL4rj@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres"
     
     # JWT
@@ -24,9 +24,11 @@ class Settings(BaseSettings):
     # Environment
     ENVIRONMENT: str = "development"
     
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
-
+    # Pydantic V2 Configuration
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        case_sensitive=True,
+        extra="ignore"  # <--- THIS prevents the "Extra inputs are not permitted" error
+    )
 
 settings = Settings()
