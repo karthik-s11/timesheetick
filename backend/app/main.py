@@ -51,6 +51,28 @@ async def health():
     return {"status": "healthy"}
 
 
+# Temporary endpoint to fix malformed password hash for admin user
+@app.post("/api/reset-admin")
+async def reset_admin_password():
+    from app.core.database import SessionLocal
+    from app.core.security import hash_password
+    from app.models.models import User
+    
+    db = SessionLocal()
+    try:
+        admin = db.query(User).filter(User.email == "admin@tickmarks.com").first()
+        if not admin:
+            return {"message": "Admin user not found"}
+        
+        admin.password_hash = hash_password("Admin@123")
+        admin.email_verified = True
+        admin.status = True
+        db.commit()
+        return {"message": "Admin password reset successfully"}
+    finally:
+        db.close()
+
+
 # Seed endpoint for initial setup
 @app.post("/api/seed")
 async def seed_database():
