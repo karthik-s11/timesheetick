@@ -1,0 +1,234 @@
+import asyncio
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
+from typing import Optional
+import aiosmtplib
+from datetime import datetime
+from app.core.config import settings
+
+
+class EmailService:
+    def __init__(self):
+        self.host = settings.SMTP_HOST
+        self.port = settings.SMTP_PORT
+        self.username = settings.SMTP_USER
+        self.password = settings.SMTP_PASSWORD
+        self.from_email = settings.SMTP_FROM
+        self.frontend_url = settings.FRONTEND_URL
+
+    async def send_email(
+        self,
+        to_email: str,
+        subject: str,
+        html_content: str,
+        text_content: Optional[str] = None
+    ) -> bool:
+        """Send an email using SMTP."""
+        if not self.username or not self.password:
+            print(f"Email not configured. Would send to {to_email}: {subject}")
+            return False
+
+        message = MIMEMultipart("alternative")
+        message["From"] = self.from_email
+        message["To"] = to_email
+        message["Subject"] = subject
+
+        if text_content:
+            message.attach(MIMEText(text_content, "plain"))
+        message.attach(MIMEText(html_content, "html"))
+
+        try:
+            await aiosmtplib.send(
+                message,
+                hostname=self.host,
+                port=self.port,
+                username=self.username,
+                password=self.password,
+                start_tls=True
+            )
+            return True
+        except Exception as e:
+            print(f"Failed to send email: {e}")
+            return False
+
+    async def send_verification_email(self, email: str, name: str, token: str) -> bool:
+        """Send email verification link."""
+        verification_url = f"{self.frontend_url}/verify-email?token={token}"
+        
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Welcome to Tickmarks TimeTracker</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {name},</p>
+                <p style="font-size: 16px; color: #334155;">Thank you for registering with Tickmarks TimeTracker. Please verify your email address by clicking the button below:</p>
+                <div style="text-align: center; margin: 30px 0;">
+                    <a href="{verification_url}" style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); color: white; padding: 15px 40px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Verify Email Address</a>
+                </div>
+                <p style="font-size: 14px; color: #64748b;">Or copy and paste this link into your browser:</p>
+                <p style="font-size: 12px; color: #0d9488; word-break: break-all;">{verification_url}</p>
+                <p style="font-size: 14px; color: #64748b; margin-top: 30px;">This link will expire in 24 hours. If you did not create an account, you can safely ignore this email.</p>
+            </div>
+            <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
+                <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
+            </div>
+        </body>
+        </html>
+        """
+        
+        text_content = f"""
+        Welcome to Tickmarks TimeTracker
+        
+        Hello {name},
+        
+        Thank you for registering. Please verify your email by visiting:
+        {verification_url}
+        
+        This link will expire in 24 hours.
+        """
+        
+        return await self.send_email(
+            to_email=email,
+            subject="Verify Your Email - Tickmarks TimeTracker",
+            html_content=html_content,
+            text_content=text_content
+        )
+
+    async def send_weekly_report(
+        self,
+        manager_email: str,
+        manager_name: str,
+        pending_entries: list,
+        week_start: str,
+        week_end: str
+    ) -> bool:
+        """Send weekly pending time entries report to manager."""
+        
+        entries_html = ""
+        total_hours = 0
+        
+        for entry in pending_entries:
+            total_hours += float(entry.get('hours', 0))
+            entries_html += f"""
+            <tr>
+                <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">{entry.get('user_name', 'N/A')}</td>
+                <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">{entry.get('project_name', 'N/A')}</td>
+                <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">{entry.get('work_date', 'N/A')}</td>
+                <td style="padding: 12px; border-bottom: 1px solid #e2e8f0; text-align: center;">{entry.get('hours', 0)}</td>
+                <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">{entry.get('notes', '')}</td>
+            </tr>
+            """
+        
+        approvals_url = f"{self.frontend_url}/approvals"
+        
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px;">
+            <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Weekly Time Entries Report</h1>
+                <p style="color: rgba(255,255,255,0.9); margin-top: 10px;">{week_start} to {week_end}</p>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {manager_name},</p>
+                <p style="font-size: 16px; color: #334155;">You have <strong>{len(pending_entries)} time entries</strong> totaling <strong>{total_hours:.2f} hours</strong> pending approval for the past week:</p>
+                
+                <table style="width: 100%; border-collapse: collapse; margin: 20px 0; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+                    <thead>
+                        <tr style="background: #0d9488;">
+                            <th style="padding: 12px; color: white; text-align: left;">Employee</th>
+                            <th style="padding: 12px; color: white; text-align: left;">Project</th>
+                            <th style="padding: 12px; color: white; text-align: left;">Date</th>
+                            <th style="padding: 12px; color: white; text-align: center;">Hours</th>
+                            <th style="padding: 12px; color: white; text-align: left;">Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {entries_html}
+                    </tbody>
+                </table>
+                
+                <div style="text-align: center; margin: 30px 0;">
+                    <a href="{approvals_url}" style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); color: white; padding: 15px 40px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Review & Approve Time Entries</a>
+                </div>
+                
+                <p style="font-size: 14px; color: #64748b; margin-top: 20px;">Please review and approve or reject these entries at your earliest convenience.</p>
+            </div>
+            <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
+                <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
+                <p>This is an automated message from the TimeTracker system.</p>
+            </div>
+        </body>
+        </html>
+        """
+        
+        return await self.send_email(
+            to_email=manager_email,
+            subject=f"Weekly Time Entries Pending Approval ({week_start} - {week_end})",
+            html_content=html_content
+        )
+
+    async def send_approval_notification(
+        self,
+        employee_email: str,
+        employee_name: str,
+        entry_details: dict,
+        status: str,
+        rejection_reason: Optional[str] = None
+    ) -> bool:
+        """Send notification when time entry is approved or rejected."""
+        
+        status_color = "#10b981" if status == "APPROVED" else "#ef4444"
+        status_text = "Approved" if status == "APPROVED" else "Rejected"
+        
+        rejection_html = ""
+        if rejection_reason:
+            rejection_html = f"""
+            <div style="background: #fef2f2; border-left: 4px solid #ef4444; padding: 15px; margin: 20px 0; border-radius: 4px;">
+                <p style="margin: 0; color: #991b1b; font-weight: bold;">Rejection Reason:</p>
+                <p style="margin: 5px 0 0 0; color: #7f1d1d;">{rejection_reason}</p>
+            </div>
+            """
+        
+        resubmit_info = ""
+        if status == "REJECTED":
+            resubmit_info = f"""
+            <p style="font-size: 14px; color: #334155;">You can resubmit this time entry with corrected information from your timesheet page.</p>
+            """
+        
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Time Entry {status_text}</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {employee_name},</p>
+                <p style="font-size: 16px; color: #334155;">Your time entry has been <strong style="color: {status_color};">{status_text.lower()}</strong>:</p>
+                
+                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Project:</strong> {entry_details.get('project_name', 'N/A')}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Date:</strong> {entry_details.get('work_date', 'N/A')}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Hours:</strong> {entry_details.get('hours', 0)}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Notes:</strong> {entry_details.get('notes', 'None')}</p>
+                </div>
+                
+                {rejection_html}
+                {resubmit_info}
+            </div>
+            <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
+                <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
+            </div>
+        </body>
+        </html>
+        """
+        
+        return await self.send_email(
+            to_email=employee_email,
+            subject=f"Time Entry {status_text} - Tickmarks TimeTracker",
+            html_content=html_content
+        )
+
+
+email_service = EmailService()

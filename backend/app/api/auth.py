@@ -1,0 +1,211 @@
+from datetime import datetime, timedelta
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from sqlalchemy.orm import Session
+from app.core.database import get_db
+from app.core.security import hash_password, verify_password, create_access_token, decode_access_token
+from app.core.config import settings
+from app.models.models import User, Role, UserRole
+from app.schemas.schemas import (
+    LoginRequest, RegisterRequest, LoginResponse, UserProfileResponse, 
+    TokenResponse, APIResponse
+)
+from app.services.email_service import email_service
+import secrets
+
+router = APIRouter(prefix="/auth", tags=["Authentication"])
+security = HTTPBearer()
+
+
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+) -> User:
+    token = credentials.credentials
+    payload = decode_access_token(token)
+    if not payload:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token"
+        )
+    
+    user_id = payload.get("sub")
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token payload"
+        )
+    
+    user = db.query(User).filter(User.id == int(user_id)).first()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found"
+        )
+    
+    return user
+
+
+def get_user_profile(user: User, db: Session) -> dict:
+    """Build user profile response with roles."""
+    manager_name = None
+    if user.parent_id:
+        manager = db.query(User).filter(User.id == user.parent_id).first()
+        if manager:
+            manager_name = manager.name
+    
+    roles = []
+    for role in user.roles:
+        roles.append({"id": str(role.id), "value": role.name})
+    
+    return {
+        "id": user.id,
+        "name": user.name,
+        "email": user.email,
+        "status": user.status,
+        "parent_id": user.parent_id,
+        "manager_name": manager_name,
+        "created_at": user.created_at.isoformat(),
+        "roles": roles
+    }
+
+
+@router.post("/login", response_model=LoginResponse)
+async def login(request: LoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.email == request.email).first()
+    
+    if not user or not verify_password(request.password, user.password_hash):
+        return LoginResponse(
+            status="error",
+            statusCode=401,
+            message="Invalid email or password",
+            data=None,
+            errors=["Invalid email or password"]
+        )
+    
+    if not user.status:
+        return LoginResponse(
+            status="error",
+            statusCode=403,
+            message="Account is deactivated",
+            data=None,
+            errors=["Account is deactivated"]
+        )
+    
+    if not user.email_verified:
+        return LoginResponse(
+            status="error",
+            statusCode=403,
+            message="Please verify your email address",
+            data=None,
+            errors=["Email not verified"]
+        )
+    
+    access_token = create_access_token(data={"sub": str(user.id)})
+    profile = get_user_profile(user, db)
+    
+    return LoginResponse(
+        status="success",
+        statusCode=200,
+        message="Login successful",
+        data=TokenResponse(token=access_token, profile=profile),
+        errors=[]
+    )
+
+
+@router.post("/register", response_model=LoginResponse)
+async def register(request: RegisterRequest, db: Session = Depends(get_db)):
+    # Check if email exists
+    existing_user = db.query(User).filter(User.email == request.email).first()
+    if existing_user:
+        return LoginResponse(
+            status="error",
+            statusCode=400,
+            message="Email already registered",
+            data=None,
+            errors=["Email already registered"]
+        )
+    
+    # Create user
+    user = User(
+        name=request.name,
+        email=request.email,
+        password_hash=hash_password(request.password),
+        status=True,
+        parent_id=request.parent_id,
+        email_verified=False,
+        verification_token=secrets.token_urlsafe(32)
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    
+    # Assign roles
+    if request.roles:
+        for role_name in request.roles:
+            role = db.query(Role).filter(Role.name == role_name).first()
+            if role:
+                user_role = UserRole(user_id=user.id, role_id=role.id)
+                db.add(user_role)
+    else:
+        # Default role is Member
+        member_role = db.query(Role).filter(Role.name == "Member").first()
+        if member_role:
+            user_role = UserRole(user_id=user.id, role_id=member_role.id)
+            db.add(user_role)
+    
+    db.commit()
+    
+    # Send verification email
+    await email_service.send_verification_email(
+        email=user.email,
+        name=user.name,
+        token=user.verification_token
+    )
+    
+    return LoginResponse(
+        status="success",
+        statusCode=201,
+        message="Registration successful. Please check your email to verify your account.",
+        data=None,
+        errors=[]
+    )
+
+
+@router.get("/verify-email")
+async def verify_email(token: str, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.verification_token == token).first()
+    
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid verification token"
+        )
+    
+    user.email_verified = True
+    user.verification_token = None
+    db.commit()
+    
+    return {"message": "Email verified successfully"}
+
+
+@router.post("/resend-verification")
+async def resend_verification(email: str, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.email == email).first()
+    
+    if not user:
+        return {"message": "If the email exists, a verification link has been sent."}
+    
+    if user.email_verified:
+        return {"message": "Email is already verified."}
+    
+    user.verification_token = secrets.token_urlsafe(32)
+    db.commit()
+    
+    await email_service.send_verification_email(
+        email=user.email,
+        name=user.name,
+        token=user.verification_token
+    )
+    
+    return {"message": "Verification email sent."}

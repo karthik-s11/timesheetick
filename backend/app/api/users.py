@@ -1,0 +1,304 @@
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, status, Query
+from sqlalchemy.orm import Session
+from app.core.database import get_db
+from app.api.auth import get_current_user
+from app.models.models import User, Role, UserRole
+from app.schemas.schemas import (
+    UserCreate, UserUpdate, UserResponse, APIResponse, RoleValueResponse
+)
+
+router = APIRouter(prefix="/users", tags=["Users"])
+
+
+def check_admin_or_manager(user: User) -> bool:
+    return any(role.name in ["Admin", "Manager"] for role in user.roles)
+
+
+def check_admin(user: User) -> bool:
+    return any(role.name == "Admin" for role in user.roles)
+
+
+def build_user_response(user: User, db: Session) -> dict:
+    manager_name = None
+    if user.parent_id:
+        manager = db.query(User).filter(User.id == user.parent_id).first()
+        if manager:
+            manager_name = manager.name
+    
+    roles = [{"id": str(r.id), "value": r.name} for r in user.roles]
+    
+    return {
+        "id": user.id,
+        "name": user.name,
+        "email": user.email,
+        "status": user.status,
+        "parent_id": user.parent_id,
+        "manager_name": manager_name,
+        "created_at": user.created_at.isoformat(),
+        "roles": roles
+    }
+
+
+@router.get("/me")
+async def get_current_user_info(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    return {
+        "status": "success",
+        "statusCode": 200,
+        "message": "Current user info retrieved",
+        "data": build_user_response(current_user, db),
+        "errors": []
+    }
+
+
+@router.get("")
+async def list_users(
+    page: int = Query(1, ge=1),
+    size: int = Query(100, ge=1, le=100),
+    status_filter: Optional[bool] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if not check_admin_or_manager(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin or Manager access required"
+        )
+    
+    query = db.query(User)
+    
+    if status_filter is not None:
+        query = query.filter(User.status == status_filter)
+    
+    total = query.count()
+    users = query.offset((page - 1) * size).limit(size).all()
+    
+    return {
+        "status": "success",
+        "statusCode": 200,
+        "message": "Users retrieved successfully",
+        "data": {
+            "users": [build_user_response(u, db) for u in users],
+            "total": total,
+            "page": page,
+            "size": size
+        },
+        "errors": []
+    }
+
+
+@router.post("")
+async def create_user(
+    request: UserCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if not check_admin(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin access required"
+        )
+    
+    # Check email exists
+    existing = db.query(User).filter(User.email == request.email).first()
+    if existing:
+        return {
+            "status": "error",
+            "statusCode": 400,
+            "message": "Email already registered",
+            "data": None,
+            "errors": ["Email already registered"]
+        }
+    
+    from app.core.security import hash_password
+    user = User(
+        name=request.name,
+        email=request.email,
+        password_hash=hash_password(request.password),
+        status=True,
+        parent_id=request.parent_id
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    
+    # Assign roles
+    for role_name in request.roles:
+        role = db.query(Role).filter(Role.name == role_name).first()
+        if role:
+            user_role = UserRole(user_id=user.id, role_id=role.id)
+            db.add(user_role)
+    
+    if not request.roles:
+        member_role = db.query(Role).filter(Role.name == "Member").first()
+        if member_role:
+            user_role = UserRole(user_id=user.id, role_id=member_role.id)
+            db.add(user_role)
+    
+    db.commit()
+    
+    return {
+        "status": "success",
+        "statusCode": 201,
+        "message": "User created successfully",
+        "data": build_user_response(user, db),
+        "errors": []
+    }
+
+
+@router.get("/{user_id}")
+async def get_user(
+    user_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    return {
+        "status": "success",
+        "statusCode": 200,
+        "message": "User retrieved successfully",
+        "data": build_user_response(user, db),
+        "errors": []
+    }
+
+
+@router.put("/{user_id}")
+async def update_user(
+    user_id: int,
+    request: UserUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if not check_admin(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin access required"
+        )
+    
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    if request.name is not None:
+        user.name = request.name
+    if request.email is not None:
+        user.email = request.email
+    if request.status is not None:
+        user.status = request.status
+    if request.parent_id is not None:
+        user.parent_id = request.parent_id
+    
+    db.commit()
+    db.refresh(user)
+    
+    return {
+        "status": "success",
+        "statusCode": 200,
+        "message": "User updated successfully",
+        "data": build_user_response(user, db),
+        "errors": []
+    }
+
+
+@router.delete("/{user_id}")
+async def delete_user(
+    user_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if not check_admin(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin access required"
+        )
+    
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    # Soft delete
+    user.status = False
+    db.commit()
+    
+    return {
+        "status": "success",
+        "statusCode": 200,
+        "message": "User deactivated successfully",
+        "data": None,
+        "errors": []
+    }
+
+
+@router.put("/{user_id}/roles")
+async def update_user_roles(
+    user_id: int,
+    roles: List[str],
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if not check_admin(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin access required"
+        )
+    
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    # Remove existing roles
+    db.query(UserRole).filter(UserRole.user_id == user_id).delete()
+    
+    # Add new roles
+    for role_name in roles:
+        role = db.query(Role).filter(Role.name == role_name).first()
+        if role:
+            user_role = UserRole(user_id=user_id, role_id=role.id)
+            db.add(user_role)
+    
+    db.commit()
+    db.refresh(user)
+    
+    return {
+        "status": "success",
+        "statusCode": 200,
+        "message": "User roles updated successfully",
+        "data": build_user_response(user, db),
+        "errors": []
+    }
+
+
+@router.get("/managers/list")
+async def list_managers(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    managers = db.query(User).join(UserRole).join(Role).filter(
+        Role.name.in_(["Admin", "Manager"])
+    ).distinct().all()
+    
+    return {
+        "status": "success",
+        "statusCode": 200,
+        "message": "Managers retrieved successfully",
+        "data": [{"id": m.id, "name": m.name, "email": m.email} for m in managers],
+        "errors": []
+    }

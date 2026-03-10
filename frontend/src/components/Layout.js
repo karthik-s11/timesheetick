@@ -1,0 +1,147 @@
+import React, { useState } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import useAuthStore from '../stores/authStore';
+import {
+  LayoutDashboard,
+  Calendar,
+  CheckSquare,
+  FolderKanban,
+  BarChart3,
+  Users,
+  LogOut,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
+
+const Layout = ({ children }) => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user, logout, isAdmin, isManager } = useAuthStore();
+  const [collapsed, setCollapsed] = useState(false);
+
+  const navItems = [
+    { path: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+    { path: '/timesheets', icon: Calendar, label: 'Timesheets' },
+    ...(isAdmin() || isManager()
+      ? [{ path: '/approvals', icon: CheckSquare, label: 'Approvals' }]
+      : []),
+    { path: '/projects', icon: FolderKanban, label: 'Projects' },
+    { path: '/reports', icon: BarChart3, label: 'Reports' },
+    ...(isAdmin()
+      ? [{ path: '/users', icon: Users, label: 'User Provisioning' }]
+      : []),
+  ];
+
+  const handleLogout = () => {
+    logout();
+    navigate('/');
+  };
+
+  const getInitials = (name) => {
+    return name
+      .split(' ')
+      .map((n) => n[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2);
+  };
+
+  const getRoleBadgeClass = (role) => {
+    switch (role) {
+      case 'Admin':
+        return 'role-badge admin';
+      case 'Manager':
+        return 'role-badge manager';
+      default:
+        return 'role-badge member';
+    }
+  };
+
+  return (
+    <div className="app-container">
+      <aside
+        className="sidebar"
+        style={{ width: collapsed ? '80px' : '260px' }}
+      >
+        <div className="sidebar-logo">
+          <h1 style={{ justifyContent: collapsed ? 'center' : 'flex-start' }}>
+            <span style={{ fontSize: '28px' }}>✓</span>
+            {!collapsed && <span>Tickmarks</span>}
+          </h1>
+        </div>
+
+        <nav className="sidebar-nav">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = location.pathname === item.path;
+            return (
+              <div
+                key={item.path}
+                className={`nav-item ${isActive ? 'active' : ''}`}
+                onClick={() => navigate(item.path)}
+                title={collapsed ? item.label : ''}
+              >
+                <Icon size={20} />
+                {!collapsed && <span>{item.label}</span>}
+              </div>
+            );
+          })}
+        </nav>
+
+        <div className="sidebar-footer">
+          <div className="user-info" style={{ flexDirection: collapsed ? 'column' : 'row' }}>
+            <div className="user-avatar">{getInitials(user?.name || 'U')}</div>
+            {!collapsed && (
+              <div className="user-details">
+                <div className="user-name">{user?.name}</div>
+                <div className="user-role">
+                  {user?.roles?.map((r) => (
+                    <span key={r.id} className={getRoleBadgeClass(r.value)}>
+                      {r.value}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          {!collapsed && (
+            <button
+              className="btn btn-secondary"
+              style={{ width: '100%', marginTop: '16px', background: 'rgba(255,255,255,0.1)', color: 'white', borderColor: 'rgba(255,255,255,0.2)' }}
+              onClick={handleLogout}
+            >
+              <LogOut size={18} />
+              Sign Out
+            </button>
+          )}
+        </div>
+
+        <button
+          className="btn-icon"
+          style={{
+            position: 'absolute',
+            right: -12,
+            top: '50%',
+            transform: 'translateY(-50%)',
+            background: 'white',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+            borderRadius: '50%',
+            width: '24px',
+            height: '24px',
+            padding: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+        </button>
+      </aside>
+
+      <main className="main-content">{children}</main>
+    </div>
+  );
+};
+
+export default Layout;
