@@ -8,12 +8,10 @@ Create Date: 2024-01-15
 from alembic import op
 import sqlalchemy as sa
 
-
 revision = '0001'
 down_revision = None
 branch_labels = None
 depends_on = None
-
 
 def upgrade() -> None:
     # Create users table
@@ -29,10 +27,10 @@ def upgrade() -> None:
         sa.Column('verification_token', sa.String(255), nullable=True),
         sa.PrimaryKeyConstraint('id'),
         sa.ForeignKeyConstraint(['parent_id'], ['users.id'], ondelete='SET NULL'),
+        # This creates the unique index automatically with the name 'ix_users_email'
         sa.UniqueConstraint('email', name='ix_users_email')
     )
-    op.create_index('ix_users_email', 'users', ['email'], unique=True)
-    op.create_index('ix_users_parent_id', 'users', ['parent_id'])
+    # REMOVED: redundant op.create_index calls that caused the DuplicateTable error
 
     # Create roles table
     op.create_table('roles',
@@ -63,7 +61,6 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint('id'),
         sa.ForeignKeyConstraint(['manager_id'], ['users.id'], ondelete='RESTRICT')
     )
-    op.create_index('ix_projects_manager_id', 'projects', ['manager_id'])
 
     # Create project_members table
     op.create_table('project_members',
@@ -96,10 +93,6 @@ def upgrade() -> None:
         sa.UniqueConstraint('user_id', 'project_id', 'work_date', name='uq_time_entries_user_project_date'),
         sa.CheckConstraint('hours >= 0 AND hours <= 24', name='check_hours_range')
     )
-    op.create_index('ix_time_entries_user_id', 'time_entries', ['user_id'])
-    op.create_index('ix_time_entries_project_id', 'time_entries', ['project_id'])
-    op.create_index('ix_time_entries_work_date', 'time_entries', ['work_date'])
-
 
 def downgrade() -> None:
     op.drop_table('time_entries')

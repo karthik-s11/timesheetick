@@ -21,7 +21,7 @@ class User(Base):
     manager = relationship("User", remote_side=[id], backref="subordinates")
     roles = relationship("Role", secondary="user_roles", back_populates="users")
     projects = relationship("Project", secondary="project_members", back_populates="members")
-    time_entries = relationship("TimeEntry", back_populates="user")
+    time_entries = relationship("TimeEntry", back_populates="user", foreign_keys="[TimeEntry.user_id]")
     managed_projects = relationship("Project", back_populates="manager")
 
     def __repr__(self):
