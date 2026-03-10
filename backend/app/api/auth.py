@@ -127,17 +127,20 @@ async def register(request: RegisterRequest, db: Session = Depends(get_db)):
         )
     
     # Create user
-    user = User(
+ user = User(
         name=request.name,
         email=request.email,
         password_hash=hash_password(request.password),
         status=True,
-        parent_id=request.parent_id,
-        email_verified=False,
-        verification_token=secrets.token_urlsafe(32)
+        email_verified=False,  # ← NOT verified - must click email link
+        verification_token=secrets.token_urlsafe(32)  # ← Generate token for email
     )
     db.add(user)
     db.commit()
+    # Send verification email
+    await email_service.send_verification_email(user.email, user.name, user.verification_token)
+    
+    return {"message": "Please check your email to verify your account."}
     db.refresh(user)
     
     # Assign roles

@@ -29,7 +29,7 @@ class UserBase(BaseModel):
 
 
 class UserCreate(UserBase):
-    password: str
+    password: Optional[str] = None  # Make password optional
     parent_id: Optional[int] = None
     roles: List[str] = []
 

@@ -114,15 +114,24 @@ async def create_user(
         }
     
     from app.core.security import hash_password
+    
+    # Use default password if not provided
+    default_password = "Tickmarks@123"
+    
     user = User(
         name=request.name,
         email=request.email,
-        password_hash=hash_password(request.password),
+        password_hash=hash_password(request.password or "Tickmarks@123"),
         status=True,
-        parent_id=request.parent_id
+        email_verified=True,  # ← AUTO-VERIFIED (admin created them)
+        verification_token=None  # ← No token needed
     )
     db.add(user)
     db.commit()
+    
+    # NO email sent - user is ready to login immediately
+    
+    return {"message": "User created with default password 'Tickmarks@123'"}
     db.refresh(user)
     
     # Assign roles
@@ -143,7 +152,7 @@ async def create_user(
     return {
         "status": "success",
         "statusCode": 201,
-        "message": "User created successfully",
+        "message": "User created successfully with default password 'Tickmarks@123'",
         "data": build_user_response(user, db),
         "errors": []
     }
