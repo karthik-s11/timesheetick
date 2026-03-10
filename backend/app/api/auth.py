@@ -126,21 +126,17 @@ async def register(request: RegisterRequest, db: Session = Depends(get_db)):
             errors=["Email already registered"]
         )
     
-    # Create user
- user = User(
+    # Create user with fixed indentation
+    user = User(
         name=request.name,
         email=request.email,
         password_hash=hash_password(request.password),
         status=True,
-        email_verified=False,  # ← NOT verified - must click email link
-        verification_token=secrets.token_urlsafe(32)  # ← Generate token for email
+        email_verified=False,  # SOC2 Compliance: must click email link
+        verification_token=secrets.token_urlsafe(32)
     )
     db.add(user)
     db.commit()
-    # Send verification email
-    await email_service.send_verification_email(user.email, user.name, user.verification_token)
-    
-    return {"message": "Please check your email to verify your account."}
     db.refresh(user)
     
     # Assign roles
@@ -160,11 +156,15 @@ async def register(request: RegisterRequest, db: Session = Depends(get_db)):
     db.commit()
     
     # Send verification email
-    await email_service.send_verification_email(
-        email=user.email,
-        name=user.name,
-        token=user.verification_token
-    )
+    try:
+        await email_service.send_verification_email(
+            email=user.email,
+            name=user.name,
+            token=user.verification_token
+        )
+    except Exception as e:
+        # Log error but don't crash registration; user can resend later
+        print(f"Email error: {str(e)}")
     
     return LoginResponse(
         status="success",
@@ -197,6 +197,7 @@ async def resend_verification(email: str, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == email).first()
     
     if not user:
+        # Standard security practice: don't reveal if email exists
         return {"message": "If the email exists, a verification link has been sent."}
     
     if user.email_verified:
