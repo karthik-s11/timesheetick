@@ -65,7 +65,7 @@ def get_user_profile(user: User, db: Session) -> dict:
         "status": user.status,
         "parent_id": user.parent_id,
         "manager_name": manager_name,
-        "created_at": user.created_at.isoformat(),
+        "created_at": user.created_at,
         "roles": roles
     }
 
