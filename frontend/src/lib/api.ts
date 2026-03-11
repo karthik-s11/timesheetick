@@ -10,7 +10,10 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   };
   
   const response = await fetch(API_BASE + endpoint, { ...options, headers });
-  if (!response.ok) throw new Error('API Error: ' + response.statusText);
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || response.statusText);
+  }
   return response.json();
 }
 
