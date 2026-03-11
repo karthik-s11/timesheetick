@@ -108,7 +108,7 @@ async def login(request: LoginRequest, db: Session = Depends(get_db)):
         status="success",
         statusCode=200,
         message="Login successful",
-        data=TokenResponse(token=access_token, profile=profile),
+        data=TokenResponse(token=access_token, profile=UserProfileResponse(**profile)),
         errors=[]
     )
 
