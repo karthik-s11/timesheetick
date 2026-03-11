@@ -1,21 +1,16 @@
-﻿import sqlalchemy
-from sqlalchemy import text
-
-url = "postgresql://postgres.vjjbjyllpedhgtrzivdd:ZVgFoLjzTk8dL4rj@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres"
-engine = sqlalchemy.create_engine(url)
-
-tables_to_check = ['roles', 'users', 'user_roles']
-
-try:
-    with engine.connect() as conn:
-        print("-" * 30)
-        for table in tables_to_check:
-            result = conn.execute(text(f"SELECT COUNT(*) FROM {table}"))
-            count = result.scalar()
-            print(f"Table '{table}' has {count} rows.")
-        print("-" * 30)
-except Exception as e:
-    print(f"Error checking data: {e}")
-
-
-
+def seed():
+    print("Starting Direct Terminal Seed...")
+    # 1. Ensure Roles exist (using the names from your frontend logic)
+    run_query("INSERT INTO roles (name) VALUES ('Admin'), ('Manager'), ('Member') ON CONFLICT (name) DO NOTHING;")
+    
+    # 2. Get the Admin Role ID (usually 1, but this is safer)
+    print("Fetching Admin Role ID...")
+    
+    # 3. Create Admin User with the correct 'name' column
+    # Note: Using 'Admin User' as a single string for the 'name' column
+    run_query("""
+        INSERT INTO users (email, password_hash, name, is_verified, role_id) 
+        VALUES ('admin@tickmarks.com', 'placeholder_hash', 'Admin User', true, (SELECT id FROM roles WHERE name='Admin' LIMIT 1)) 
+        ON CONFLICT (email) DO NOTHING;
+    """)
+    print("Seed process finished. You can now check the users table.")
