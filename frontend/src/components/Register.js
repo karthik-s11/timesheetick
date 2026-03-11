@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import useAuthStore from '../stores/authStore';
 import { Eye, EyeOff, Check } from 'lucide-react';
@@ -65,7 +65,7 @@ const Register = () => {
     <div className="login-container">
       <div className="login-card">
         <div className="login-header">
-          <div className="login-logo">✓ Tickmarks</div>
+          <div className="login-logo">âœ“ Tickmarks</div>
           <div className="login-subtitle">Create your account</div>
         </div>
 
@@ -160,3 +160,6 @@ const Register = () => {
 };
 
 export default Register;
+
+
+

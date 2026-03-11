@@ -1,4 +1,4 @@
-import sqlalchemy
+﻿import sqlalchemy
 from sqlalchemy import text
 
 url = "postgresql://postgres.vjjbjyllpedhgtrzivdd:ZVgFoLjzTk8dL4rj@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres"
@@ -16,3 +16,6 @@ try:
         print("-" * 30)
 except Exception as e:
     print(f"Error checking data: {e}")
+
+
+

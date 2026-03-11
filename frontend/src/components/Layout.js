@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import useAuthStore from '../stores/authStore';
 import {
@@ -65,7 +65,7 @@ const Layout = ({ children }) => {
       >
         <div className="sidebar-logo">
           <h1 style={{ justifyContent: collapsed ? 'center' : 'flex-start' }}>
-            <span style={{ fontSize: '28px' }}>✓</span>
+            <span style={{ fontSize: '28px' }}>âœ“</span>
             {!collapsed && <span>Tickmarks</span>}
           </h1>
         </div>
@@ -145,3 +145,6 @@ const Layout = ({ children }) => {
 };
 
 export default Layout;
+
+
+

@@ -1,4 +1,4 @@
-"""Initial migration
+﻿"""Initial migration
 
 Revision ID: 0001
 Revises: 
@@ -101,3 +101,6 @@ def downgrade() -> None:
     op.drop_table('user_roles')
     op.drop_table('roles')
     op.drop_table('users')
+
+
+

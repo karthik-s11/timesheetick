@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { timeEntriesAPI } from '../services/api';
 import { Check, X, Eye, Filter } from 'lucide-react';
 
@@ -233,3 +233,6 @@ const Approvals = () => {
 };
 
 export default Approvals;
+
+
+

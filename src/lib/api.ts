@@ -1,4 +1,4 @@
-import { useAuthStore } from '@/stores/auth-store';
+﻿import { useAuthStore } from '@/stores/auth-store';
 
 const API_BASE = "https://timetracker-api-m8k7.onrender.com/api";
 
@@ -68,3 +68,6 @@ export const timeEntriesApi = {
   list: (params?: any) => api.get<any[]>('/time-entries'),
   create: (data: any) => api.post<any>('/time-entries', data)
 };
+
+
+

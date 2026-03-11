@@ -1,4 +1,4 @@
-{
+﻿{
   "buildCommand": "bun run build",
   "outputDirectory": ".next",
   "framework": "nextjs",
@@ -7,3 +7,6 @@
     "NEXT_PUBLIC_API_URL": "https://timetracker-api-m8k7.onrender.com"
   }
 }
+
+
+

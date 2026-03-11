@@ -1,4 +1,4 @@
-from datetime import datetime
+﻿from datetime import datetime
 from sqlalchemy import Column, BigInteger, String, Boolean, DateTime, ForeignKey, Text, DECIMAL, Date, UniqueConstraint, CheckConstraint
 from sqlalchemy.orm import relationship
 from app.core.database import Base
@@ -110,3 +110,6 @@ class TimeEntry(Base):
 
     def __repr__(self):
         return f"<TimeEntry(id={self.id}, user_id={self.user_id}, date={self.work_date}, hours={self.hours})>"
+
+
+

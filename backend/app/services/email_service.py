@@ -1,4 +1,4 @@
-import asyncio
+﻿import asyncio
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from typing import Optional
@@ -232,3 +232,6 @@ class EmailService:
 
 
 email_service = EmailService()
+
+
+

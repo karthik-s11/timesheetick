@@ -1,4 +1,4 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
+﻿from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 
 class Settings(BaseSettings):
@@ -32,3 +32,6 @@ class Settings(BaseSettings):
     )
 
 settings = Settings()
+
+
+

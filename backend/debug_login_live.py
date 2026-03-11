@@ -1,4 +1,4 @@
-import sys
+﻿import sys
 import os
 # Add the current directory to sys.path to import app
 sys.path.append(os.getcwd())
@@ -47,3 +47,6 @@ except Exception as e:
     traceback.print_exc()
 finally:
     db.close()
+
+
+

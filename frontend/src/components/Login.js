@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import useAuthStore from '../stores/authStore';
 import { Eye, EyeOff } from 'lucide-react';
@@ -25,7 +25,7 @@ const Login = () => {
     <div className="login-container">
       <div className="login-card">
         <div className="login-header">
-          <div className="login-logo">✓ Tickmarks</div>
+          <div className="login-logo">âœ“ Tickmarks</div>
           <div className="login-subtitle">Sign in to TimeTracker</div>
         </div>
 
@@ -102,3 +102,6 @@ const Login = () => {
 };
 
 export default Login;
+
+
+

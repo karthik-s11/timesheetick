@@ -1,4 +1,4 @@
-# TimeTracker Complete Deployment Setup Script
+﻿# TimeTracker Complete Deployment Setup Script
 # Backend: https://timetracker-api-m8k7.onrender.com
 
 # ============================================
@@ -17,7 +17,7 @@ if (Test-Path "package.json") {
     $package = Get-Content "package.json" -Raw | ConvertFrom-Json
     $package.scripts.build = "CI=false bun run build"
     $package | ConvertTo-Json -Depth 10 | Set-Content "package.json"
-    Write-Host "✅ Updated package.json: Set CI=false and Bun build" -ForegroundColor Green
+    Write-Host "âœ… Updated package.json: Set CI=false and Bun build" -ForegroundColor Green
 }
 
 # 2. CREATE vercel.json
@@ -33,7 +33,7 @@ $vercelJsonContent = @"
 }
 "@
 Set-Content -Path "vercel.json" -Value $vercelJsonContent -Force
-Write-Host "✅ Created vercel.json" -ForegroundColor Green
+Write-Host "âœ… Created vercel.json" -ForegroundColor Green
 
 # 3. UPDATE src/lib/api.ts (The full API logic)
 # We use Single Quotes '@ to prevent PowerShell from crashing on ${vars}
@@ -112,7 +112,7 @@ export const timeEntriesApi = {
 
 if (-not (Test-Path "src/lib")) { New-Item -ItemType Directory -Path "src/lib" -Force }
 Set-Content -Path "src/lib/api.ts" -Value $apiContent -Force
-Write-Host "✅ Updated src/lib/api.ts (Full API Included)" -ForegroundColor Green
+Write-Host "âœ… Updated src/lib/api.ts (Full API Included)" -ForegroundColor Green
 
 # 4. UPDATE backend .env
 $envBackendContent = @"
@@ -124,10 +124,12 @@ JWT_EXPIRATION_MINUTES=60
 
 if (Test-Path "timetracker-backend") {
     Set-Content -Path "timetracker-backend/.env" -Value $envBackendContent -Force
-    Write-Host "✅ Updated backend .env" -ForegroundColor Green
+    Write-Host "âœ… Updated backend .env" -ForegroundColor Green
 }
 
 Write-Host ""
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host "ALL UPDATES APPLIED SUCCESSFULLY" -ForegroundColor Green
 Write-Host "Run 'git add .', 'git commit', and 'git push' to deploy." -ForegroundColor White
+
+
