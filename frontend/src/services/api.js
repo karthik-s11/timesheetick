@@ -1,4 +1,4 @@
-﻿import axios from 'axios';
+import axios from 'axios';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
 
@@ -38,7 +38,7 @@ api.interceptors.response.use(
 
 // Auth API
 export const authAPI = {
-  login: (email, password) => api.post('/auth/login', { email, password }),
+  login: (email, password) => api.post('/auth/auth/login', { email, password }),
   register: (data) => api.post('/auth/register', data),
   verifyEmail: (token) => api.get(`/auth/verify-email?token=${token}`),
   resendVerification: (email) => api.post('/auth/resend-verification', null, { params: { email } }),
