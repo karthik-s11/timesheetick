@@ -25,7 +25,9 @@ const Login = () => {
     <div className="login-container">
       <div className="login-card">
         <div className="login-header">
-          <div className="login-logo">âœ“ Tickmarks</div>
+          <div className="login-logo">
+          <img src="/tickmarks-logo.png" alt="Tickmarks Logo" style={{ height: '40px' }} />
+         </div>
           <div className="login-subtitle">Sign in to TimeTracker</div>
         </div>
 
