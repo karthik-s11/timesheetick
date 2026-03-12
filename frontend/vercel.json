@@ -1,8 +1,11 @@
-{  
-   "buildCommand": "npm run build",  
-   "outputDirectory": "build",  
-   "framework": null,  
-   "env": {  
-       "REACT_APP_API_URL": "https://timetracker-api-m8k7.onrender.com"  
-   }  
- }
+{
+  "buildCommand": "npm run build",
+  "outputDirectory": "build",
+  "framework": null,
+  "env": {
+    "REACT_APP_API_URL": "https://timetracker-api-m8k7.onrender.com"
+  },
+  "rewrites": [
+    {"source": "/(.*)", "destination": "/index.html"}
+  ]
+}
