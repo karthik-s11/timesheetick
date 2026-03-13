@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+﻿from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
@@ -13,7 +13,7 @@ from app.schemas.schemas import (
 from app.services.email_service import email_service
 import secrets
 
-router = APIRouter(])
+router = APIRouter(
 security = HTTPBearer()
 
 
@@ -213,6 +213,7 @@ async def resend_verification(email: str, db: Session = Depends(get_db)):
     )
     
     return {"message": "Verification email sent."}
+
 
 
 

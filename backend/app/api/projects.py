@@ -1,4 +1,4 @@
-from typing import List, Optional
+﻿from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from app.core.database import get_db
@@ -6,7 +6,7 @@ from app.api.auth import get_current_user
 from app.models.models import User, Role, Project, ProjectMember, TimeEntry
 from app.schemas.schemas import ProjectCreate, ProjectUpdate, ProjectMemberAdd
 
-router = APIRouter(])
+router = APIRouter(
 
 
 def check_admin(user: User) -> bool:
@@ -366,6 +366,7 @@ async def remove_project_member(
         "data": None,
         "errors": []
     }
+
 
 
 

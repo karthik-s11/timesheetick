@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+﻿from datetime import date, datetime, timedelta
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -8,7 +8,7 @@ from app.api.auth import get_current_user
 from app.models.models import User, Project, ProjectMember, TimeEntry
 from decimal import Decimal
 
-router = APIRouter(])
+router = APIRouter(
 
 
 def check_admin(user: User) -> bool:
@@ -315,6 +315,7 @@ async def get_user_report(
         },
         "errors": []
     }
+
 
 
 
