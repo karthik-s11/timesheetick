@@ -68,6 +68,10 @@ const Projects = () => {
       const [mgrRes, userRes] = await Promise.all([usersAPI.getManagers(), usersAPI.list()]);
       const managersList = mgrRes?.data?.data || [];
       const usersList = userRes?.data?.data || [];
+      
+      console.log('Fetched managers:', managersList);
+      console.log('Fetched users:', usersList);
+      
       setManagers(Array.isArray(managersList) ? managersList : []);
       setAllUsers(Array.isArray(usersList) ? usersList : []);
     } catch (error) {
@@ -284,22 +288,28 @@ const Projects = () => {
                     )}
                     
                     {/* Add Members */}
-                    <select 
-                      className="form-select text-sm w-full" 
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          handleAddMemberToModal(e.target.value);
-                          e.target.value = '';
-                        }
-                      }}
-                      value=""
-                      defaultValue=""
-                    >
-                      <option value="" disabled>+ Add Member</option>
-                      {(Array.isArray(allUsers) ? allUsers : []).filter(u => !modalMembers.some(m => m.user_id === u.id)).map(u => (
-                        <option key={u.id} value={u.id}>{u.name}</option>
-                      ))}
-                    </select>
+                    {Array.isArray(allUsers) && allUsers.length > 0 ? (
+                      <select 
+                        className="form-select text-sm w-full" 
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            handleAddMemberToModal(e.target.value);
+                            e.target.value = '';
+                          }
+                        }}
+                        value=""
+                        defaultValue=""
+                      >
+                        <option value="" disabled>+ Add Member</option>
+                        {allUsers.filter(u => !modalMembers.some(m => m.user_id === u.id)).map(u => (
+                          <option key={u.id} value={u.id}>{u.name}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="text-sm text-slate-500 p-2 border border-slate-200 rounded">
+                        No additional members available to add
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
