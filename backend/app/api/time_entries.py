@@ -10,7 +10,8 @@ from app.schemas.schemas import (
 )
 from app.services.email_service import email_service
 
-router = APIRouter()def check_admin(user: User) -> bool:
+router = APIRouter()
+def check_admin(user: User) -> bool:
     return any(role.name == "Admin" for role in user.roles)
 
 
@@ -417,6 +418,7 @@ async def get_pending_approvals(
         "data": [build_entry_response(e, db) for e in entries],
         "errors": []
     }
+
 
 
 

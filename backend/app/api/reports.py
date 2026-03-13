@@ -8,7 +8,8 @@ from app.api.auth import get_current_user
 from app.models.models import User, Project, ProjectMember, TimeEntry
 from decimal import Decimal
 
-router = APIRouter()def check_admin(user: User) -> bool:
+router = APIRouter()
+def check_admin(user: User) -> bool:
     return any(role.name == "Admin" for role in user.roles)
 
 
@@ -312,6 +313,7 @@ async def get_user_report(
         },
         "errors": []
     }
+
 
 
 
