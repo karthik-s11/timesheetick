@@ -124,7 +124,8 @@ const Timesheets = () => {
                   <option value="">Select Project</option>
                   {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
-                <input type="number" step="0.5" className="form-input" placeholder="Hours" value={formData.hours} onChange={e => setFormData({ ...formData, hours: e.target.value })} required />
+                <input type="number" step="0.5" className="form-input mb-4" placeholder="Hours" value={formData.hours} onChange={e => setFormData({ ...formData, hours: e.target.value })} required />
+                <textarea className="form-input" placeholder="Notes (optional)" rows="4" value={formData.notes} onChange={e => setFormData({ ...formData, notes: e.target.value })} />
               </div>
               <div className="modal-footer">
                 <button type="submit" className="btn btn-primary">Save Entry</button>
