@@ -61,18 +61,18 @@ const Layout = ({ children }) => {
         style={{ width: collapsed ? '80px' : '260px', transition: 'width 0.3s ease' }}
       >
         <div className="sidebar-logo" style={{ padding: '20px', textAlign: 'center' }}>
-          <img 
-            src="/tickmarks-logo.png" 
-            alt="Tickmarks Logo" 
-            style={{ 
-              height: collapsed ? '24px' : '40px', 
+          <img
+            src="/tickmarks-logo.png"
+            alt="Tickmarks Logo"
+            style={{
+              height: collapsed ? '24px' : '40px',
               maxWidth: '100%',
-              transition: 'height 0.3s ease' 
-            }} 
+              transition: 'height 0.3s ease'
+            }}
           />
           {!collapsed && (
             <div style={{ color: 'white', fontWeight: 'bold', marginTop: '8px', fontSize: '18px' }}>
-              Tickmarks
+              Timesheet
             </div>
           )}
         </div>
@@ -114,12 +114,12 @@ const Layout = ({ children }) => {
           {!collapsed && (
             <button
               className="btn btn-secondary"
-              style={{ 
-                width: '100%', 
-                marginTop: '16px', 
-                background: 'rgba(255,255,255,0.1)', 
-                color: 'white', 
-                borderColor: 'rgba(255,255,255,0.2)' 
+              style={{
+                width: '100%',
+                marginTop: '16px',
+                background: 'rgba(255,255,255,0.1)',
+                color: 'white',
+                borderColor: 'rgba(255,255,255,0.2)'
               }}
               onClick={handleLogout}
             >

@@ -7,6 +7,10 @@ import {
   X,
   Clock,
   AlertCircle,
+  Calendar as CalendarIcon,
+  List,
+  CheckCircle2,
+  XCircle
 } from 'lucide-react';
 
 const Timesheets = () => {
@@ -16,12 +20,12 @@ const Timesheets = () => {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [selectedDate, setSelectedDate] = useState(null);
+  const [viewMode, setViewMode] = useState('calendar');
   const [formData, setFormData] = useState({
     project_id: '',
     hours: '',
     notes: '',
   });
-  const [viewMode, setViewMode] = useState('calendar'); // calendar or list
 
   useEffect(() => {
     fetchProjects();
@@ -43,54 +47,19 @@ const Timesheets = () => {
   const fetchEntries = async () => {
     setLoading(true);
     try {
-      const year = currentDate.getFullYear();
-      const month = currentDate.getMonth();
-      const startDate = new Date(year, month, 1);
-      const endDate = new Date(year, month + 1, 0);
+      const startOfMonth = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
+      const endOfMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0);
 
       const response = await timeEntriesAPI.list({
-        start_date: startDate.toISOString().split('T')[0],
-        end_date: endDate.toISOString().split('T')[0],
+        start_date: startOfMonth.toISOString().split('T')[0],
+        end_date: endOfMonth.toISOString().split('T')[0]
       });
-
       setEntries(response.data.data.entries || []);
     } catch (error) {
       console.error('Error fetching entries:', error);
     } finally {
       setLoading(false);
     }
-  };
-
-  const getDaysInMonth = (date) => {
-    const year = date.getFullYear();
-    const month = date.getMonth();
-    const firstDay = new Date(year, month, 1);
-    const lastDay = new Date(year, month + 1, 0);
-    const daysInMonth = lastDay.getDate();
-    const startingDay = firstDay.getDay();
-
-    const days = [];
-    for (let i = 0; i < startingDay; i++) {
-      days.push({ date: null, isOtherMonth: true });
-    }
-    for (let i = 1; i <= daysInMonth; i++) {
-      days.push({
-        date: new Date(year, month, i),
-        isOtherMonth: false,
-      });
-    }
-    return days;
-  };
-
-  const getEntriesForDate = (date) => {
-    if (!date) return [];
-    const dateStr = date.toISOString().split('T')[0];
-    return entries.filter((e) => e.work_date === dateStr);
-  };
-
-  const getTotalHoursForDate = (date) => {
-    const dateEntries = getEntriesForDate(date);
-    return dateEntries.reduce((sum, e) => sum + parseFloat(e.hours || 0), 0);
   };
 
   const handlePrevMonth = () => {
@@ -101,148 +70,123 @@ const Timesheets = () => {
     setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
   };
 
-  const handleDayClick = (date) => {
-    if (!date) return;
-    setSelectedDate(date);
-    setFormData({ project_id: '', hours: '', notes: '' });
+  const handleDateClick = (dateString) => {
+    setSelectedDate(dateString);
     setShowModal(true);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (parseFloat(formData.hours) > 24) {
+      alert("Hours cannot exceed 24 in a single day.");
+      return;
+    }
+
     try {
-      await timeEntriesAPI.create({
-        project_id: parseInt(formData.project_id),
-        work_date: selectedDate.toISOString().split('T')[0],
-        hours: parseFloat(formData.hours),
-        notes: formData.notes,
-      });
+      const payload = {
+        ...formData,
+        work_date: selectedDate,
+      };
+      await timeEntriesAPI.create(payload);
       setShowModal(false);
       fetchEntries();
+      setFormData({ project_id: '', hours: '', notes: '' });
     } catch (error) {
-      console.error('Error creating entry:', error);
-      alert('Failed to create time entry. You may already have an entry for this project on this date.');
+      console.error('Error saving entry:', error);
     }
   };
 
-  const getStatusBadge = (status) => `badge badge-${status.toLowerCase()}`;
+  const getDaysInMonth = () => {
+    const year = currentDate.getFullYear();
+    const month = currentDate.getMonth();
+    const firstDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
 
-  const isToday = (date) => {
-    if (!date) return false;
-    const today = new Date();
-    return date.toDateString() === today.toDateString();
+    const days = [];
+    for (let i = 0; i < firstDay; i++) days.push(null);
+    for (let i = 1; i <= daysInMonth; i++) days.push(new Date(year, month, i));
+    return days;
   };
 
-  const monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
-  ];
-
-  const weekDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-  if (loading) {
-    return (
-      <div className="loading-container">
-        <div className="spinner"></div>
-      </div>
-    );
-  }
+  const getStatusIcon = (status) => {
+    switch (status) {
+      case 'APPROVED': return <CheckCircle2 size={14} className="text-success" />;
+      case 'REJECTED': return <XCircle size={14} className="text-danger" />;
+      default: return <Clock size={14} className="text-warning" />;
+    }
+  };
 
   return (
-    <div>
-      <header className="header">
-        <div className="header-title">
-          <h2>Timesheets</h2>
-          <p>Track and manage your time entries</p>
+    <div className="page-container">
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Timesheets</h1>
+          <p className="page-subtitle">Track your project hours and activities</p>
         </div>
-        <div className="header-actions">
-          <div className="flex gap-2">
+        <div className="flex gap-2">
+          <div className="btn-group">
             <button
-              className={`btn btn-sm ${viewMode === 'calendar' ? 'btn-primary' : 'btn-secondary'}`}
+              className={`btn ${viewMode === 'calendar' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setViewMode('calendar')}
             >
-              Calendar
+              <CalendarIcon size={18} />
             </button>
             <button
-              className={`btn btn-sm ${viewMode === 'list' ? 'btn-primary' : 'btn-secondary'}`}
+              className={`btn ${viewMode === 'list' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setViewMode('list')}
             >
-              List View
+              <List size={18} />
             </button>
           </div>
-          <button className="btn btn-primary" onClick={() => { setSelectedDate(new Date()); setShowModal(true); }}>
-            <Plus size={18} />
-            Add Entry
-          </button>
         </div>
-      </header>
+      </div>
 
-      <div className="page-content">
-        {viewMode === 'calendar' ? (
-          <div className="card">
-            <div className="calendar-header">
-              <h3 className="calendar-title">
-                {monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}
-              </h3>
-              <div className="calendar-nav">
-                <button className="btn btn-icon" onClick={handlePrevMonth}>
-                  <ChevronLeft size={20} />
-                </button>
-                <button className="btn btn-secondary btn-sm" onClick={() => setCurrentDate(new Date())}>
-                  Today
-                </button>
-                <button className="btn btn-icon" onClick={handleNextMonth}>
-                  <ChevronRight size={20} />
-                </button>
-              </div>
+      <div className="card">
+        <div className="card-header flex justify-between items-center">
+          <div className="flex items-center gap-4">
+            <h3 className="card-title">
+              {currentDate.toLocaleString('default', { month: 'long', year: 'numeric' })}
+            </h3>
+            <div className="flex gap-1">
+              <button className="btn-icon" onClick={handlePrevMonth}><ChevronLeft size={20} /></button>
+              <button className="btn-icon" onClick={handleNextMonth}><ChevronRight size={20} /></button>
             </div>
+          </div>
+        </div>
 
+        <div className="card-body p-0">
+          {viewMode === 'calendar' ? (
             <div className="calendar-grid">
-              {weekDays.map((day) => (
-                <div key={day} className="calendar-day-header">
-                  {day}
-                </div>
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
+                <div key={day} className="calendar-weekday">{day}</div>
               ))}
-              {getDaysInMonth(currentDate).map((day, index) => {
-                const dateEntries = getEntriesForDate(day.date);
-                const totalHours = getTotalHoursForDate(day.date);
-                
+              {getDaysInMonth().map((day, index) => {
+                if (!day) return <div key={`empty-${index}`} className="calendar-day empty"></div>;
+
+                const dateStr = day.toISOString().split('T')[0];
+                const dayEntries = entries.filter(e => e.work_date === dateStr);
+                const totalHours = dayEntries.reduce((sum, e) => sum + parseFloat(e.hours), 0);
+
                 return (
-                  <div
-                    key={index}
-                    className={`calendar-day ${day.isOtherMonth ? 'other-month' : ''} ${isToday(day.date) ? 'today' : ''}`}
-                    onClick={() => handleDayClick(day.date)}
-                  >
-                    {day.date && (
-                      <>
-                        <div className="calendar-day-number">{day.date.getDate()}</div>
-                        {totalHours > 0 && (
-                          <div style={{ fontSize: '12px', color: 'var(--primary)', fontWeight: 600 }}>
-                            {totalHours.toFixed(1)}h
-                          </div>
-                        )}
-                        {dateEntries.slice(0, 2).map((entry) => (
-                          <div key={entry.id} className={`calendar-entry ${entry.status.toLowerCase()}`}>
-                            {entry.project_name.slice(0, 10)} - {entry.hours}h
+                  <div key={dateStr} className="calendar-day" onClick={() => handleDateClick(dateStr)}>
+                    <span className="day-number">{day.getDate()}</span>
+                    {dayEntries.length > 0 && (
+                      <div className="day-content">
+                        <div className="day-hours">{totalHours}h total</div>
+                        {dayEntries.map(entry => (
+                          <div key={entry.id} className={`entry-badge status-${entry.status.toLowerCase()}`}>
+                            {getStatusIcon(entry.status)}
+                            <span className="truncate">{entry.project_name}</span>
                           </div>
                         ))}
-                        {dateEntries.length > 2 && (
-                          <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                            +{dateEntries.length - 2} more
-                          </div>
-                        )}
-                      </>
+                      </div>
                     )}
+                    <button className="add-entry-btn"><Plus size={14} /></button>
                   </div>
                 );
               })}
             </div>
-          </div>
-        ) : (
-          <div className="card">
-            <div className="card-header">
-              <h3 className="card-title">All Time Entries</h3>
-            </div>
+          ) : (
             <div className="table-container">
               <table className="table">
                 <thead>
@@ -252,133 +196,75 @@ const Timesheets = () => {
                     <th>Hours</th>
                     <th>Status</th>
                     <th>Notes</th>
-                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {entries.map((entry) => (
+                  {entries.map(entry => (
                     <tr key={entry.id}>
                       <td>{entry.work_date}</td>
                       <td>{entry.project_name}</td>
                       <td>{entry.hours}h</td>
                       <td>
-                        <span className={getStatusBadge(entry.status)}>
+                        <span className={`badge badge-${entry.status.toLowerCase()}`}>
                           {entry.status}
                         </span>
                       </td>
                       <td>{entry.notes || '-'}</td>
-                      <td>
-                        {entry.status === 'REJECTED' && (
-                          <button className="btn btn-sm btn-primary">Resubmit</button>
-                        )}
-                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </div>
-        )}
-
-        {/* Summary Cards */}
-        <div className="stats-grid" style={{ marginTop: '24px' }}>
-          <div className="stat-card">
-            <div className="stat-card-header">
-              <div className="stat-icon teal">
-                <Clock size={24} />
-              </div>
-            </div>
-            <div className="stat-value">
-              {entries.reduce((sum, e) => sum + parseFloat(e.hours || 0), 0).toFixed(1)}h
-            </div>
-            <div className="stat-label">Total Hours This Month</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-card-header">
-              <div className="stat-icon orange">
-                <AlertCircle size={24} />
-              </div>
-            </div>
-            <div className="stat-value">
-              {entries.filter((e) => e.status === 'PENDING').length}
-            </div>
-            <div className="stat-label">Pending Entries</div>
-          </div>
+          )}
         </div>
       </div>
 
-      {/* Add Entry Modal */}
       {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-overlay">
+          <div className="modal-content">
             <div className="modal-header">
-              <h3 className="modal-title">Add Time Entry</h3>
-              <button className="btn btn-icon" onClick={() => setShowModal(false)}>
-                <X size={20} />
-              </button>
+              <h3 className="modal-title">Add Time Entry - {selectedDate}</h3>
+              <button className="btn-icon" onClick={() => setShowModal(false)}><X size={20} /></button>
             </div>
             <form onSubmit={handleSubmit}>
               <div className="modal-body">
                 <div className="form-group">
-                  <label className="form-label">Date</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={selectedDate?.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-                    disabled
-                  />
-                </div>
-
-                <div className="form-group">
                   <label className="form-label">Project</label>
                   <select
-                    className="form-select"
+                    className="form-input"
                     value={formData.project_id}
                     onChange={(e) => setFormData({ ...formData, project_id: e.target.value })}
                     required
                   >
                     <option value="">Select a project</option>
-                    {projects.map((project) => (
-                      <option key={project.id} value={project.id}>
-                        {project.name} - {project.client}
-                      </option>
-                    ))}
+                    {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
                 </div>
-
                 <div className="form-group">
                   <label className="form-label">Hours</label>
                   <input
                     type="number"
+                    step="0.5"
                     className="form-input"
-                    placeholder="Enter hours (0-24)"
                     value={formData.hours}
                     onChange={(e) => setFormData({ ...formData, hours: e.target.value })}
-                    min="0"
-                    max="24"
-                    step="0.5"
+                    placeholder="e.g. 7.5"
                     required
                   />
                 </div>
-
                 <div className="form-group">
-                  <label className="form-label">Notes (Optional)</label>
+                  <label className="form-label">Notes</label>
                   <textarea
                     className="form-input"
-                    placeholder="Add any notes about this time entry"
                     value={formData.notes}
                     onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                    rows={3}
+                    rows="3"
                   />
                 </div>
               </div>
               <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  Save Entry
-                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary" disabled={loading}>Save Entry</button>
               </div>
             </form>
           </div>
@@ -389,6 +275,3 @@ const Timesheets = () => {
 };
 
 export default Timesheets;
-
-
-
