@@ -66,11 +66,19 @@ const Projects = () => {
   const fetchInitialData = async () => {
     try {
       const [mgrRes, userRes] = await Promise.all([usersAPI.getManagers(), usersAPI.list()]);
-      const managersList = mgrRes?.data?.data || [];
-      const usersList = userRes?.data?.data || [];
       
-      console.log('Fetched managers:', managersList);
-      console.log('Fetched users:', usersList);
+      let managersList = mgrRes?.data?.data || [];
+      let usersList = userRes?.data?.data || [];
+      
+      // Handle if usersList is an object instead of array
+      if (!Array.isArray(usersList) && usersList && typeof usersList === 'object') {
+        console.log('Users response structure:', usersList);
+        // Check if it's wrapped in a 'data' property or similar
+        usersList = Object.values(usersList);
+      }
+      
+      console.log('Processed managers:', managersList);
+      console.log('Processed users:', usersList);
       
       setManagers(Array.isArray(managersList) ? managersList : []);
       setAllUsers(Array.isArray(usersList) ? usersList : []);
