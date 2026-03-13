@@ -12,6 +12,7 @@ const Projects = () => {
   const [showModal, setShowModal] = useState(false);
   const [selectedProject, setSelectedProject] = useState(null);
   const [formData, setFormData] = useState({ name: '', client: '', manager_id: '', reporting_area: '' });
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     fetchProjects();
@@ -20,11 +21,42 @@ const Projects = () => {
 
   const fetchProjects = async () => {
     setLoading(true);
+    setError(null);
     try {
+      console.log('Fetching projects from:', projectsAPI);
       const response = await projectsAPI.list();
-      setProjects(response?.data?.data?.projects || []);
+      console.log('Projects response:', response);
+      
+      // Handle different response structures
+      const projectsList = response?.data?.data?.projects || response?.data?.data || response?.data || [];
+      let projectsArray = Array.isArray(projectsList) ? projectsList : [];
+      
+      // Ensure it's always an array
+      if (!Array.isArray(projectsArray)) {
+        projectsArray = [];
+      }
+      
+      // Fetch members for each project
+      const projectsWithMembers = await Promise.all(
+        projectsArray.map(async (project) => {
+          try {
+            const membersRes = await projectsAPI.getMembers(project.id);
+            return {
+              ...project,
+              members: Array.isArray(membersRes?.data?.data) ? membersRes.data.data : []
+            };
+          } catch (err) {
+            console.error(`Error fetching members for project ${project.id}:`, err);
+            return { ...project, members: [] };
+          }
+        })
+      );
+      
+      setProjects(Array.isArray(projectsWithMembers) ? projectsWithMembers : []);
     } catch (error) {
-      console.error('Error fetching projects:', error);
+      console.error('Error fetching projects:', error.message, error.response?.data);
+      setError(`Failed to load projects: ${error.response?.data?.message || error.message}`);
+      setProjects([]);
     } finally {
       setLoading(false);
     }
@@ -33,10 +65,14 @@ const Projects = () => {
   const fetchInitialData = async () => {
     try {
       const [mgrRes, userRes] = await Promise.all([usersAPI.getManagers(), usersAPI.list()]);
-      setManagers(mgrRes?.data?.data || []);
-      setAllUsers(userRes?.data?.data || []);
+      const managersList = mgrRes?.data?.data || [];
+      const usersList = userRes?.data?.data || [];
+      setManagers(Array.isArray(managersList) ? managersList : []);
+      setAllUsers(Array.isArray(usersList) ? usersList : []);
     } catch (error) {
-      console.error('Error fetching data:', error);
+      console.error('Error fetching data:', error.message, error.response?.data);
+      setManagers([]);
+      setAllUsers([]);
     }
   };
 
@@ -51,7 +87,7 @@ const Projects = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const finalData = { ...formData, manager_id: isAdmin() ? formData.manager_id : user?.id };
+    const finalData = { ...formData, manager_id: isAdmin ? formData.manager_id : user?.id };
     try {
       if (selectedProject) { await projectsAPI.update(selectedProject.id, finalData); }
       else { await projectsAPI.create(finalData); }
@@ -85,9 +121,14 @@ const Projects = () => {
       </header>
 
       <div className="page-content">
+        {error && (
+          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
+            {error}
+          </div>
+        )}
         {loading ? (
           <div className="text-center py-8">Loading projects...</div>
-        ) : projects.length === 0 ? (
+        ) : !Array.isArray(projects) || projects.length === 0 ? (
           <div className="text-center py-8 text-secondary">No projects found</div>
         ) : (
           <div className="table-container">
@@ -101,21 +142,23 @@ const Projects = () => {
                 </tr>
               </thead>
               <tbody>
-                {projects.map(p => {
+                {Array.isArray(projects) && projects.map(p => {
                   const canManage = isAdmin || (isManager && p.manager_id === user?.id);
+                  const projectMembers = Array.isArray(p?.members) ? p.members : [];
+                  const availableUsers = (Array.isArray(allUsers) ? allUsers : []).filter(u => !projectMembers.some(m => m.user_id === u.id));
                   return (
                     <tr key={p.id}>
                       <td><div className="font-bold">{p.name}</div><div className="text-xs text-secondary">{p.client}</div></td>
                       <td>{p.manager_name}</td>
                       <td>
                         <div className="flex flex-wrap gap-2 items-center">
-                          {(p.members || []).map(m => (
+                          {projectMembers.map(m => (
                             <span key={m.user_id} className="px-2 py-1 bg-slate-100 rounded text-xs border border-slate-200">{m.user_name}</span>
                           ))}
                           {canManage && (
                             <select className="form-select text-xs py-1" onChange={(e) => handleAddMember(p.id, e.target.value)} value="">
                               <option value="" disabled>+ Assign</option>
-                              {allUsers.filter(u => !(p.members || []).some(m => m.user_id === u.id)).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                              {availableUsers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                             </select>
                           )}
                         </div>
@@ -147,7 +190,7 @@ const Projects = () => {
                 <input className="form-input mb-4" placeholder="Client" value={formData.client} onChange={e => setFormData({ ...formData, client: e.target.value })} required />
                 <select className="form-select" value={formData.manager_id || ''} onChange={e => setFormData({ ...formData, manager_id: e.target.value })} required disabled={!isAdmin}>
                   <option value="">Select Manager</option>
-                  {managers.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  {(Array.isArray(managers) ? managers : []).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </select>
               </div>
               <div className="modal-footer">
