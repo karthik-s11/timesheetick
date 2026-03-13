@@ -7,11 +7,10 @@ import {
   Edit2,
   Trash2,
   Users,
-  MoreVertical,
 } from 'lucide-react';
 
 const Projects = () => {
-  const { isAdmin, isManager } = useAuthStore();
+  const { user, isAdmin, isManager } = useAuthStore();
   const [projects, setProjects] = useState([]);
   const [managers, setManagers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -28,16 +27,14 @@ const Projects = () => {
 
   useEffect(() => {
     fetchProjects();
-    if (isAdmin()) {
-      fetchManagers();
-    }
+    fetchManagers();
   }, [isAdmin]);
 
   const fetchProjects = async () => {
     setLoading(true);
     try {
       const response = await projectsAPI.list();
-      setProjects(response.data.data.projects || []);
+      setProjects(response?.data?.data?.projects || []);
     } catch (error) {
       console.error('Error fetching projects:', error);
     } finally {
@@ -48,7 +45,15 @@ const Projects = () => {
   const fetchManagers = async () => {
     try {
       const response = await usersAPI.getManagers();
-      setManagers(response.data.data || []);
+      const allManagers = response?.data?.data || [];
+
+      if (isAdmin()) {
+        // Admins can see and assign any manager
+        setManagers(allManagers);
+      } else {
+        // Managers can only see themselves to ensure they are assigned to their own projects
+        setManagers(allManagers.filter(m => m.id === user?.id));
+      }
     } catch (error) {
       console.error('Error fetching managers:', error);
     }
@@ -57,7 +62,7 @@ const Projects = () => {
   const fetchProjectMembers = async (projectId) => {
     try {
       const response = await projectsAPI.getMembers(projectId);
-      setProjectMembers(response.data.data || []);
+      setProjectMembers(response?.data?.data || []);
     } catch (error) {
       console.error('Error fetching project members:', error);
     }
@@ -65,11 +70,18 @@ const Projects = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    // Automatically force the manager_id to the current user if they are a Manager (not Admin)
+    const finalData = {
+      ...formData,
+      manager_id: isAdmin() ? formData.manager_id : user?.id
+    };
+
     try {
       if (selectedProject) {
-        await projectsAPI.update(selectedProject.id, formData);
+        await projectsAPI.update(selectedProject.id, finalData);
       } else {
-        await projectsAPI.create(formData);
+        await projectsAPI.create(finalData);
       }
       setShowModal(false);
       setSelectedProject(null);
@@ -124,13 +136,19 @@ const Projects = () => {
           <h2>Projects</h2>
           <p>Manage your projects and assignments</p>
         </div>
-        {isAdmin() && (
+        {/* Only Admins and Managers can create new projects based on your workflow */}
+        {(isAdmin() || isManager()) && (
           <div className="header-actions">
             <button
               className="btn btn-primary"
               onClick={() => {
                 setSelectedProject(null);
-                setFormData({ name: '', client: '', manager_id: '', reporting_area: '' });
+                setFormData({
+                  name: '',
+                  client: '',
+                  manager_id: isAdmin() ? '' : user?.id,
+                  reporting_area: ''
+                });
                 setShowModal(true);
               }}
             >
@@ -209,7 +227,6 @@ const Projects = () => {
         </div>
       </div>
 
-      {/* Add/Edit Project Modal */}
       {showModal && (
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -254,7 +271,11 @@ const Projects = () => {
                     value={formData.manager_id}
                     onChange={(e) => setFormData({ ...formData, manager_id: e.target.value })}
                     required
+                    disabled={!isAdmin()} // Disable for Managers so they can only be assigned to themselves
                   >
+                    {!isAdmin() && managers.length === 0 && (
+                      <option value={user?.id}>{user?.name}</option>
+                    )}
                     <option value="">Select a manager</option>
                     {managers.map((manager) => (
                       <option key={manager.id} value={manager.id}>
@@ -293,7 +314,6 @@ const Projects = () => {
         </div>
       )}
 
-      {/* Members Modal */}
       {showMembersModal && (
         <div className="modal-overlay" onClick={() => setShowMembersModal(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -346,6 +366,3 @@ const Projects = () => {
 };
 
 export default Projects;
-
-
-

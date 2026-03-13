@@ -6,7 +6,6 @@ import {
   Plus,
   X,
   Clock,
-  AlertCircle,
   Calendar as CalendarIcon,
   List,
   CheckCircle2,
@@ -38,9 +37,11 @@ const Timesheets = () => {
   const fetchProjects = async () => {
     try {
       const response = await projectsAPI.list();
-      setProjects(response.data.data.projects || []);
+      // Added defensive check for data structure
+      setProjects(response?.data?.data?.projects || []);
     } catch (error) {
       console.error('Error fetching projects:', error);
+      setProjects([]);
     }
   };
 
@@ -54,9 +55,11 @@ const Timesheets = () => {
         start_date: startOfMonth.toISOString().split('T')[0],
         end_date: endOfMonth.toISOString().split('T')[0]
       });
-      setEntries(response.data.data.entries || []);
+      // Ensure entries is always an array to prevent .map crashes
+      setEntries(response?.data?.data?.entries || []);
     } catch (error) {
       console.error('Error fetching entries:', error);
+      setEntries([]);
     } finally {
       setLoading(false);
     }
@@ -264,7 +267,7 @@ const Timesheets = () => {
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={loading}>Save Entry</button>
+                <button type="submit" className="btn btn-primary">Save Entry</button>
               </div>
             </form>
           </div>
