@@ -41,13 +41,29 @@ async def get_report_summary(
         TimeEntry.status == "APPROVED"
     )
     
-    # Non-admin users can only see their own entries
-    if not check_admin(current_user):
+    # Handle access control
+    is_admin = check_admin(current_user)
+    is_manager = check_manager(current_user)
+    
+    if is_admin:
+        # Admin can see all entries
+        pass
+    elif is_manager:
+        # Manager can see entries of their team members
+        team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
+        team_member_ids = [m[0] for m in team_member_ids]
+        if team_member_ids:
+            query = query.filter(TimeEntry.user_id.in_(team_member_ids))
+        else:
+            # If no team members, show nothing
+            query = query.filter(TimeEntry.user_id == -1)
+    else:
+        # Regular users see only their own entries
         query = query.filter(TimeEntry.user_id == current_user.id)
     
     if project_id:
         query = query.filter(TimeEntry.project_id == project_id)
-    if user_id and check_admin(current_user):
+    if user_id and is_admin:
         query = query.filter(TimeEntry.user_id == user_id)
     
     entries = query.all()
@@ -125,10 +141,64 @@ async def get_daily_report(
         TimeEntry.work_date <= end_date
     )
     
-    if not check_admin(current_user):
+    # Handle access control
+    is_admin = check_admin(current_user)
+    is_manager = check_manager(current_user)
+    
+    if is_admin:
+        # Admin can see all entries
+        pass
+    elif is_manager:
+        # Manager can see entries of their team members
+        team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
+        team_member_ids = [m[0] for m in team_member_ids]
+        if team_member_ids:
+            query = query.filter(TimeEntry.user_id.in_(team_member_ids))
+        else:
+            # If no team members, show nothing
+            query = query.filter(TimeEntry.user_id == -1)
+    else:
+        # Regular users see only their own entries
         query = query.filter(TimeEntry.user_id == current_user.id)
     
     entries = query.order_by(TimeEntry.work_date).all()
+    
+    # Group by date
+    daily_summary = {}
+    for entry in entries:
+        date_str = entry.work_date.isoformat()
+        if date_str not in daily_summary:
+            daily_summary[date_str] = {
+                "date": date_str,
+                "total_hours": Decimal(0),
+                "entries": []
+            }
+        
+        daily_summary[date_str]["total_hours"] += entry.hours
+        
+        user = db.query(User).filter(User.id == entry.user_id).first()
+        project = db.query(Project).filter(Project.id == entry.project_id).first()
+        
+        daily_summary[date_str]["entries"].append({
+            "id": entry.id,
+            "user_name": user.name if user else "Unknown",
+            "project_name": project.name if project else "Unknown",
+            "hours": float(entry.hours),
+            "status": entry.status,
+            "notes": entry.notes
+        })
+    
+    return {
+        "status": "success",
+        "statusCode": 200,
+        "message": "Daily report generated successfully",
+        "data": {
+            "start_date": start_date.isoformat(),
+            "end_date": end_date.isoformat(),
+            "daily_summary": list(daily_summary.values())
+        },
+        "errors": []
+    }
     
     # Group by date
     daily_summary = {}
@@ -192,7 +262,24 @@ async def get_report_by_area(
         TimeEntry.status == "APPROVED"
     )
     
-    if not check_admin(current_user):
+    # Handle access control
+    is_admin = check_admin(current_user)
+    is_manager = check_manager(current_user)
+    
+    if is_admin:
+        # Admin can see all entries
+        pass
+    elif is_manager:
+        # Manager can see entries of their team members
+        team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
+        team_member_ids = [m[0] for m in team_member_ids]
+        if team_member_ids:
+            query = query.filter(TimeEntry.user_id.in_(team_member_ids))
+        else:
+            # If no team members, show nothing
+            query = query.filter(TimeEntry.user_id == -1)
+    else:
+        # Regular users see only their own entries
         query = query.filter(TimeEntry.user_id == current_user.id)
     
     entries = query.all()
