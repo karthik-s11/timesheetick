@@ -1,14 +1,15 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { reportsAPI } from '../services/api';
+import useAuthStore from '../stores/authStore';
 import {
   BarChart3,
   PieChart,
   TrendingUp,
   Calendar,
-  Download,
-} from 'lucide-react';
+  Download,  Clock,} from 'lucide-react';
 
 const Reports = () => {
+  const { isAdmin, isManager } = useAuthStore();
   const [reportData, setReportData] = useState(null);
   const [areaData, setAreaData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -200,23 +201,33 @@ const Reports = () => {
                     </td>
                     <td>
                       <div className="flex items-center gap-1">
-                        {project.user_hours?.slice(0, 3).map((user, i) => (
-                          <div
-                            key={i}
-                            className="avatar avatar-sm"
-                            style={{
-                              marginLeft: i > 0 ? '-8px' : '0',
-                              border: '2px solid white',
-                              fontSize: '10px',
-                            }}
-                            title={user.user_name}
-                          >
-                            {user.user_name.split(' ').map(n => n[0]).join('')}
-                          </div>
-                        ))}
-                        {project.user_hours?.length > 3 && (
-                          <span className="text-xs text-muted">
-                            +{project.user_hours.length - 3} more
+                        {(isAdmin || isManager) ? (
+                          // Show names for admin and managers
+                          <>
+                            {project.user_hours?.slice(0, 3).map((user, i) => (
+                              <div
+                                key={i}
+                                className="avatar avatar-sm"
+                                style={{
+                                  marginLeft: i > 0 ? '-8px' : '0',
+                                  border: '2px solid white',
+                                  fontSize: '10px',
+                                }}
+                                title={user.user_name}
+                              >
+                                {user.user_name.split(' ').map(n => n[0]).join('')}
+                              </div>
+                            ))}
+                            {project.user_hours?.length > 3 && (
+                              <span className="text-xs text-muted">
+                                +{project.user_hours.length - 3} more
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          // Show only count for employees
+                          <span className="text-sm text-muted">
+                            {project.user_hours?.length || 0} member{project.user_hours?.length !== 1 ? 's' : ''}
                           </span>
                         )}
                       </div>

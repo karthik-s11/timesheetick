@@ -225,12 +225,31 @@ const Projects = () => {
                       <td>{p.manager_name}</td>
                       <td>
                         <div className="flex flex-wrap gap-2 items-center">
-                          {projectMembers.slice(0, 2).map(m => (
-                            <span key={m.user_id} className="px-2 py-1 bg-slate-100 rounded text-xs border border-slate-200">{m.user_name}</span>
-                          ))}
-                          {projectMembers.length > 2 && (
-                            <span className="px-2 py-1 bg-slate-200 rounded text-xs border border-slate-300 font-semibold">+{projectMembers.length - 2}</span>
-                          )}
+                          {/* Show member names if: admin, manager, or employee assigned to this project */}
+                          {(() => {
+                            const isEmployeeOnProject = projectMembers.some(m => m.user_id === user?.id);
+                            const canViewMembers = isAdmin || isManager || isEmployeeOnProject;
+                            
+                            if (canViewMembers) {
+                              return (
+                                <>
+                                  {projectMembers.slice(0, 2).map(m => (
+                                    <span key={m.user_id} className="px-2 py-1 bg-slate-100 rounded text-xs border border-slate-200">{m.user_name}</span>
+                                  ))}
+                                  {projectMembers.length > 2 && (
+                                    <span className="px-2 py-1 bg-slate-200 rounded text-xs border border-slate-300 font-semibold">+{projectMembers.length - 2}</span>
+                                  )}
+                                </>
+                              );
+                            } else {
+                              // Employee not on this project - show count only
+                              return (
+                                <span className="text-sm text-muted">
+                                  {projectMembers.length} member{projectMembers.length !== 1 ? 's' : ''}
+                                </span>
+                              );
+                            }
+                          })()}
                           {canManage && availableUsers.length > 0 && (
                             <select 
                               className="form-select text-xs py-1 px-2" 
@@ -249,7 +268,7 @@ const Projects = () => {
                           )}
                         </div>
                       </td>
-                      <td className="flex gap-2">
+                      <td style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                         {canManage && (
                           <button className="btn-icon" onClick={() => { 
                             console.log('Opening edit modal. allUsers:', allUsers);
