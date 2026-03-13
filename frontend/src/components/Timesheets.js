@@ -37,7 +37,6 @@ const Timesheets = () => {
   const fetchProjects = async () => {
     try {
       const response = await projectsAPI.list();
-      // Defensive check to prevent map() crashes
       setProjects(response?.data?.data?.projects || []);
     } catch (error) {
       console.error('Error fetching projects:', error);
@@ -57,7 +56,6 @@ const Timesheets = () => {
         start_date: startOfMonth,
         end_date: endOfMonth
       });
-      // Defensive check to prevent blank screen on null data
       setEntries(response?.data?.data?.entries || []);
     } catch (error) {
       console.error('Error fetching entries:', error);
@@ -65,6 +63,16 @@ const Timesheets = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Logic to determine if a date is in the past
+  const isPastDate = (date) => {
+    if (!date) return false;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const compareDate = new Date(date);
+    compareDate.setHours(0, 0, 0, 0);
+    return compareDate < today;
   };
 
   const handlePrevMonth = () => {
@@ -76,6 +84,9 @@ const Timesheets = () => {
   };
 
   const handleDateClick = (dateString) => {
+    // Prevent opening modal for past dates
+    if (isPastDate(dateString)) return;
+
     setSelectedDate(dateString);
     setShowModal(true);
   };
@@ -129,13 +140,32 @@ const Timesheets = () => {
       <div className="page-content">
         {viewMode === 'calendar' ? (
           <div className="calendar-grid">
-            {/* Render calendar days logic here */}
-            {getDaysInMonth().map((day, idx) => (
-              <div key={idx} className={`calendar-day ${!day ? 'empty' : ''}`} onClick={() => day && handleDateClick(day.toISOString().split('T')[0])}>
-                {day && <span className="day-number">{day.getDate()}</span>}
-                {/* Display daily totals/entries */}
-              </div>
-            ))}
+            {getDaysInMonth().map((day, idx) => {
+              const dateString = day ? day.toISOString().split('T')[0] : null;
+              const isPast = isPastDate(day);
+
+              return (
+                <div
+                  key={idx}
+                  className={`calendar-day ${!day ? 'empty' : ''} ${isPast ? 'day-past' : ''}`}
+                  onClick={() => day && handleDateClick(dateString)}
+                  style={isPast ? { backgroundColor: '#f5f5f5', cursor: 'not-allowed', opacity: 0.7 } : {}}
+                >
+                  {day && (
+                    <>
+                      <span className={`day-number ${isPast ? 'text-muted' : ''}`}>{day.getDate()}</span>
+                      <div className="day-entries">
+                        {entries.filter(e => e.work_date === dateString).map(entry => (
+                          <div key={entry.id} className="entry-line">
+                            <span className="dot" /> {entry.hours}h
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
           </div>
         ) : (
           <div className="table-container">
