@@ -62,59 +62,79 @@ const Projects = () => {
     }
   };
 
+  const handleDeleteProject = async (projectId) => {
+    if (window.confirm('Are you sure you want to delete this project?')) {
+      try {
+        await projectsAPI.delete(projectId);
+        fetchProjects();
+      } catch (error) {
+        alert('Failed to delete project');
+      }
+    }
+  };
+
   return (
     <div className="page-container">
       <header className="header">
         <div className="header-title"><h2>Projects</h2></div>
-        {(isAdmin() || isManager()) && (
-          <button className="btn btn-primary" onClick={() => { setSelectedProject(null); setFormData({ name: '', client: '', manager_id: isAdmin() ? '' : user?.id, reporting_area: '' }); setShowModal(true); }}>
+        {(isAdmin || isManager) && (
+          <button className="btn btn-primary" onClick={() => { setSelectedProject(null); setFormData({ name: '', client: '', manager_id: isAdmin ? '' : user?.id, reporting_area: '' }); setShowModal(true); }}>
             <Plus size={18} /> New Project
           </button>
         )}
       </header>
 
       <div className="page-content">
-        <div className="table-container">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Project / Client</th>
-                <th>Manager</th>
-                <th>Team Allocation</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {projects.map(p => {
-                const canManage = isAdmin() || (isManager() && p.manager_id === user?.id);
-                return (
-                  <tr key={p.id}>
-                    <td><div className="font-bold">{p.name}</div><div className="text-xs text-secondary">{p.client}</div></td>
-                    <td>{p.manager_name}</td>
-                    <td>
-                      <div className="flex flex-wrap gap-2 items-center">
-                        {(p.members || []).map(m => (
-                          <span key={m.user_id} className="px-2 py-1 bg-slate-100 rounded text-xs border border-slate-200">{m.user_name}</span>
-                        ))}
+        {loading ? (
+          <div className="text-center py-8">Loading projects...</div>
+        ) : projects.length === 0 ? (
+          <div className="text-center py-8 text-secondary">No projects found</div>
+        ) : (
+          <div className="table-container">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Project / Client</th>
+                  <th>Manager</th>
+                  <th>Team Allocation</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {projects.map(p => {
+                  const canManage = isAdmin || (isManager && p.manager_id === user?.id);
+                  return (
+                    <tr key={p.id}>
+                      <td><div className="font-bold">{p.name}</div><div className="text-xs text-secondary">{p.client}</div></td>
+                      <td>{p.manager_name}</td>
+                      <td>
+                        <div className="flex flex-wrap gap-2 items-center">
+                          {(p.members || []).map(m => (
+                            <span key={m.user_id} className="px-2 py-1 bg-slate-100 rounded text-xs border border-slate-200">{m.user_name}</span>
+                          ))}
+                          {canManage && (
+                            <select className="form-select text-xs py-1" onChange={(e) => handleAddMember(p.id, e.target.value)} value="">
+                              <option value="" disabled>+ Assign</option>
+                              {allUsers.filter(u => !(p.members || []).some(m => m.user_id === u.id)).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                            </select>
+                          )}
+                        </div>
+                      </td>
+                      <td className="flex gap-2">
                         {canManage && (
-                          <select className="form-select text-xs py-1" onChange={(e) => handleAddMember(p.id, e.target.value)} value="">
-                            <option value="" disabled>+ Assign</option>
-                            {allUsers.filter(u => !(p.members || []).some(m => m.user_id === u.id)).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-                          </select>
+                          <button className="btn-icon" onClick={() => { setSelectedProject(p); setFormData(p); setShowModal(true); }} title="Edit"><Edit2 size={16} /></button>
                         )}
-                      </div>
-                    </td>
-                    <td>
-                      {isAdmin() && (
-                        <button className="btn-icon" onClick={() => { setSelectedProject(p); setFormData(p); setShowModal(true); }}><Edit2 size={16} /></button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                        {isAdmin && (
+                          <button className="btn-icon btn-danger" onClick={() => handleDeleteProject(p.id)} title="Delete"><Trash2 size={16} /></button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {showModal && (
@@ -125,12 +145,13 @@ const Projects = () => {
               <div className="modal-body">
                 <input className="form-input mb-4" placeholder="Name" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} required />
                 <input className="form-input mb-4" placeholder="Client" value={formData.client} onChange={e => setFormData({ ...formData, client: e.target.value })} required />
-                <select className="form-select" value={formData.manager_id} onChange={e => setFormData({ ...formData, manager_id: e.target.value })} required disabled={!isAdmin()}>
+                <select className="form-select" value={formData.manager_id || ''} onChange={e => setFormData({ ...formData, manager_id: e.target.value })} required disabled={!isAdmin}>
                   <option value="">Select Manager</option>
                   {managers.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </select>
               </div>
               <div className="modal-footer">
+                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary">Save Project</button>
               </div>
             </form>
