@@ -39,21 +39,18 @@ const Layout = ({ children }) => {
 
   const getInitials = (name) => {
     return name
-      .split(' ')
+      ?.split(' ')
       .map((n) => n[0])
       .join('')
       .toUpperCase()
-      .slice(0, 2);
+      .slice(0, 2) || 'U';
   };
 
   const getRoleBadgeClass = (role) => {
     switch (role) {
-      case 'Admin':
-        return 'role-badge admin';
-      case 'Manager':
-        return 'role-badge manager';
-      default:
-        return 'role-badge member';
+      case 'Admin': return 'role-badge admin';
+      case 'Manager': return 'role-badge manager';
+      default: return 'role-badge member';
     }
   };
 
@@ -61,13 +58,23 @@ const Layout = ({ children }) => {
     <div className="app-container">
       <aside
         className="sidebar"
-        style={{ width: collapsed ? '80px' : '260px' }}
+        style={{ width: collapsed ? '80px' : '260px', transition: 'width 0.3s ease' }}
       >
-        <div className="sidebar-logo">
-          <h1 style={{ justifyContent: collapsed ? 'center' : 'flex-start' }}>
-            <span style={{ fontSize: '28px' }}>âœ“</span>
-            {!collapsed && <span>Tickmarks</span>}
-          </h1>
+        <div className="sidebar-logo" style={{ padding: '20px', textAlign: 'center' }}>
+          <img 
+            src="/tickmarks-logo.png" 
+            alt="Tickmarks Logo" 
+            style={{ 
+              height: collapsed ? '24px' : '40px', 
+              maxWidth: '100%',
+              transition: 'height 0.3s ease' 
+            }} 
+          />
+          {!collapsed && (
+            <div style={{ color: 'white', fontWeight: 'bold', marginTop: '8px', fontSize: '18px' }}>
+              Tickmarks
+            </div>
+          )}
         </div>
 
         <nav className="sidebar-nav">
@@ -89,14 +96,14 @@ const Layout = ({ children }) => {
         </nav>
 
         <div className="sidebar-footer">
-          <div className="user-info" style={{ flexDirection: collapsed ? 'column' : 'row' }}>
-            <div className="user-avatar">{getInitials(user?.name || 'U')}</div>
+          <div className="user-info" style={{ flexDirection: collapsed ? 'column' : 'row', alignItems: 'center' }}>
+            <div className="user-avatar">{getInitials(user?.name)}</div>
             {!collapsed && (
               <div className="user-details">
                 <div className="user-name">{user?.name}</div>
                 <div className="user-role">
                   {user?.roles?.map((r) => (
-                    <span key={r.id} className={getRoleBadgeClass(r.value)}>
+                    <span key={r.id || r.value} className={getRoleBadgeClass(r.value)}>
                       {r.value}
                     </span>
                   ))}
@@ -107,7 +114,13 @@ const Layout = ({ children }) => {
           {!collapsed && (
             <button
               className="btn btn-secondary"
-              style={{ width: '100%', marginTop: '16px', background: 'rgba(255,255,255,0.1)', color: 'white', borderColor: 'rgba(255,255,255,0.2)' }}
+              style={{ 
+                width: '100%', 
+                marginTop: '16px', 
+                background: 'rgba(255,255,255,0.1)', 
+                color: 'white', 
+                borderColor: 'rgba(255,255,255,0.2)' 
+              }}
               onClick={handleLogout}
             >
               <LogOut size={18} />
@@ -132,6 +145,7 @@ const Layout = ({ children }) => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
+            zIndex: 100
           }}
           onClick={() => setCollapsed(!collapsed)}
         >
@@ -145,7 +159,3 @@ const Layout = ({ children }) => {
 };
 
 export default Layout;
-
-
-
-
