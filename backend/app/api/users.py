@@ -8,10 +8,7 @@ from app.schemas.schemas import (
     UserCreate, UserUpdate, UserResponse, APIResponse, RoleValueResponse
 )
 
-router = APIRouter(
-
-
-def check_admin_or_manager(user: User) -> bool:
+router = APIRouter()def check_admin_or_manager(user: User) -> bool:
     return any(role.name in ["Admin", "Manager"] for role in user.roles)
 
 
@@ -311,6 +308,7 @@ async def list_managers(
         "data": [{"id": m.id, "name": m.name, "email": m.email} for m in managers],
         "errors": []
     }
+
 
 
 

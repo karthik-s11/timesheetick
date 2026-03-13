@@ -6,10 +6,7 @@ from app.api.auth import get_current_user
 from app.models.models import User, Role, Project, ProjectMember, TimeEntry
 from app.schemas.schemas import ProjectCreate, ProjectUpdate, ProjectMemberAdd
 
-router = APIRouter(
-
-
-def check_admin(user: User) -> bool:
+router = APIRouter()def check_admin(user: User) -> bool:
     return any(role.name == "Admin" for role in user.roles)
 
 
@@ -366,6 +363,7 @@ async def remove_project_member(
         "data": None,
         "errors": []
     }
+
 
 
 
