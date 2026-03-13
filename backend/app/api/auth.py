@@ -13,7 +13,7 @@ from app.schemas.schemas import (
 from app.services.email_service import email_service
 import secrets
 
-router = APIRouter(
+router = APIRouter()
 security = HTTPBearer()
 
 
