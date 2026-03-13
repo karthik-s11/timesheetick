@@ -70,18 +70,21 @@ const Projects = () => {
       let managersList = mgrRes?.data?.data || [];
       let usersList = userRes?.data?.data || [];
       
-      // Handle if usersList is an object instead of array
-      if (!Array.isArray(usersList) && usersList && typeof usersList === 'object') {
-        console.log('Users response structure:', usersList);
-        // If it's an object with values, extract them
-        const values = Object.values(usersList);
-        // If first value is an array, that's likely the users list
-        if (Array.isArray(values[0]) && values[0].length > 0 && values[0][0]?.id) {
-          usersList = values[0];
+      // Handle nested response structure from backend
+      if (usersList && typeof usersList === 'object' && !Array.isArray(usersList)) {
+        // If data has "users" property, extract it
+        if (usersList.users) {
+          usersList = usersList.users;
         } else {
-          usersList = values.filter(v => Array.isArray(v) && v[0]?.id);
-          if (usersList.length > 0) {
-            usersList = usersList[0];
+          // Otherwise try to find array in object values
+          const values = Object.values(usersList);
+          if (Array.isArray(values[0]) && values[0].length > 0 && values[0][0]?.id) {
+            usersList = values[0];
+          } else {
+            usersList = values.filter(v => Array.isArray(v) && v[0]?.id);
+            if (usersList.length > 0) {
+              usersList = usersList[0];
+            }
           }
         }
       }
@@ -268,19 +271,21 @@ const Projects = () => {
                           )}
                         </div>
                       </td>
-                      <td style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                        {canManage && (
-                          <button className="btn-icon" onClick={() => { 
-                            console.log('Opening edit modal. allUsers:', allUsers);
-                            setSelectedProject(p); 
-                            setFormData(p); 
-                            setModalMembers(Array.isArray(p.members) ? p.members : []); 
-                            setShowModal(true); 
-                          }} title="Edit"><Edit2 size={16} /></button>
-                        )}
-                        {isAdmin && (
-                          <button className="btn-icon btn-danger" onClick={() => handleDeleteProject(p.id)} title="Delete"><Trash2 size={16} /></button>
-                        )}
+                      <td>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          {canManage && (
+                            <button className="btn-icon" onClick={() => { 
+                              console.log('Opening edit modal. allUsers:', allUsers);
+                              setSelectedProject(p); 
+                              setFormData(p); 
+                              setModalMembers(Array.isArray(p.members) ? p.members : []); 
+                              setShowModal(true); 
+                            }} title="Edit"><Edit2 size={16} /></button>
+                          )}
+                          {isAdmin && (
+                            <button className="btn-icon btn-danger" onClick={() => handleDeleteProject(p.id)} title="Delete"><Trash2 size={16} /></button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );

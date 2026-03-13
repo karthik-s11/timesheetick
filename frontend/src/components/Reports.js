@@ -7,13 +7,16 @@ import {
   TrendingUp,
   Calendar,
   Download,
+  Users,
 } from 'lucide-react';
 
 const Reports = () => {
   const { isAdmin, isManager } = useAuthStore();
   const [reportData, setReportData] = useState(null);
   const [areaData, setAreaData] = useState(null);
+  const [teamEntries, setTeamEntries] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('summary');
   const [dateRange, setDateRange] = useState({
     start_date: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
     end_date: new Date().toISOString().split('T')[0],
@@ -26,12 +29,22 @@ const Reports = () => {
   const fetchReports = async () => {
     setLoading(true);
     try {
-      const [summaryRes, areaRes] = await Promise.all([
+      const requests = [
         reportsAPI.getSummary(dateRange),
         reportsAPI.getByReportingArea(dateRange),
-      ]);
-      setReportData(summaryRes.data.data);
-      setAreaData(areaRes.data.data);
+      ];
+      
+      // Managers can also see daily entries for their team
+      if (isManager) {
+        requests.push(reportsAPI.getDaily(dateRange));
+      }
+      
+      const results = await Promise.all(requests);
+      setReportData(results[0].data.data);
+      setAreaData(results[1].data.data);
+      if (isManager && results[2]) {
+        setTeamEntries(results[2].data.data);
+      }
     } catch (error) {
       console.error('Error fetching reports:', error);
     } finally {
@@ -99,7 +112,49 @@ const Reports = () => {
         </div>
       </header>
 
+      {/* Tabs for Managers */}
+      {isManager && (
+        <div style={{ borderBottom: '1px solid var(--border)', marginBottom: '24px' }}>
+          <div className="page-content" style={{ display: 'flex', gap: '24px', borderBottom: 'none', paddingBottom: '0' }}>
+            <button
+              onClick={() => setActiveTab('summary')}
+              style={{
+                padding: '12px 0',
+                border: 'none',
+                background: 'none',
+                cursor: 'pointer',
+                borderBottom: activeTab === 'summary' ? '2px solid var(--primary)' : 'none',
+                color: activeTab === 'summary' ? 'var(--primary)' : 'var(--text-secondary)',
+                fontWeight: activeTab === 'summary' ? '600' : '500',
+                fontSize: '14px',
+              }}
+            >
+              Analytics
+            </button>
+            <button
+              onClick={() => setActiveTab('team')}
+              style={{
+                padding: '12px 0',
+                border: 'none',
+                background: 'none',
+                cursor: 'pointer',
+                borderBottom: activeTab === 'team' ? '2px solid var(--primary)' : 'none',
+                color: activeTab === 'team' ? 'var(--primary)' : 'var(--text-secondary)',
+                fontWeight: activeTab === 'team' ? '600' : '500',
+                fontSize: '14px',
+              }}
+            >
+              <Users size={16} style={{ display: 'inline', marginRight: '6px', verticalAlign: 'middle' }} />
+              Team Time Entries
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="page-content">
+        {/* Summary Tab */}
+        {activeTab === 'summary' && (
+        <>
         {/* Summary Cards */}
         <div className="stats-grid">
           <div className="stat-card">
@@ -239,6 +294,44 @@ const Reports = () => {
             </table>
           </div>
         </div>
+        </>
+        )}
+
+        {/* Team Time Entries Tab */}
+        {activeTab === 'team' && isManager && teamEntries && (
+        <div className="card">
+          <div className="card-header">
+            <h3 className="card-title">Team Time Entries</h3>
+            <p className="text-xs text-secondary">{teamEntries.length} entries recorded</p>
+          </div>
+          <div className="table-container">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Project</th>
+                  <th>Date</th>
+                  <th>Hours</th>
+                  <th>Reporting Area</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {teamEntries.map((entry) => (
+                  <tr key={entry.id}>
+                    <td className="font-medium">{entry.user_name}</td>
+                    <td>{entry.project_name}</td>
+                    <td>{new Date(entry.entry_date).toLocaleDateString()}</td>
+                    <td><span style={{ fontWeight: 600, color: 'var(--primary)' }}>{entry.hours}h</span></td>
+                    <td className="text-secondary">{entry.reporting_area || '-'}</td>
+                    <td className="text-secondary text-xs">{entry.notes || '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        )}
       </div>
     </div>
   );
