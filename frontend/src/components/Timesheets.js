@@ -119,102 +119,35 @@ const Timesheets = () => {
   if (loading && entries.length === 0) {
     return <div className="loading-container"><div className="spinner"></div></div>;
   }
+      </div >
 
-  return (
-    <div className="page-container">
-      <header className="header">
-        <div className="header-title">
-          <h2>Timesheets</h2>
-          <p>{currentDate.toLocaleString('default', { month: 'long', year: 'numeric' })}</p>
-        </div>
-        <div className="flex gap-2">
-          <button className="btn btn-secondary" onClick={handlePrevMonth}><ChevronLeft size={18} /></button>
-          <button className="btn btn-secondary" onClick={handleNextMonth}><ChevronRight size={18} /></button>
-          <div className="btn-group ml-4">
-            <button className={`btn ${viewMode === 'calendar' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setViewMode('calendar')}><CalendarIcon size={18} /></button>
-            <button className={`btn ${viewMode === 'list' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setViewMode('list')}><List size={18} /></button>
+  { showModal && (
+    <div className="modal-overlay" onClick={() => setShowModal(false)}>
+      <div className="modal" onClick={e => e.stopPropagation()}>
+        <form onSubmit={handleSubmit}>
+          <div className="modal-header"><h3>Add Time: {selectedDate}</h3></div>
+          <div className="modal-body">
+            <div className="form-group">
+              <label>Project</label>
+              <select className="form-select" value={formData.project_id} onChange={e => setFormData({ ...formData, project_id: e.target.value })} required>
+                <option value="">Select Project</option>
+                {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </div>
+            <div className="form-group">
+              <label>Hours</label>
+              <input type="number" step="0.5" className="form-input" value={formData.hours} onChange={e => setFormData({ ...formData, hours: e.target.value })} required />
+            </div>
           </div>
-        </div>
-      </header>
-
-      <div className="page-content">
-        {viewMode === 'calendar' ? (
-          <div className="calendar-grid">
-            {getDaysInMonth().map((day, idx) => {
-              const dateString = day ? day.toISOString().split('T')[0] : null;
-              const isPast = isPastDate(day);
-
-              return (
-                <div
-                  key={idx}
-                  className={`calendar-day ${!day ? 'empty' : ''} ${isPast ? 'day-past' : ''}`}
-                  onClick={() => day && handleDateClick(dateString)}
-                  style={isPast ? { backgroundColor: '#f5f5f5', cursor: 'not-allowed', opacity: 0.7 } : {}}
-                >
-                  {day && (
-                    <>
-                      <span className={`day-number ${isPast ? 'text-muted' : ''}`}>{day.getDate()}</span>
-                      <div className="day-entries">
-                        {entries.filter(e => e.work_date === dateString).map(entry => (
-                          <div key={entry.id} className="entry-line">
-                            <span className="dot" /> {entry.hours}h
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
-              );
-            })}
+          <div className="modal-footer">
+            <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
+            <button type="submit" className="btn btn-primary">Save</button>
           </div>
-        ) : (
-          <div className="table-container">
-            <table className="table">
-              <thead>
-                <tr><th>Date</th><th>Project</th><th>Hours</th><th>Status</th></tr>
-              </thead>
-              <tbody>
-                {entries.map(entry => (
-                  <tr key={entry.id}>
-                    <td>{entry.work_date}</td>
-                    <td>{entry.project_name}</td>
-                    <td>{entry.hours}h</td>
-                    <td><span className={`badge badge-${entry.status.toLowerCase()}`}>{entry.status}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        </form>
       </div>
-
-      {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <form onSubmit={handleSubmit}>
-              <div className="modal-header"><h3>Add Time: {selectedDate}</h3></div>
-              <div className="modal-body">
-                <div className="form-group">
-                  <label>Project</label>
-                  <select className="form-select" value={formData.project_id} onChange={e => setFormData({ ...formData, project_id: e.target.value })} required>
-                    <option value="">Select Project</option>
-                    {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label>Hours</label>
-                  <input type="number" step="0.5" className="form-input" value={formData.hours} onChange={e => setFormData({ ...formData, hours: e.target.value })} required />
-                </div>
-              </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary">Save</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
+  )}
+    </div >
   );
 };
 
