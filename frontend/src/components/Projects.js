@@ -77,10 +77,13 @@ const Projects = () => {
   };
 
   const handleAddMember = async (projectId, userId) => {
+    if (!userId) return;
     try {
       await projectsAPI.addMember(projectId, { user_id: parseInt(userId), bill_rate: 0 });
-      fetchProjects();
+      await fetchProjects();
+      // Reset the select by triggering a re-render
     } catch (error) {
+      console.error('Error assigning member:', error);
       alert('Failed to assign member');
     }
   };
@@ -152,11 +155,24 @@ const Projects = () => {
                       <td>{p.manager_name}</td>
                       <td>
                         <div className="flex flex-wrap gap-2 items-center">
-                          {projectMembers.map(m => (
+                          {projectMembers.slice(0, 2).map(m => (
                             <span key={m.user_id} className="px-2 py-1 bg-slate-100 rounded text-xs border border-slate-200">{m.user_name}</span>
                           ))}
-                          {canManage && (
-                            <select className="form-select text-xs py-1" onChange={(e) => handleAddMember(p.id, e.target.value)} value="">
+                          {projectMembers.length > 2 && (
+                            <span className="px-2 py-1 bg-slate-200 rounded text-xs border border-slate-300 font-semibold">+{projectMembers.length - 2}</span>
+                          )}
+                          {canManage && availableUsers.length > 0 && (
+                            <select 
+                              className="form-select text-xs py-1 px-2" 
+                              onChange={(e) => {
+                                if (e.target.value) {
+                                  handleAddMember(p.id, e.target.value);
+                                  e.target.value = '';
+                                }
+                              }} 
+                              value=""
+                              defaultValue=""
+                            >
                               <option value="" disabled>+ Assign</option>
                               {availableUsers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                             </select>
