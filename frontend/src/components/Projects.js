@@ -12,6 +12,7 @@ const Projects = () => {
   const [showModal, setShowModal] = useState(false);
   const [selectedProject, setSelectedProject] = useState(null);
   const [formData, setFormData] = useState({ name: '', client: '', manager_id: '', reporting_area: '' });
+  const [modalMembers, setModalMembers] = useState([]);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -94,9 +95,17 @@ const Projects = () => {
     try {
       if (selectedProject) { await projectsAPI.update(selectedProject.id, finalData); }
       else { await projectsAPI.create(finalData); }
+      
+      // Save members if we're updating and modal members were modified
+      if (selectedProject) {
+        await handleSaveProjectMembers();
+      }
+      
       setShowModal(false);
+      setModalMembers([]);
       fetchProjects();
     } catch (error) {
+      console.error('Error saving project:', error);
       alert('Failed to save project');
     }
   };
@@ -109,6 +118,45 @@ const Projects = () => {
       } catch (error) {
         alert('Failed to delete project');
       }
+    }
+  };
+
+  const handleAddMemberToModal = (userId) => {
+    const user = allUsers.find(u => u.id === parseInt(userId));
+    if (user && !modalMembers.some(m => m.user_id === user.id)) {
+      setModalMembers([...modalMembers, { user_id: user.id, user_name: user.name }]);
+    }
+  };
+
+  const handleRemoveMemberFromModal = (userId) => {
+    setModalMembers(modalMembers.filter(m => m.user_id !== userId));
+  };
+
+  const handleSaveProjectMembers = async () => {
+    try {
+      // Get current members from the project
+      const currentMembers = selectedProject?.members || [];
+      const currentMemberIds = new Set(currentMembers.map(m => m.user_id));
+      const newMemberIds = new Set(modalMembers.map(m => m.user_id));
+      
+      // Add new members
+      for (const memberId of newMemberIds) {
+        if (!currentMemberIds.has(memberId)) {
+          await projectsAPI.addMember(selectedProject.id, { user_id: memberId, bill_rate: 0 });
+        }
+      }
+      
+      // Remove members not in the list
+      for (const memberId of currentMemberIds) {
+        if (!newMemberIds.has(memberId)) {
+          await projectsAPI.removeMember(selectedProject.id, memberId);
+        }
+      }
+      
+      await fetchProjects();
+    } catch (error) {
+      console.error('Error saving members:', error);
+      alert('Failed to save project members');
     }
   };
 
@@ -181,7 +229,7 @@ const Projects = () => {
                       </td>
                       <td className="flex gap-2">
                         {canManage && (
-                          <button className="btn-icon" onClick={() => { setSelectedProject(p); setFormData(p); setShowModal(true); }} title="Edit"><Edit2 size={16} /></button>
+                          <button className="btn-icon" onClick={() => { setSelectedProject(p); setFormData(p); setModalMembers(Array.isArray(p.members) ? p.members : []); setShowModal(true); }} title="Edit"><Edit2 size={16} /></button>
                         )}
                         {isAdmin && (
                           <button className="btn-icon btn-danger" onClick={() => handleDeleteProject(p.id)} title="Delete"><Trash2 size={16} /></button>
@@ -204,13 +252,59 @@ const Projects = () => {
               <div className="modal-body">
                 <input className="form-input mb-4" placeholder="Name" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} required />
                 <input className="form-input mb-4" placeholder="Client" value={formData.client} onChange={e => setFormData({ ...formData, client: e.target.value })} required />
-                <select className="form-select" value={formData.manager_id || ''} onChange={e => setFormData({ ...formData, manager_id: e.target.value })} required disabled={!isAdmin}>
+                <select className="form-select mb-4" value={formData.manager_id || ''} onChange={e => setFormData({ ...formData, manager_id: e.target.value })} required disabled={!isAdmin}>
                   <option value="">Select Manager</option>
                   {(Array.isArray(managers) ? managers : []).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </select>
+                
+                {selectedProject && (
+                  <div className="mb-4">
+                    <label className="block text-sm font-semibold mb-2">Project Members</label>
+                    
+                    {/* Current Members */}
+                    {modalMembers.length > 0 && (
+                      <div className="mb-3 p-3 bg-slate-50 rounded border border-slate-200">
+                        <p className="text-xs font-semibold text-slate-600 mb-2">Assigned Members:</p>
+                        <div className="flex flex-wrap gap-2">
+                          {modalMembers.map(m => (
+                            <div key={m.user_id} className="flex items-center gap-2 px-2 py-1 bg-blue-100 rounded text-xs border border-blue-300">
+                              <span>{m.user_name}</span>
+                              <button
+                                type="button"
+                                className="text-red-600 hover:text-red-800 font-bold"
+                                onClick={() => handleRemoveMemberFromModal(m.user_id)}
+                                title="Remove member"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {/* Add Members */}
+                    <select 
+                      className="form-select text-sm w-full" 
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          handleAddMemberToModal(e.target.value);
+                          e.target.value = '';
+                        }
+                      }}
+                      value=""
+                      defaultValue=""
+                    >
+                      <option value="" disabled>+ Add Member</option>
+                      {(Array.isArray(allUsers) ? allUsers : []).filter(u => !modalMembers.some(m => m.user_id === u.id)).map(u => (
+                        <option key={u.id} value={u.id}>{u.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
               <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
+                <button type="button" className="btn btn-secondary" onClick={() => { setShowModal(false); setModalMembers([]); }}>Cancel</button>
                 <button type="submit" className="btn btn-primary">Save Project</button>
               </div>
             </form>
