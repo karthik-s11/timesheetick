@@ -1,4 +1,5 @@
 ﻿from datetime import datetime, timedelta
+from fastapi.responses import JSONResponse
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
@@ -213,6 +214,7 @@ async def resend_verification(email: str, db: Session = Depends(get_db)):
     )
     
     return {"message": "Verification email sent."}
+
 
 
 
