@@ -1,16 +1,6 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { timeEntriesAPI, projectsAPI } from '../services/api';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  X,
-  Clock,
-  Calendar as CalendarIcon,
-  List,
-  CheckCircle2,
-  XCircle
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, List } from 'lucide-react';
 
 const Timesheets = () => {
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -20,28 +10,16 @@ const Timesheets = () => {
   const [showModal, setShowModal] = useState(false);
   const [selectedDate, setSelectedDate] = useState(null);
   const [viewMode, setViewMode] = useState('calendar');
-  const [formData, setFormData] = useState({
-    project_id: '',
-    hours: '',
-    notes: '',
-  });
+  const [formData, setFormData] = useState({ project_id: '', hours: '', notes: '' });
 
-  useEffect(() => {
-    fetchProjects();
-  }, []);
-
-  useEffect(() => {
-    fetchEntries();
-  }, [currentDate]);
+  useEffect(() => { fetchProjects(); }, []);
+  useEffect(() => { fetchEntries(); }, [currentDate]);
 
   const fetchProjects = async () => {
     try {
       const response = await projectsAPI.list();
       setProjects(response?.data?.data?.projects || []);
-    } catch (error) {
-      console.error('Error fetching projects:', error);
-      setProjects([]);
-    }
+    } catch (error) { console.error(error); }
   };
 
   const fetchEntries = async () => {
@@ -49,59 +27,48 @@ const Timesheets = () => {
     try {
       const year = currentDate.getFullYear();
       const month = currentDate.getMonth();
-      const startOfMonth = new Date(year, month, 1).toISOString().split('T')[0];
-      const endOfMonth = new Date(year, month + 1, 0).toISOString().split('T')[0];
-
       const response = await timeEntriesAPI.list({
-        start_date: startOfMonth,
-        end_date: endOfMonth
+        start_date: new Date(year, month, 1).toISOString().split('T')[0],
+        end_date: new Date(year, month + 1, 0).toISOString().split('T')[0]
       });
       setEntries(response?.data?.data?.entries || []);
-    } catch (error) {
-      console.error('Error fetching entries:', error);
-      setEntries([]);
-    } finally {
-      setLoading(false);
-    }
+    } catch (error) { console.error(error); }
+    finally { setLoading(false); }
   };
 
-  // Logic to determine if a date is in the past
-  const isPastDate = (date) => {
+  const isDateInCurrentWeek = (date) => {
     if (!date) return false;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const compareDate = new Date(date);
-    compareDate.setHours(0, 0, 0, 0);
-    return compareDate < today;
-  };
+    const now = new Date();
+    const dayOfWeek = now.getDay(); // 0 is Sunday
+    const diffToMonday = now.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1);
+    const monday = new Date(now.setDate(diffToMonday));
+    monday.setHours(0, 0, 0, 0);
 
-  const handlePrevMonth = () => {
-    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1));
-  };
+    const sunday = new Date(monday);
+    sunday.setDate(monday.getDate() + 6);
+    sunday.setHours(23, 59, 59, 999);
 
-  const handleNextMonth = () => {
-    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
-  };
-
-  const handleDateClick = (dateString) => {
-    // Prevent opening modal for past dates
-    if (isPastDate(dateString)) return;
-
-    setSelectedDate(dateString);
-    setShowModal(true);
+    const checkDate = new Date(date);
+    return checkDate >= monday && checkDate <= sunday;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const existingHours = entries
+      .filter(e => e.work_date === selectedDate)
+      .reduce((sum, entry) => sum + parseFloat(entry.hours), 0);
+
+    if (existingHours + parseFloat(formData.hours) < 8) {
+      alert("Total daily entries must equal at least 8 hours.");
+      return;
+    }
+
     try {
-      const payload = { ...formData, work_date: selectedDate };
-      await timeEntriesAPI.create(payload);
+      await timeEntriesAPI.create({ ...formData, work_date: selectedDate });
       setShowModal(false);
       fetchEntries();
       setFormData({ project_id: '', hours: '', notes: '' });
-    } catch (error) {
-      console.error('Error saving entry:', error);
-    }
+    } catch (error) { alert("Save failed"); }
   };
 
   const getDaysInMonth = () => {
@@ -109,45 +76,64 @@ const Timesheets = () => {
     const month = currentDate.getMonth();
     const firstDay = new Date(year, month, 1).getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
-
     const days = [];
     for (let i = 0; i < firstDay; i++) days.push(null);
     for (let i = 1; i <= daysInMonth; i++) days.push(new Date(year, month, i));
     return days;
   };
 
-  if (loading && entries.length === 0) {
-    return <div className="loading-container"><div className="spinner"></div></div>;
-  }
-      </div >
+  return (
+    <div className="page-container">
+      <header className="header">
+        <div className="header-title"><h2>Timesheets</h2><p>{currentDate.toLocaleString('default', { month: 'long', year: 'numeric' })}</p></div>
+        <div className="flex gap-2">
+          <button className="btn btn-secondary" onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))}><ChevronLeft /></button>
+          <button className="btn btn-secondary" onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))}><ChevronRight /></button>
+        </div>
+      </header>
 
-  { showModal && (
-    <div className="modal-overlay" onClick={() => setShowModal(false)}>
-      <div className="modal" onClick={e => e.stopPropagation()}>
-        <form onSubmit={handleSubmit}>
-          <div className="modal-header"><h3>Add Time: {selectedDate}</h3></div>
-          <div className="modal-body">
-            <div className="form-group">
-              <label>Project</label>
-              <select className="form-select" value={formData.project_id} onChange={e => setFormData({ ...formData, project_id: e.target.value })} required>
-                <option value="">Select Project</option>
-                {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Hours</label>
-              <input type="number" step="0.5" className="form-input" value={formData.hours} onChange={e => setFormData({ ...formData, hours: e.target.value })} required />
-            </div>
-          </div>
-          <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
-            <button type="submit" className="btn btn-primary">Save</button>
-          </div>
-        </form>
+      <div className="page-content">
+        <div className="calendar-grid">
+          {getDaysInMonth().map((day, idx) => {
+            const dateStr = day?.toISOString().split('T')[0];
+            const active = isDateInCurrentWeek(day);
+            return (
+              <div
+                key={idx}
+                className={`calendar-day ${!day ? 'empty' : ''} ${!active && day ? 'day-disabled' : ''}`}
+                onClick={() => active && (setSelectedDate(dateStr) || setShowModal(true))}
+                style={!active && day ? { background: '#f8f9fa', opacity: 0.5, cursor: 'not-allowed' } : {}}
+              >
+                {day && <span className="day-number">{day.getDate()}</span>}
+                <div className="day-entries">
+                  {entries.filter(e => e.work_date === dateStr).map(e => <div key={e.id} className="text-xs">{e.hours}h</div>)}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
+
+      {showModal && (
+        <div className="modal-overlay" onClick={() => setShowModal(false)}>
+          <div className="modal" onClick={e => e.stopPropagation()}>
+            <form onSubmit={handleSubmit}>
+              <div className="modal-header"><h3>Log Time: {selectedDate}</h3></div>
+              <div className="modal-body">
+                <select className="form-select mb-4" value={formData.project_id} onChange={e => setFormData({ ...formData, project_id: e.target.value })} required>
+                  <option value="">Select Project</option>
+                  {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+                <input type="number" step="0.5" className="form-input" placeholder="Hours" value={formData.hours} onChange={e => setFormData({ ...formData, hours: e.target.value })} required />
+              </div>
+              <div className="modal-footer">
+                <button type="submit" className="btn btn-primary">Save Entry</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
-  )}
-    </div >
   );
 };
 
