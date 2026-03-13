@@ -1,4 +1,4 @@
-﻿from typing import List, Optional
+from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from app.core.database import get_db
@@ -8,7 +8,7 @@ from app.schemas.schemas import (
     UserCreate, UserUpdate, UserResponse, APIResponse, RoleValueResponse
 )
 
-router = APIRouter(prefix="/users", tags=["Users"])
+router = APIRouter(])
 
 
 def check_admin_or_manager(user: User) -> bool:
@@ -123,8 +123,8 @@ async def create_user(
         email=request.email,
         password_hash=hash_password(request.password or "Tickmarks@123"),
         status=True,
-        email_verified=True,  # â† AUTO-VERIFIED (admin created them)
-        verification_token=None  # â† No token needed
+        email_verified=True,  # ← AUTO-VERIFIED (admin created them)
+        verification_token=None  # ← No token needed
     )
     db.add(user)
     db.commit()

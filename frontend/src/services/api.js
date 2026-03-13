@@ -42,7 +42,7 @@ export const authAPI = {
   register: (data) => api.post('/auth/register', data),
   verifyEmail: (token) => api.get(`/auth/verify-email?token=${token}`),
   resendVerification: (email) => api.post('/auth/resend-verification', null, { params: { email } }),
-  getCurrentUser: () => api.get('/users/me'),
+  getCurrentUser: () => api.get('/users/users/me'),
 };
 
 // Users API
@@ -58,9 +58,9 @@ export const usersAPI = {
 
 // Projects API
 export const projectsAPI = {
-  list: (params) => api.get('/projects', { params }),
+  list: (params) => api.get('/projects/projects', { params }),
   get: (id) => api.get(`/projects/${id}`),
-  create: (data) => api.post('/projects', data),
+  create: (data) => api.post('/projects/projects', data),
   update: (id, data) => api.put(`/projects/${id}`, data),
   delete: (id) => api.delete(`/projects/${id}`),
   getMembers: (id) => api.get(`/projects/${id}/members`),
@@ -70,9 +70,9 @@ export const projectsAPI = {
 
 // Time Entries API
 export const timeEntriesAPI = {
-  list: (params) => api.get('/time-entries', { params }),
+  list: (params) => api.get('/time-entries/time-entries', { params }),
   get: (id) => api.get(`/time-entries/${id}`),
-  create: (data) => api.post('/time-entries', data),
+  create: (data) => api.post('/time-entries/time-entries', data),
   update: (id, data) => api.put(`/time-entries/${id}`, data),
   delete: (id) => api.delete(`/time-entries/${id}`),
   approve: (id, data) => api.post(`/time-entries/${id}/approve`, data),

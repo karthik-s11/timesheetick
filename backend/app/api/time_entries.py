@@ -1,4 +1,4 @@
-﻿from datetime import date, datetime
+from datetime import date, datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
@@ -10,7 +10,7 @@ from app.schemas.schemas import (
 )
 from app.services.email_service import email_service
 
-router = APIRouter(prefix="/time-entries", tags=["Time Entries"])
+router = APIRouter(])
 
 
 def check_admin(user: User) -> bool:
