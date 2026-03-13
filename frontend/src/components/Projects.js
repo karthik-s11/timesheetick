@@ -73,8 +73,17 @@ const Projects = () => {
       // Handle if usersList is an object instead of array
       if (!Array.isArray(usersList) && usersList && typeof usersList === 'object') {
         console.log('Users response structure:', usersList);
-        // Check if it's wrapped in a 'data' property or similar
-        usersList = Object.values(usersList);
+        // If it's an object with values, extract them
+        const values = Object.values(usersList);
+        // If first value is an array, that's likely the users list
+        if (Array.isArray(values[0]) && values[0].length > 0 && values[0][0]?.id) {
+          usersList = values[0];
+        } else {
+          usersList = values.filter(v => Array.isArray(v) && v[0]?.id);
+          if (usersList.length > 0) {
+            usersList = usersList[0];
+          }
+        }
       }
       
       console.log('Processed managers:', managersList);
