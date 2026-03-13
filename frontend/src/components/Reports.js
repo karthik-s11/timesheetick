@@ -6,7 +6,8 @@ import {
   PieChart,
   TrendingUp,
   Calendar,
-  Download,  Clock,} from 'lucide-react';
+  Download,
+} from 'lucide-react';
 
 const Reports = () => {
   const { isAdmin, isManager } = useAuthStore();

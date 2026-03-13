@@ -58,9 +58,20 @@ async def list_time_entries(
 ):
     query = db.query(TimeEntry)
     
-    # Non-admin users can only see their own entries
+    # Non-admin users can only see their own entries (or managers can see their team)
     if not check_admin(current_user):
-        query = query.filter(TimeEntry.user_id == current_user.id)
+        if check_manager(current_user):
+            # Managers can see entries of their team members
+            team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
+            team_member_ids = [m[0] for m in team_member_ids]
+            if team_member_ids:
+                query = query.filter(TimeEntry.user_id.in_(team_member_ids))
+            else:
+                # If no team members, show nothing
+                query = query.filter(TimeEntry.user_id == -1)
+        else:
+            # Regular employees see only their own
+            query = query.filter(TimeEntry.user_id == current_user.id)
     
     if start_date:
         query = query.filter(TimeEntry.work_date >= start_date)
