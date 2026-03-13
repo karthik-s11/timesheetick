@@ -128,6 +128,7 @@ const Projects = () => {
   const handleAddMemberToModal = (userId) => {
     const user = allUsers.find(u => u.id === parseInt(userId));
     if (user && !modalMembers.some(m => m.user_id === user.id)) {
+      console.log('Adding member:', user);
       setModalMembers([...modalMembers, { user_id: user.id, user_name: user.name }]);
     }
   };
@@ -233,7 +234,13 @@ const Projects = () => {
                       </td>
                       <td className="flex gap-2">
                         {canManage && (
-                          <button className="btn-icon" onClick={() => { setSelectedProject(p); setFormData(p); setModalMembers(Array.isArray(p.members) ? p.members : []); setShowModal(true); }} title="Edit"><Edit2 size={16} /></button>
+                          <button className="btn-icon" onClick={() => { 
+                            console.log('Opening edit modal. allUsers:', allUsers);
+                            setSelectedProject(p); 
+                            setFormData(p); 
+                            setModalMembers(Array.isArray(p.members) ? p.members : []); 
+                            setShowModal(true); 
+                          }} title="Edit"><Edit2 size={16} /></button>
                         )}
                         {isAdmin && (
                           <button className="btn-icon btn-danger" onClick={() => handleDeleteProject(p.id)} title="Delete"><Trash2 size={16} /></button>
@@ -288,28 +295,37 @@ const Projects = () => {
                     )}
                     
                     {/* Add Members */}
-                    {Array.isArray(allUsers) && allUsers.length > 0 ? (
-                      <select 
-                        className="form-select text-sm w-full" 
-                        onChange={(e) => {
-                          if (e.target.value) {
-                            handleAddMemberToModal(e.target.value);
-                            e.target.value = '';
-                          }
-                        }}
-                        value=""
-                        defaultValue=""
-                      >
-                        <option value="" disabled>+ Add Member</option>
-                        {allUsers.filter(u => !modalMembers.some(m => m.user_id === u.id)).map(u => (
-                          <option key={u.id} value={u.id}>{u.name}</option>
-                        ))}
-                      </select>
-                    ) : (
-                      <div className="text-sm text-slate-500 p-2 border border-slate-200 rounded">
-                        No additional members available to add
-                      </div>
-                    )}
+                    <div>
+                      <p className="text-xs text-slate-600 mb-2">Available members: {Array.isArray(allUsers) ? allUsers.length : 0} total</p>
+                      {Array.isArray(allUsers) && allUsers.length > 0 ? (
+                        <select 
+                          className="form-select text-sm w-full" 
+                          onChange={(e) => {
+                            console.log('Selected user:', e.target.value);
+                            if (e.target.value) {
+                              handleAddMemberToModal(e.target.value);
+                              e.target.value = '';
+                            }
+                          }}
+                          value=""
+                          defaultValue=""
+                        >
+                          <option value="" disabled>+ Add Member</option>
+                          {allUsers.map(u => {
+                            const isAssigned = modalMembers.some(m => m.user_id === u.id);
+                            return (
+                              <option key={u.id} value={u.id} disabled={isAssigned}>
+                                {u.name} {isAssigned ? '(assigned)' : ''}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      ) : (
+                        <div className="text-sm text-slate-500 p-2 border border-slate-200 rounded">
+                          {Array.isArray(allUsers) ? 'No members available to add' : 'Loading members...'}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
