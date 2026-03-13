@@ -37,3 +37,4 @@ app.include_router(reports.router, prefix="/api/reports", tags=["Reports"])
 @app.get("/")
 def read_root():
     return {"status": "online", "message": "TimeTracker API"}
+
