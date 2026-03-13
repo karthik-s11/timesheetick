@@ -1,6 +1,7 @@
 ﻿import axios from 'axios';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
+// Ensure this matches your Render URL in Vercel Environment Variables
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://timetracker-api-m8k7.onrender.com/api';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -18,9 +19,7 @@ api.interceptors.request.use(
     }
     return config;
   },
-  (error) => {
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
 // Response interceptor to handle errors
@@ -38,11 +37,16 @@ api.interceptors.response.use(
 
 // Auth API
 export const authAPI = {
-  login: (email, password) => api.post('/auth/auth/login', { email, password }),
+  // Corrected path and data mapping
+  login: async (email, password) => {
+    const response = await api.post('/auth/login', { email, password });
+    return response; 
+  },
   register: (data) => api.post('/auth/register', data),
   verifyEmail: (token) => api.get(`/auth/verify-email?token=${token}`),
   resendVerification: (email) => api.post('/auth/resend-verification', null, { params: { email } }),
-  getCurrentUser: () => api.get('/users/users/me'),
+  // Corrected path
+  getCurrentUser: () => api.get('/users/me'),
 };
 
 // Users API
@@ -58,9 +62,10 @@ export const usersAPI = {
 
 // Projects API
 export const projectsAPI = {
-  list: (params) => api.get('/projects/projects', { params }),
+  // Removed redundant /projects/projects
+  list: (params) => api.get('/projects', { params }),
   get: (id) => api.get(`/projects/${id}`),
-  create: (data) => api.post('/projects/projects', data),
+  create: (data) => api.post('/projects', data),
   update: (id, data) => api.put(`/projects/${id}`, data),
   delete: (id) => api.delete(`/projects/${id}`),
   getMembers: (id) => api.get(`/projects/${id}/members`),
@@ -70,9 +75,10 @@ export const projectsAPI = {
 
 // Time Entries API
 export const timeEntriesAPI = {
-  list: (params) => api.get('/time-entries/time-entries', { params }),
+  // Removed redundant /time-entries/time-entries
+  list: (params) => api.get('/time-entries', { params }),
   get: (id) => api.get(`/time-entries/${id}`),
-  create: (data) => api.post('/time-entries/time-entries', data),
+  create: (data) => api.post('/time-entries', data),
   update: (id, data) => api.put(`/time-entries/${id}`, data),
   delete: (id) => api.delete(`/time-entries/${id}`),
   approve: (id, data) => api.post(`/time-entries/${id}/approve`, data),
@@ -88,13 +94,4 @@ export const reportsAPI = {
   getUserReport: (userId, params) => api.get(`/reports/user/${userId}`, { params }),
 };
 
-// Seed API
-export const seedAPI = {
-  seedDatabase: () => axios.post(`${API_BASE_URL}/seed`),
-};
-
 export default api;
-
-
-
-
