@@ -52,8 +52,27 @@ async def startup_event():
     """Initialize database on startup (non-blocking)"""
     try:
         if engine:
+            # Create all tables defined in models
             Base.metadata.create_all(bind=engine)
             print("✓ Database tables initialized")
+            
+            # Ensure critical columns exist (for migrations)
+            from sqlalchemy import text
+            with engine.connect() as connection:
+                # Add password reset columns if they don't exist
+                try:
+                    connection.execute(text("""
+                        ALTER TABLE users 
+                        ADD COLUMN IF NOT EXISTS password_reset_token VARCHAR(255);
+                    """))
+                    connection.execute(text("""
+                        ALTER TABLE users 
+                        ADD COLUMN IF NOT EXISTS password_reset_token_expires TIMESTAMP;
+                    """))
+                    connection.commit()
+                    print("✓ Password reset columns verified/added")
+                except Exception as e:
+                    print(f"⚠ Could not add password reset columns: {str(e)}")
         else:
             print("⚠ Skipping database initialization - engine not available")
     except Exception as e:
