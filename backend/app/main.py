@@ -7,18 +7,24 @@ from app.core.database import engine, Base
 
 app = FastAPI(title="TimeTracker API")
 
-# CORS configuration - allow Vercel frontend and localhost for development
+# CORS configuration - specific origins to prevent browser blocking
+origins = [
+    "https://timesheetick.vercel.app",
+    "https://ticksheet-app.netlify.app",
+    "http://localhost:3000",
+    "http://localhost:8000",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:8000",
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://timesheetick.vercel.app",
-        "http://localhost:3000",
-        "http://localhost:8000",
-        "*"
-    ],
+    allow_origins=origins,
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
+    expose_headers=["*"],
+    max_age=600,
 )
 
 # Custom handler to force 422 errors into your specific format
