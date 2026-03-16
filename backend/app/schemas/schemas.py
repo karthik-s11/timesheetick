@@ -162,6 +162,11 @@ class TimeEntryUpdate(BaseModel):
     work_date: Optional[date] = None
     hours: Optional[Decimal] = None
     notes: Optional[str] = None
+    
+    class Config:
+        json_encoders = {
+            Decimal: lambda v: float(v) if v is not None else None
+        }
 
 
 class TimeEntryResponse(BaseModel):

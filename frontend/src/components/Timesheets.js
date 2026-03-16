@@ -59,18 +59,53 @@ const Timesheets = () => {
     if (editingEntry) {
       // Editing existing entry (new hours)
       try {
-        await timeEntriesAPI.update(editingEntry.id, { 
-          project_id: formData.project_id || editingEntry.project_id,
-          hours: formData.hours,
-          notes: formData.notes
-        });
+        // Validate hours
+        const hoursValue = parseFloat(formData.hours);
+        console.log('Hours validation - formData.hours:', formData.hours, 'parsed:', hoursValue);
+        
+        if (isNaN(hoursValue)) {
+          alert('Please enter valid hours');
+          return;
+        }
+        if (hoursValue < 0 || hoursValue > 24) {
+          alert('Hours must be between 0 and 24');
+          return;
+        }
+
+        const updateData = { 
+          hours: hoursValue
+        };
+        
+        // Only send notes if it has a value (not empty string)
+        if (formData.notes && formData.notes.trim()) {
+          updateData.notes = formData.notes.trim();
+        }
+        
+        console.log('Project comparison - formData.project_id:', formData.project_id, 'type:', typeof formData.project_id, 
+                   'editingEntry.project_id:', editingEntry.project_id, 'type:', typeof editingEntry.project_id);
+        
+        // Only include project_id if it's different from original
+        if (formData.project_id && parseInt(formData.project_id) !== editingEntry.project_id) {
+          updateData.project_id = parseInt(formData.project_id);
+          console.log('Including project_id in update');
+        }
+        
+        console.log('Final update payload:', JSON.stringify(updateData));
+        console.log('Updating entry:', editingEntry.id, 'with data:', updateData);
+        console.log('Entry details - ID:', editingEntry.id, 'Status:', editingEntry.status, 'User ID:', editingEntry.user_id);
+        const response = await timeEntriesAPI.update(editingEntry.id, updateData);
+        console.log('Update response:', response);
         setShowModal(false);
         setEditingEntry(null);
         fetchEntries();
         setFormData({ project_id: '', hours: '', notes: '' });
         alert('Entry resubmitted successfully!');
-      } catch (error) { 
-        alert(error.response?.data?.detail || "Save failed"); 
+      } catch (error) {
+        console.error('Update error full:', error);
+        console.error('Error response:', error.response?.data);
+        console.error('Error config:', error.config);
+        const errorMsg = error.response?.data?.detail || error.response?.data?.message || error.message || "Save failed"; 
+        alert(errorMsg);
       }
     } else {
       // Creating new entry
@@ -128,10 +163,16 @@ const Timesheets = () => {
   };
 
   const handleEditRejectedEntry = (entry) => {
+    console.log('Loading rejected entry for editing:', entry);
     setEditingEntry(entry);
     setFormData({
-      project_id: entry.project_id,
-      hours: entry.hours.toString(),
+      project_id: entry.project_id ? entry.project_id.toString() : '',
+      hours: entry.hours ? entry.hours.toString() : '',
+      notes: entry.notes || ''
+    });
+    console.log('Form data set to:', {
+      project_id: entry.project_id ? entry.project_id.toString() : '',
+      hours: entry.hours ? entry.hours.toString() : '',
       notes: entry.notes || ''
     });
   };

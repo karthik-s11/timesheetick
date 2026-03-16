@@ -192,58 +192,92 @@ async def update_time_entry(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    entry = db.query(TimeEntry).filter(TimeEntry.id == entry_id).first()
-    if not entry:
+    try:
+        entry = db.query(TimeEntry).filter(TimeEntry.id == entry_id).first()
+        if not entry:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Time entry not found"
+            )
+        
+        # Only owner can update
+        if entry.user_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied"
+            )
+        
+        # Allow updating PENDING entries and REJECTED entries (for resubmission)
+        if entry.status not in ["PENDING", "REJECTED"]:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot modify approved entries. Only pending or rejected entries can be edited."
+            )
+        
+        # If updating a rejected entry, prepare for resubmission
+        is_resubmitting = entry.status == "REJECTED"
+        
+        # Validate hours if provided
+        if request.hours is not None:
+            try:
+                hours_decimal = request.hours if isinstance(request.hours, type(1.0)) or hasattr(request.hours, '__float__') else float(request.hours)
+                if hours_decimal < 0 or hours_decimal > 24:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Hours must be between 0 and 24"
+                    )
+            except (ValueError, TypeError) as e:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Invalid hours value: {str(e)}"
+                )
+        
+        if request.project_id is not None:
+            # Verify project exists
+            project = db.query(Project).filter(Project.id == request.project_id).first()
+            if not project:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid project ID"
+                )
+            entry.project_id = request.project_id
+        
+        if request.work_date is not None:
+            entry.work_date = request.work_date
+        if request.hours is not None:
+            entry.hours = request.hours
+        if request.notes is not None:
+            entry.notes = request.notes
+        
+        # If this is a resubmission, reset status to PENDING
+        if is_resubmitting:
+            entry.status = "PENDING"
+            entry.rejection_reason = None
+            entry.approved_by_id = None
+            entry.approval_date = None
+        
+        db.add(entry)
+        db.commit()
+        db.refresh(entry)
+        
+        return {
+            "status": "success",
+            "statusCode": 200,
+            "message": "Time entry updated successfully",
+            "data": build_entry_response(entry, db),
+            "errors": []
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        print(f"Error updating time entry: {str(e)}")
+        import traceback
+        traceback.print_exc()
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Time entry not found"
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error updating time entry: {str(e)}"
         )
-    
-    # Only owner can update
-    if entry.user_id != current_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access denied"
-        )
-    
-    # Allow updating PENDING entries and REJECTED entries (for resubmission)
-    if entry.status not in ["PENDING", "REJECTED"]:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot modify approved entries. Only pending or rejected entries can be edited."
-        )
-    
-    # If updating a rejected entry, prepare for resubmission
-    is_resubmitting = entry.status == "REJECTED"
-    
-    if request.project_id is not None:
-        entry.project_id = request.project_id
-    if request.work_date is not None:
-        entry.work_date = request.work_date
-    if request.hours is not None:
-        entry.hours = request.hours
-    if request.notes is not None:
-        entry.notes = request.notes
-    
-    # If this is a resubmission, reset status to PENDING
-    if is_resubmitting:
-        entry.status = "PENDING"
-        entry.rejection_reason = None
-        entry.approved_by_id = None
-        entry.approval_date = None
-    
-    db.commit()
-    db.refresh(entry)
-    
-    return {
-        "status": "success",
-        "statusCode": 200,
-        "message": "Time entry updated successfully",
-        "data": build_entry_response(entry, db),
-        "errors": []
-    }
-
-
 @router.delete("/{entry_id}")
 async def delete_time_entry(
     entry_id: int,
