@@ -73,45 +73,57 @@ def get_user_profile(user: User, db: Session) -> dict:
 
 @router.post("/login", response_model=LoginResponse)
 async def login(request: LoginRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == request.email).first()
-    
-    if not user or not verify_password(request.password, user.password_hash):
+    try:
+        user = db.query(User).filter(User.email == request.email).first()
+        
+        if not user or not verify_password(request.password, user.password_hash):
+            return LoginResponse(
+                status="error",
+                statusCode=401,
+                message="Invalid email or password",
+                data=None,
+                errors=["Invalid email or password"]
+            )
+        
+        if not user.status:
+            return LoginResponse(
+                status="error",
+                statusCode=403,
+                message="Account is deactivated",
+                data=None,
+                errors=["Account is deactivated"]
+            )
+        
+        if not user.email_verified:
+            return LoginResponse(
+                status="error",
+                statusCode=403,
+                message="Please verify your email address",
+                data=None,
+                errors=["Email not verified"]
+            )
+        
+        access_token = create_access_token(data={"sub": str(user.id)})
+        profile = get_user_profile(user, db)
+        
+        return LoginResponse(
+            status="success",
+            statusCode=200,
+            message="Login successful",
+            data=TokenResponse(token=access_token, profile=UserProfileResponse(**profile)),
+            errors=[]
+        )
+    except Exception as e:
+        import traceback
+        print(f"Login error: {str(e)}")
+        traceback.print_exc()
         return LoginResponse(
             status="error",
-            statusCode=401,
-            message="Invalid email or password",
+            statusCode=500,
+            message=f"Server error: {str(e)}",
             data=None,
-            errors=["Invalid email or password"]
+            errors=[str(e)]
         )
-    
-    if not user.status:
-        return LoginResponse(
-            status="error",
-            statusCode=403,
-            message="Account is deactivated",
-            data=None,
-            errors=["Account is deactivated"]
-        )
-    
-    if not user.email_verified:
-        return LoginResponse(
-            status="error",
-            statusCode=403,
-            message="Please verify your email address",
-            data=None,
-            errors=["Email not verified"]
-        )
-    
-    access_token = create_access_token(data={"sub": str(user.id)})
-    profile = get_user_profile(user, db)
-    
-    return LoginResponse(
-        status="success",
-        statusCode=200,
-        message="Login successful",
-        data=TokenResponse(token=access_token, profile=UserProfileResponse(**profile)),
-        errors=[]
-    )
 
 
 @router.post("/register", response_model=LoginResponse)
