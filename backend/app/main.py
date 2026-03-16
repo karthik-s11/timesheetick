@@ -57,22 +57,30 @@ async def startup_event():
             print("✓ Database tables initialized")
             
             # Ensure critical columns exist (for migrations)
-            from sqlalchemy import text
-            with engine.connect() as connection:
-                # Add password reset columns if they don't exist
-                try:
-                    connection.execute(text("""
-                        ALTER TABLE users 
-                        ADD COLUMN IF NOT EXISTS password_reset_token VARCHAR(255);
-                    """))
-                    connection.execute(text("""
-                        ALTER TABLE users 
-                        ADD COLUMN IF NOT EXISTS password_reset_token_expires TIMESTAMP;
-                    """))
-                    connection.commit()
-                    print("✓ Password reset columns verified/added")
-                except Exception as e:
-                    print(f"⚠ Could not add password reset columns: {str(e)}")
+            from sqlalchemy import text, inspect
+            
+            with engine.begin() as connection:
+                # Check if columns exist before adding them
+                inspector = inspect(engine)
+                columns = [col['name'] for col in inspector.get_columns('users')]
+                
+                if 'password_reset_token' not in columns:
+                    try:
+                        connection.execute(text(
+                            "ALTER TABLE users ADD COLUMN password_reset_token VARCHAR(255)"
+                        ))
+                        print("✓ Added password_reset_token column")
+                    except Exception as e:
+                        print(f"⚠ password_reset_token column: {str(e)}")
+                
+                if 'password_reset_token_expires' not in columns:
+                    try:
+                        connection.execute(text(
+                            "ALTER TABLE users ADD COLUMN password_reset_token_expires TIMESTAMP"
+                        ))
+                        print("✓ Added password_reset_token_expires column")
+                    except Exception as e:
+                        print(f"⚠ password_reset_token_expires column: {str(e)}")
         else:
             print("⚠ Skipping database initialization - engine not available")
     except Exception as e:
