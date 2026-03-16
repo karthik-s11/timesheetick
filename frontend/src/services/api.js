@@ -45,6 +45,8 @@ export const authAPI = {
   register: (data) => api.post('/auth/register', data),
   verifyEmail: (token) => api.get(`/auth/verify-email?token=${token}`),
   resendVerification: (email) => api.post('/auth/resend-verification', null, { params: { email } }),
+  requestPasswordReset: (email) => api.post('/auth/request-password-reset', { email }),
+  resetPassword: (token, newPassword) => api.post('/auth/reset-password', { token, new_password: newPassword }),
   // Corrected path
   getCurrentUser: () => api.get('/users/me'),
 };
@@ -58,6 +60,7 @@ export const usersAPI = {
   delete: (id) => api.delete(`/users/${id}`),
   updateRoles: (id, roles) => api.put(`/users/${id}/roles`, roles),
   getManagers: () => api.get('/users/managers/list'),
+  resetPassword: (id, newPassword) => api.post(`/users/${id}/reset-password`, { new_password: newPassword }),
 };
 
 // Projects API

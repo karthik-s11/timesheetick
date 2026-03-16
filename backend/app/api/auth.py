@@ -216,6 +216,83 @@ async def resend_verification(email: str, db: Session = Depends(get_db)):
     return {"message": "Verification email sent."}
 
 
+@router.post("/request-password-reset")
+async def request_password_reset(request: dict, db: Session = Depends(get_db)):
+    email = request.get('email')
+    user = db.query(User).filter(User.email == email).first()
+    
+    if not user:
+        # Standard security practice: don't reveal if email exists
+        return {
+            "status": "success",
+            "message": "If the email exists, a password reset link has been sent."
+        }
+    
+    # Generate a password reset token (valid for 24 hours)
+    reset_token = secrets.token_urlsafe(32)
+    user.password_reset_token = reset_token
+    user.password_reset_token_expires = datetime.utcnow() + timedelta(hours=24)
+    db.commit()
+    
+    # Send password reset email
+    try:
+        await email_service.send_password_reset_email(
+            email=user.email,
+            name=user.name,
+            token=reset_token
+        )
+    except Exception as e:
+        print(f"Failed to send password reset email: {str(e)}")
+    
+    return {
+        "status": "success",
+        "message": "If the email exists, a password reset link has been sent."
+    }
+
+
+@router.post("/reset-password")
+async def reset_password(request: dict, db: Session = Depends(get_db)):
+    token = request.get('token')
+    new_password = request.get('new_password')
+    
+    if not token or not new_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Token and new password are required"
+        )
+    
+    user = db.query(User).filter(
+        User.password_reset_token == token,
+        User.password_reset_token_expires > datetime.utcnow()
+    ).first()
+    
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset token"
+        )
+    
+    # Update password
+    user.password_hash = hash_password(new_password)
+    user.password_reset_token = None
+    user.password_reset_token_expires = None
+    db.commit()
+    
+    # Send confirmation email
+    try:
+        await email_service.send_password_changed_email(
+            email=user.email,
+            name=user.name
+        )
+    except Exception as e:
+        print(f"Failed to send password changed email: {str(e)}")
+    
+    return {
+        "status": "success",
+        "message": "Password has been reset successfully"
+    }
+
+
 
 
 

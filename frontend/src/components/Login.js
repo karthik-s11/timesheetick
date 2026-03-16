@@ -85,6 +85,18 @@ const Login = () => {
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </div>
+            <Link
+              to="/forgot-password"
+              style={{
+                fontSize: '12px',
+                color: 'var(--primary)',
+                marginTop: '8px',
+                display: 'block',
+                textDecoration: 'none'
+              }}
+            >
+              Forgot password?
+            </Link>
           </div>
 
           <button

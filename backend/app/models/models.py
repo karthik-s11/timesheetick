@@ -16,6 +16,8 @@ class User(Base):
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     email_verified = Column(Boolean, nullable=False, default=False)
     verification_token = Column(String(255), nullable=True)
+    password_reset_token = Column(String(255), nullable=True)
+    password_reset_token_expires = Column(DateTime, nullable=True)
 
     # Relationships
     manager = relationship("User", remote_side=[id], backref="subordinates")

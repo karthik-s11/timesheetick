@@ -230,6 +230,89 @@ class EmailService:
             html_content=html_content
         )
 
+    async def send_password_reset_email(self, email: str, name: str, token: str) -> bool:
+        """Send password reset link."""
+        reset_url = f"{self.frontend_url}/reset-password?token={token}"
+        
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Password Reset Request</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {name},</p>
+                <p style="font-size: 16px; color: #334155;">We received a request to reset your password. Click the button below to create a new password:</p>
+                <div style="text-align: center; margin: 30px 0;">
+                    <a href="{reset_url}" style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); color: white; padding: 15px 40px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Reset Password</a>
+                </div>
+                <p style="font-size: 14px; color: #64748b;">Or copy and paste this link into your browser:</p>
+                <p style="font-size: 12px; color: #0d9488; word-break: break-all;">{reset_url}</p>
+                <p style="font-size: 14px; color: #64748b; margin-top: 30px;"><strong>Important:</strong> This link will expire in 24 hours. If you did not request a password reset, please ignore this email or contact support.</p>
+            </div>
+            <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
+                <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
+            </div>
+        </body>
+        </html>
+        """
+        
+        text_content = f"""
+        Password Reset Request
+        
+        Hello {name},
+        
+        We received a request to reset your password. Visit the link below:
+        {reset_url}
+        
+        This link will expire in 24 hours.
+        If you did not request this, please ignore this email.
+        """
+        
+        return await self.send_email(
+            to_email=email,
+            subject="Reset Your Password - Tickmarks TimeTracker",
+            html_content=html_content,
+            text_content=text_content
+        )
+
+    async def send_password_changed_email(self, email: str, name: str, changed_by: Optional[str] = None) -> bool:
+        """Send password changed notification."""
+        if changed_by:
+            message_text = f"An administrator ({changed_by}) has reset your password."
+            additional_info = f"<p style=\"font-size: 14px; color: #64748b;\">Your password was reset by: <strong>{changed_by}</strong></p>"
+        else:
+            message_text = "Your password has been successfully changed."
+            additional_info = ""
+        
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Password Changed</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {name},</p>
+                <p style="font-size: 16px; color: #334155;">{message_text}</p>
+                {additional_info}
+                <p style="font-size: 14px; color: #64748b; margin-top: 20px;">If you did not authorize this change or have any concerns, please contact the support team immediately.</p>
+                <div style="background: #fef2f2; border-left: 4px solid #dc2626; padding: 15px; margin-top: 20px;">
+                    <p style="font-size: 14px; color: #991b1b; margin: 0;"><strong>Security Tip:</strong> Never share your password with anyone. Our support staff will never ask for your password.</p>
+                </div>
+            </div>
+            <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
+                <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
+            </div>
+        </body>
+        </html>
+        """
+        
+        return await self.send_email(
+            to_email=email,
+            subject="Your Password Has Been Changed - Tickmarks TimeTracker",
+            html_content=html_content
+        )
+
 
 email_service = EmailService()
 

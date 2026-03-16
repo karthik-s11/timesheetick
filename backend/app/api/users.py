@@ -311,6 +311,60 @@ async def list_managers(
     }
 
 
+@router.post("/{user_id}/reset-password")
+async def reset_user_password(
+    user_id: int,
+    request: dict,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Admin endpoint to reset a user's password"""
+    if not check_admin(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin access required"
+        )
+    
+    new_password = request.get('new_password')
+    if not new_password or len(new_password) < 6:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be at least 6 characters"
+        )
+    
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    from app.core.security import hash_password
+    
+    user.password_hash = hash_password(new_password)
+    db.commit()
+    
+    # Send password changed notification email
+    try:
+        from app.services.email_service import email_service
+        await email_service.send_password_changed_email(
+            email=user.email,
+            name=user.name,
+            changed_by=current_user.name
+        )
+    except Exception as e:
+        print(f"Failed to send password changed email: {str(e)}")
+    
+    return {
+        "status": "success",
+        "statusCode": 200,
+        "message": f"Password reset for {user.name}. Notification sent to {user.email}",
+        "data": None,
+        "errors": []
+    }
+
+
+
 
 
 

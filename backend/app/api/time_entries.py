@@ -199,18 +199,22 @@ async def update_time_entry(
             detail="Time entry not found"
         )
     
-    # Only owner can update, and only if pending
+    # Only owner can update
     if entry.user_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied"
         )
     
-    if entry.status != "PENDING":
+    # Allow updating PENDING entries and REJECTED entries (for resubmission)
+    if entry.status not in ["PENDING", "REJECTED"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot modify approved/rejected entries"
+            detail="Cannot modify approved entries. Only pending or rejected entries can be edited."
         )
+    
+    # If updating a rejected entry, prepare for resubmission
+    is_resubmitting = entry.status == "REJECTED"
     
     if request.project_id is not None:
         entry.project_id = request.project_id
@@ -220,6 +224,13 @@ async def update_time_entry(
         entry.hours = request.hours
     if request.notes is not None:
         entry.notes = request.notes
+    
+    # If this is a resubmission, reset status to PENDING
+    if is_resubmitting:
+        entry.status = "PENDING"
+        entry.rejection_reason = None
+        entry.approved_by_id = None
+        entry.approval_date = None
     
     db.commit()
     db.refresh(entry)

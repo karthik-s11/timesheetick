@@ -1,6 +1,6 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { timeEntriesAPI, projectsAPI } from '../services/api';
-import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, List } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, List, AlertCircle, Edit2 } from 'lucide-react';
 
 const Timesheets = () => {
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -10,6 +10,7 @@ const Timesheets = () => {
   const [showModal, setShowModal] = useState(false);
   const [selectedDate, setSelectedDate] = useState(null);
   const [viewMode, setViewMode] = useState('calendar');
+  const [editingEntry, setEditingEntry] = useState(null);
   const [formData, setFormData] = useState({ project_id: '', hours: '', notes: '' });
 
   useEffect(() => { fetchProjects(); }, []);
@@ -54,21 +55,44 @@ const Timesheets = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const existingHours = entries
-      .filter(e => e.work_date === selectedDate)
-      .reduce((sum, entry) => sum + parseFloat(entry.hours), 0);
+    
+    if (editingEntry) {
+      // Editing existing entry (new hours)
+      try {
+        await timeEntriesAPI.update(editingEntry.id, { 
+          project_id: formData.project_id || editingEntry.project_id,
+          hours: formData.hours,
+          notes: formData.notes
+        });
+        setShowModal(false);
+        setEditingEntry(null);
+        fetchEntries();
+        setFormData({ project_id: '', hours: '', notes: '' });
+        alert('Entry resubmitted successfully!');
+      } catch (error) { 
+        alert(error.response?.data?.detail || "Save failed"); 
+      }
+    } else {
+      // Creating new entry
+      const existingHours = entries
+        .filter(e => e.work_date === selectedDate)
+        .reduce((sum, entry) => sum + parseFloat(entry.hours), 0);
 
-    if (existingHours + parseFloat(formData.hours) < 8) {
-      alert("Total daily entries must equal at least 8 hours.");
-      return;
+      const totalHours = existingHours + parseFloat(formData.hours);
+      
+      // Allow any entry to be saved; total hours requirement is checked at submission
+      if (isNaN(totalHours) || totalHours <= 0) {
+        alert("Please enter valid hours.");
+        return;
+      }
+
+      try {
+        await timeEntriesAPI.create({ ...formData, work_date: selectedDate });
+        setShowModal(false);
+        fetchEntries();
+        setFormData({ project_id: '', hours: '', notes: '' });
+      } catch (error) { alert("Save failed"); }
     }
-
-    try {
-      await timeEntriesAPI.create({ ...formData, work_date: selectedDate });
-      setShowModal(false);
-      fetchEntries();
-      setFormData({ project_id: '', hours: '', notes: '' });
-    } catch (error) { alert("Save failed"); }
   };
 
   const getDaysInMonth = () => {
@@ -82,6 +106,35 @@ const Timesheets = () => {
     return days;
   };
 
+  const getDailyTotal = (date) => {
+    return entries
+      .filter(e => e.work_date === date)
+      .reduce((sum, entry) => sum + parseFloat(entry.hours), 0);
+  };
+
+  const getProjectsForDate = (date) => {
+    return entries.filter(e => e.work_date === date);
+  };
+
+  const getRejectedEntriesForDate = (date) => {
+    return entries.filter(e => e.work_date === date && e.status === 'REJECTED');
+  };
+
+  const handleDateClick = (dateStr) => {
+    setSelectedDate(dateStr);
+    setEditingEntry(null);
+    setFormData({ project_id: '', hours: '', notes: '' });
+    setShowModal(true);
+  };
+
+  const handleEditRejectedEntry = (entry) => {
+    setEditingEntry(entry);
+    setFormData({
+      project_id: entry.project_id,
+      hours: entry.hours.toString(),
+      notes: entry.notes || ''
+    });
+  };
   return (
     <div className="page-container">
       <header className="header">
@@ -101,7 +154,7 @@ const Timesheets = () => {
               <div
                 key={idx}
                 className={`calendar-day ${!day ? 'empty' : ''} ${!active && day ? 'day-disabled' : ''}`}
-                onClick={() => active && (setSelectedDate(dateStr) || setShowModal(true))}
+                onClick={() => active && handleDateClick(dateStr)}
                 style={!active && day ? { background: '#f8f9fa', opacity: 0.5, cursor: 'not-allowed' } : {}}
               >
                 {day && <span className="day-number">{day.getDate()}</span>}
@@ -115,20 +168,145 @@ const Timesheets = () => {
       </div>
 
       {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
+        <div className="modal-overlay" onClick={() => { setShowModal(false); setEditingEntry(null); }}>
           <div className="modal" onClick={e => e.stopPropagation()}>
+            {/* Rejected Entries Section */}
+            {getRejectedEntriesForDate(selectedDate).length > 0 && !editingEntry && (
+              <div style={{ marginBottom: '0', borderBottom: '1px solid var(--border)' }}>
+                <div className="modal-header" style={{ paddingBottom: '12px', borderBottom: 'none' }}>
+                  <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 12px 0' }}>
+                    <AlertCircle size={20} color="var(--error)" />
+                    Rejected Entries - Please Review
+                  </h3>
+                </div>
+                <div style={{ padding: '16px', background: 'rgba(220, 38, 38, 0.05)' }}>
+                  {getRejectedEntriesForDate(selectedDate).map(rejectedEntry => (
+                    <div key={rejectedEntry.id} style={{
+                      padding: '12px',
+                      marginBottom: '12px',
+                      borderRadius: '8px',
+                      border: '1px solid var(--error)',
+                      background: 'white'
+                    }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
+                        <div>
+                          <div style={{ fontWeight: '600', color: 'var(--text)' }}>
+                            {rejectedEntry.project_name} - {parseFloat(rejectedEntry.hours).toFixed(1)}h
+                          </div>
+                          <div style={{ fontSize: '12px', color: 'var(--error)', marginTop: '4px' }}>
+                            Rejection reason: {rejectedEntry.rejection_reason || 'No reason provided'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleEditRejectedEntry(rejectedEntry)}
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: '6px',
+                            border: 'none',
+                            background: 'var(--primary)',
+                            color: 'white',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            fontSize: '12px',
+                            fontWeight: '500'
+                          }}
+                        >
+                          <Edit2 size={14} />
+                          Edit & Resubmit
+                        </button>
+                      </div>
+                      {rejectedEntry.notes && (
+                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '8px', fontStyle: 'italic' }}>
+                          Original notes: "{rejectedEntry.notes}"
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <form onSubmit={handleSubmit}>
-              <div className="modal-header"><h3>Log Time: {selectedDate}</h3></div>
+              <div className="modal-header">
+                <h3>{editingEntry ? `Edit & Resubmit: ${editingEntry.project_name}` : `Log Time: ${selectedDate}`}</h3>
+              </div>
               <div className="modal-body">
-                <select className="form-select mb-4" value={formData.project_id} onChange={e => setFormData({ ...formData, project_id: e.target.value })} required>
+                {/* Daily Total Summary */}
+                <div style={{ 
+                  padding: '12px', 
+                  marginBottom: '16px', 
+                  borderRadius: '8px',
+                  background: 'rgba(13, 148, 136, 0.1)',
+                  border: '1px solid rgba(13, 148, 136, 0.3)'
+                }}>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Daily Total</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ fontSize: '20px', fontWeight: '600', color: 'var(--primary)' }}>
+                      {getDailyTotal(selectedDate).toFixed(1)} hours
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                      {formData.hours ? `+ ${parseFloat(formData.hours).toFixed(1)} = ${(getDailyTotal(selectedDate) + parseFloat(formData.hours)).toFixed(1)} hours` : ''}
+                    </div>
+                  </div>
+                  {(getDailyTotal(selectedDate) + (formData.hours ? parseFloat(formData.hours) : 0)) < 8 && !editingEntry && (
+                    <div style={{ fontSize: '11px', color: 'var(--warning)', marginTop: '6px' }}>
+                      ⚠ Need {(8 - (getDailyTotal(selectedDate) + (formData.hours ? parseFloat(formData.hours) : 0))).toFixed(1)} more hours to reach 8-hour requirement
+                    </div>
+                  )}
+                  {(getDailyTotal(selectedDate) + (formData.hours ? parseFloat(formData.hours) : 0)) >= 8 && formData.hours && !editingEntry && (
+                    <div style={{ fontSize: '11px', color: 'var(--success)', marginTop: '6px' }}>
+                      ✓ Daily requirement met!
+                    </div>
+                  )}
+                </div>
+
+                {/* Existing entries for this day */}
+                {!editingEntry && getProjectsForDate(selectedDate).length > 0 && (
+                  <div style={{ marginBottom: '16px' }}>
+                    <div style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '8px' }}>Logged entries:</div>
+                    <div style={{ fontSize: '12px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      {getProjectsForDate(selectedDate).filter(e => e.status !== 'REJECTED').map(e => (
+                        <div key={e.id} style={{ color: 'var(--text-secondary)' }}>
+                          {e.project_name || `Project ${e.project_id}`}: {parseFloat(e.hours).toFixed(1)}h
+                          {e.status !== 'PENDING' && (
+                            <span style={{ marginLeft: '8px', fontSize: '10px', padding: '2px 6px', borderRadius: '4px', background: e.status === 'APPROVED' ? 'rgba(34, 197, 94, 0.2)' : 'rgba(100, 116, 139, 0.2)', color: e.status === 'APPROVED' ? 'var(--success)' : 'var(--text-secondary)' }}>
+                              {e.status}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {editingEntry && (
+                  <div style={{ marginBottom: '16px', padding: '12px', borderRadius: '8px', background: 'rgba(59, 130, 246, 0.05)', border: '1px solid rgba(59, 130, 246, 0.3)' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                      <strong>Original rejection reason:</strong>
+                    </div>
+                    <div style={{ fontSize: '13px', color: 'var(--error)', marginTop: '4px' }}>
+                      {editingEntry.rejection_reason || 'No reason provided'}
+                    </div>
+                  </div>
+                )}
+
+                <select className="form-select mb-4" value={formData.project_id} onChange={e => setFormData({ ...formData, project_id: e.target.value })} disabled={editingEntry} required>
                   <option value="">Select Project</option>
                   {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
                 <input type="number" step="0.5" className="form-input mb-4" placeholder="Hours" value={formData.hours} onChange={e => setFormData({ ...formData, hours: e.target.value })} required />
-                <textarea className="form-input" placeholder="Notes (optional)" rows="4" value={formData.notes} onChange={e => setFormData({ ...formData, notes: e.target.value })} />
+                <textarea className="form-input" placeholder={editingEntry ? "Explain how you've fixed the issue..." : "Notes (optional)"} rows="4" value={formData.notes} onChange={e => setFormData({ ...formData, notes: e.target.value })} />
               </div>
               <div className="modal-footer">
-                <button type="submit" className="btn btn-primary">Save Entry</button>
+                <button type="button" onClick={() => { setShowModal(false); setEditingEntry(null); }} className="btn btn-secondary">
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  {editingEntry ? 'Resubmit Entry' : 'Save Entry'}
+                </button>
               </div>
             </form>
           </div>
