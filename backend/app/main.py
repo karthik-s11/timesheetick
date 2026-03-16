@@ -49,13 +49,16 @@ app.include_router(reports.router, prefix="/api/reports", tags=["Reports"])
 
 @app.on_event("startup")
 async def startup_event():
-    """Test database connection on startup"""
+    """Initialize database on startup (non-blocking)"""
     try:
-        # Try to create all tables (idempotent - won't fail if they exist)
-        Base.metadata.create_all(bind=engine)
-        print("✓ Database tables initialized successfully")
+        if engine:
+            Base.metadata.create_all(bind=engine)
+            print("✓ Database tables initialized")
+        else:
+            print("⚠ Skipping database initialization - engine not available")
     except Exception as e:
-        print(f"✗ Database connection failed: {str(e)}")
+        print(f"✗ Database initialization error during startup: {str(e)}")
+        # Don't crash the app, just log the error
         import traceback
         traceback.print_exc()
 
@@ -66,8 +69,11 @@ def read_root():
 # Health check endpoint
 @app.get("/health")
 def health_check():
+    from app.core.database import engine
+    db_status = "healthy" if engine else "not_configured"
     return {
         "status": "healthy",
-        "message": "API is running"
+        "message": "API is running",
+        "database": db_status
     }
 

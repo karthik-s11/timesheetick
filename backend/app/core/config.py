@@ -6,10 +6,10 @@ class Settings(BaseSettings):
     DATABASE_URL: str = ""
     ENVIRONMENT: str = "production"
     
-    # JWT Settings - We provide both names to ensure the code finds what it needs
+    # JWT Settings
     JWT_SECRET_KEY: str = "7f3b89e2c1d4a0f6b8e2d4c1a0f6b8e2"
-    ALGORITHM: str = "HS256"      # Many scripts use 'ALGORITHM'
-    JWT_ALG: str = "HS256"        # Render uses 'JWT_ALG'
+    ALGORITHM: str = "HS256"
+    JWT_ALG: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     
     FRONTEND_URL: str = "https://timesheetick.vercel.app"
@@ -29,7 +29,10 @@ class Settings(BaseSettings):
 
 settings = Settings()
 
-# Validate critical settings on startup
-if not settings.DATABASE_URL:
-    print("WARNING: DATABASE_URL environment variable not set!")
-    print("Available env vars:", list(os.environ.keys()))
+# Log configuration on startup
+print("=" * 50)
+print("Configuration Loaded:")
+print(f"  Environment: {settings.ENVIRONMENT}")
+print(f"  DATABASE_URL: {'SET' if settings.DATABASE_URL else 'NOT SET'}")
+print(f"  Frontend URL: {settings.FRONTEND_URL}")
+print("=" * 50)
