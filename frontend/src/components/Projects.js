@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { projectsAPI, usersAPI } from '../services/api';
 import useAuthStore from '../stores/authStore';
 import { Plus, Edit2, Trash2 } from 'lucide-react';
@@ -11,7 +11,7 @@ const Projects = () => {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [selectedProject, setSelectedProject] = useState(null);
-  const [formData, setFormData] = useState({ name: '', client: '', manager_id: '', reporting_area: '' });
+  const [formData, setFormData] = useState({ name: '', client: '', client_id: '', client_id: '', manager_id: '', reporting_area: '' });
   const [modalMembers, setModalMembers] = useState([]);
   const [error, setError] = useState(null);
 
@@ -190,7 +190,7 @@ const Projects = () => {
       <header className="header">
         <div className="header-title"><h2>Projects</h2></div>
         {(isAdmin || isManager) && (
-          <button className="btn btn-primary" onClick={() => { setSelectedProject(null); setFormData({ name: '', client: '', manager_id: isAdmin ? '' : user?.id, reporting_area: '' }); setShowModal(true); }}>
+          <button className="btn btn-primary" onClick={() => { setSelectedProject(null); setFormData({ name: '', client: '', client_id: '', client_id: '', manager_id: isAdmin ? '' : user?.id, reporting_area: '' }); setShowModal(true); }}>
             <Plus size={18} /> New Project
           </button>
         )}
@@ -327,7 +327,7 @@ const Projects = () => {
                                 onClick={() => handleRemoveMemberFromModal(m.user_id)}
                                 title="Remove member"
                               >
-                                ×
+                                �
                               </button>
                             </div>
                           ))}
@@ -383,3 +383,4 @@ const Projects = () => {
 };
 
 export default Projects;
+

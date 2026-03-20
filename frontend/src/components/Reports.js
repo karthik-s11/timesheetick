@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { reportsAPI } from '../services/api';
 import useAuthStore from '../stores/authStore';
 import {
@@ -317,7 +317,7 @@ const Reports = () => {
                 </tr>
               </thead>
               <tbody>
-                {teamEntries.map((entry) => (
+                {(teamEntries || []).map((entry) => (
                   <tr key={entry.id}>
                     <td className="font-medium">{entry.user_name}</td>
                     <td>{entry.project_name}</td>
@@ -346,6 +346,8 @@ const Clock = ({ size }) => (
 );
 
 export default Reports;
+
+
 
 
 

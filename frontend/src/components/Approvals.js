@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { timeEntriesAPI } from '../services/api';
 import { Check, X, Eye, Filter } from 'lucide-react';
 
@@ -10,9 +10,7 @@ const Approvals = () => {
   const [rejectionReason, setRejectionReason] = useState('');
   const [filter, setFilter] = useState('PENDING');
 
-  useEffect(() => {
-    fetchPendingApprovals();
-  }, []);
+  useEffect(() => { fetchPendingApprovals(); }, [filter]);
 
   const fetchPendingApprovals = async () => {
     setLoading(true);
@@ -233,6 +231,8 @@ const Approvals = () => {
 };
 
 export default Approvals;
+
+
 
 
 
