@@ -15,7 +15,7 @@ const Approvals = () => {
   const fetchPendingApprovals = async () => {
     setLoading(true);
     try {
-      const response = await timeEntriesAPI.getPendingApprovals();
+      const response = await timeEntriesAPI.getPendingApprovals({ status: filter });
       setPendingEntries(response.data.data || []);
     } catch (error) {
       console.error('Error fetching pending approvals:', error);
@@ -231,6 +231,7 @@ const Approvals = () => {
 };
 
 export default Approvals;
+
 
 
 

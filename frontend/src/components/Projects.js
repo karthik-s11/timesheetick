@@ -352,7 +352,7 @@ const Projects = () => {
                           defaultValue=""
                         >
                           <option value="" disabled>+ Add Member</option>
-                          {allUsers.map(u => {
+                          {(allUsers || []).map(u => {
                             const isAssigned = modalMembers.some(m => m.user_id === u.id);
                             return (
                               <option key={u.id} value={u.id} disabled={isAssigned}>
@@ -383,4 +383,5 @@ const Projects = () => {
 };
 
 export default Projects;
+
 
