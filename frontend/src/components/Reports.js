@@ -10,7 +10,8 @@ import {
   Users,
 } from 'lucide-react';
 
-const Reports = () => {
+const Reports = () => { 
+  const entries = Array.isArray(teamEntries) ? teamEntries : (teamEntries?.data || []);
   const { isAdmin, isManager } = useAuthStore();
   const [reportData, setReportData] = useState(null);
   const [areaData, setAreaData] = useState(null);
@@ -346,6 +347,7 @@ const Clock = ({ size }) => (
 );
 
 export default Reports;
+
 
 
 
