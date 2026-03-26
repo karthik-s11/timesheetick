@@ -1,4 +1,4 @@
-﻿from datetime import datetime, timedelta
+from datetime import datetime, timedelta
 from fastapi.responses import JSONResponse
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -9,7 +9,7 @@ from app.core.config import settings
 from app.models.models import User, Role, UserRole
 from app.schemas.schemas import (
     LoginRequest, RegisterRequest, LoginResponse, UserProfileResponse, 
-    TokenResponse, APIResponse
+    TokenResponse, APIResponse, FirstLoginOTPRequest
 )
 from app.services.email_service import email_service
 import secrets
@@ -103,6 +103,27 @@ async def login(request: LoginRequest, db: Session = Depends(get_db)):
                 errors=["Email not verified"]
             )
         
+        if getattr(user, "requires_password_change", False):
+            import random
+            from datetime import timedelta
+            otp = str(random.randint(100000, 999999))
+            user.otp_code = otp
+            user.otp_expires_at = datetime.utcnow() + timedelta(minutes=10)
+            db.commit()
+            
+            try:
+                await email_service.send_otp_email(user.email, user.name, otp)
+            except Exception as e:
+                print(f"Failed to send OTP email: {str(e)}")
+            
+            return LoginResponse(
+                status="otp_required",
+                statusCode=403,
+                message="First-time login detected. Please check your email for the OTP.",
+                data=None,
+                errors=[]
+            )
+        
         access_token = create_access_token(data={"sub": str(user.id)})
         profile = get_user_profile(user, db)
         
@@ -124,6 +145,45 @@ async def login(request: LoginRequest, db: Session = Depends(get_db)):
             data=None,
             errors=[str(e)]
         )
+
+
+import re
+
+@router.post("/verify-first-login", response_model=LoginResponse)
+async def verify_first_login(request: FirstLoginOTPRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.email == request.email).first()
+    if not user:
+        return LoginResponse(status="error", statusCode=404, message="User not found", data=None, errors=["User not found"])
+    
+    if not getattr(user, "requires_password_change", False):
+        return LoginResponse(status="error", statusCode=400, message="Password change not required", data=None, errors=["Not required"])
+        
+    if not user.otp_code or user.otp_code != request.otp:
+        return LoginResponse(status="error", statusCode=400, message="Invalid OTP", data=None, errors=["Invalid OTP"])
+        
+    if not user.otp_expires_at or user.otp_expires_at < datetime.utcnow():
+        return LoginResponse(status="error", statusCode=400, message="OTP expired", data=None, errors=["OTP expired"])
+        
+    pwd = request.new_password
+    if len(pwd) < 8 or not re.search(r"[A-Z]", pwd) or not re.search(r"\d", pwd) or not re.search(r"[!@#$%^&*(),.?\":{}|<>]", pwd):
+        msg = "Password must be at least 8 characters, with 1 uppercase, 1 number, and 1 special character."
+        return LoginResponse(status="error", statusCode=400, message=msg, data=None, errors=[msg])
+        
+    user.password_hash = hash_password(pwd)
+    user.requires_password_change = False
+    user.otp_code = None
+    user.otp_expires_at = None
+    db.commit()
+    
+    access_token = create_access_token(data={"sub": str(user.id)})
+    profile = get_user_profile(user, db)
+    return LoginResponse(
+        status="success",
+        statusCode=200,
+        message="Password changed successfully",
+        data=TokenResponse(token=access_token, profile=UserProfileResponse(**profile)),
+        errors=[]
+    )
 
 
 @router.post("/register", response_model=LoginResponse)

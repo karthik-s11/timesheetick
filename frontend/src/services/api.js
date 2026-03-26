@@ -1,4 +1,4 @@
-﻿import axios from 'axios';
+import axios from 'axios';
 
 // Ensure this matches your Render URL in Vercel Environment Variables
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://timetracker-api-m8k7.onrender.com/api';
@@ -47,6 +47,7 @@ export const authAPI = {
   resendVerification: (email) => api.post('/auth/resend-verification', null, { params: { email } }),
   requestPasswordReset: (email) => api.post('/auth/request-password-reset', { email }),
   resetPassword: (token, newPassword) => api.post('/auth/reset-password', { token, new_password: newPassword }),
+  verifyFirstLogin: (data) => api.post('/auth/verify-first-login', data),
   // Corrected path
   getCurrentUser: () => api.get('/users/me'),
 };

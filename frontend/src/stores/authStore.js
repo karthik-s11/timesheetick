@@ -1,4 +1,4 @@
-﻿import { create } from 'zustand';
+import { create } from 'zustand';
 import { authAPI } from '../services/api';
 
 const useAuthStore = create((set, get) => ({
@@ -12,6 +12,41 @@ const useAuthStore = create((set, get) => ({
     set({ loading: true, error: null });
     try {
       const response = await authAPI.login(email, password);
+      const { data } = response.data;
+      
+      if (response.data.status === 'error') {
+        set({ loading: false, error: response.data.message });
+        return false;
+      }
+      
+      if (response.data.status === 'otp_required') {
+        set({ loading: false, error: null });
+        return 'otp_required';
+      }
+
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('user', JSON.stringify(data.profile));
+      
+      set({
+        user: data.profile,
+        token: data.token,
+        isAuthenticated: true,
+        loading: false,
+        error: null,
+      });
+      
+      return true;
+    } catch (error) {
+      const message = error.response?.data?.message || 'Login failed';
+      set({ loading: false, error: message });
+      return false;
+    }
+  },
+
+  verifyFirstLogin: async (email, otp, newPassword) => {
+    set({ loading: true, error: null });
+    try {
+      const response = await authAPI.verifyFirstLogin({ email, otp, new_password: newPassword });
       const { data } = response.data;
       
       if (response.data.status === 'error') {
@@ -32,7 +67,7 @@ const useAuthStore = create((set, get) => ({
       
       return true;
     } catch (error) {
-      const message = error.response?.data?.message || 'Login failed';
+      const message = error.response?.data?.message || 'Verification failed';
       set({ loading: false, error: message });
       return false;
     }

@@ -12,8 +12,8 @@ import {
 
 const Reports = () => {
   const { isAdmin, isManager } = useAuthStore();
-  const [reportData, setReportData] = useState(null);
-  const [areaData, setAreaData] = useState(null);
+  const [reportData, setReportData] = useState([]);
+  const [areaData, setAreaData] = useState([]);
   const [teamEntries, setTeamEntries] = useState([]); // Initialized as empty array to prevent .map crashes
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('summary');
@@ -170,7 +170,7 @@ const Reports = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {(reportData?.project_summary || []).map((project) => (
+                    {((reportData?.project_summary || reportData?.data?.project_summary || []) || []).map((project) => (
                       <tr key={project.project_id}>
                         <td>{project.project_name}</td>
                         <td>{project.client}</td>

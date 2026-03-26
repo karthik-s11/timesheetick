@@ -1,4 +1,4 @@
-﻿from datetime import datetime
+from datetime import datetime
 from sqlalchemy import Column, BigInteger, String, Boolean, DateTime, ForeignKey, Text, DECIMAL, Date, UniqueConstraint, CheckConstraint
 from sqlalchemy.orm import relationship
 from app.core.database import Base
@@ -18,6 +18,9 @@ class User(Base):
     verification_token = Column(String(255), nullable=True)
     password_reset_token = Column(String(255), nullable=True)
     password_reset_token_expires = Column(DateTime, nullable=True)
+    requires_password_change = Column(Boolean, nullable=False, default=False)
+    otp_code = Column(String(6), nullable=True)
+    otp_expires_at = Column(DateTime, nullable=True)
 
     # Relationships
     manager = relationship("User", remote_side=[id], backref="subordinates")

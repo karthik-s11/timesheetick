@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from app.api import auth, users, projects, time_entries, reports
+from app.api import auth, users, projects, time_entries, reports, cron
 from app.core.database import engine, Base
 
 app = FastAPI(title="TimeTracker API")
@@ -47,7 +47,7 @@ app.include_router(users.router, prefix="/api/users", tags=["Users"])
 app.include_router(projects.router, prefix="/api/projects", tags=["Projects"])
 app.include_router(time_entries.router, prefix="/api/time-entries", tags=["Time Entries"])
 app.include_router(reports.router, prefix="/api/reports", tags=["Reports"])
-
+app.include_router(cron.router, prefix="/api/cron", tags=["Cron Jobs"])
 @app.on_event("startup")
 async def startup_event():
     """Initialize database on startup (non-blocking)"""
@@ -82,6 +82,33 @@ async def startup_event():
                         print("✓ Added password_reset_token_expires column")
                     except Exception as e:
                         print(f"⚠ password_reset_token_expires column: {str(e)}")
+
+                if 'requires_password_change' not in columns:
+                    try:
+                        connection.execute(text(
+                            "ALTER TABLE users ADD COLUMN requires_password_change BOOLEAN NOT NULL DEFAULT FALSE"
+                        ))
+                        print("✓ Added requires_password_change column")
+                    except Exception as e:
+                        print(f"⚠ requires_password_change column: {str(e)}")
+
+                if 'otp_code' not in columns:
+                    try:
+                        connection.execute(text(
+                            "ALTER TABLE users ADD COLUMN otp_code VARCHAR(6)"
+                        ))
+                        print("✓ Added otp_code column")
+                    except Exception as e:
+                        print(f"⚠ otp_code column: {str(e)}")
+
+                if 'otp_expires_at' not in columns:
+                    try:
+                        connection.execute(text(
+                            "ALTER TABLE users ADD COLUMN otp_expires_at TIMESTAMP"
+                        ))
+                        print("✓ Added otp_expires_at column")
+                    except Exception as e:
+                        print(f"⚠ otp_expires_at column: {str(e)}")
         else:
             print("⚠ Skipping database initialization - engine not available")
     except Exception as e:

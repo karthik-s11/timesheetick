@@ -1,5 +1,6 @@
-﻿import React, { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import useAuthStore from './stores/authStore';
 import Login from './components/Login';
 import Register from './components/Register';
@@ -12,6 +13,77 @@ import Projects from './components/Projects';
 import Reports from './components/Reports';
 import UserProvisioning from './components/UserProvisioning';
 import Layout from './components/Layout';
+
+const pageVariants = {
+  initial: { opacity: 0, y: 10 },
+  in: { opacity: 1, y: 0 },
+  out: { opacity: 0, y: -10 }
+};
+
+const pageTransition = {
+  type: "tween",
+  ease: "anticipate",
+  duration: 0.3
+};
+
+const AnimatedPage = ({ children }) => {
+  return (
+    <motion.div
+      initial="initial"
+      animate="in"
+      exit="out"
+      variants={pageVariants}
+      transition={pageTransition}
+      style={{ width: '100%', height: '100%' }}
+    >
+      {children}
+    </motion.div>
+  );
+};
+
+const AnimatedRoutes = ({ isAuthenticated }) => {
+  const location = useLocation();
+  return (
+    <AnimatePresence mode="wait">
+      <Routes location={location} key={location.pathname}>
+        <Route
+          path="/"
+          element={
+            isAuthenticated ? (
+              <Navigate to="/dashboard" replace />
+            ) : (
+              <AnimatedPage><Login /></AnimatedPage>
+            )
+          }
+        />
+        <Route path="/register" element={<AnimatedPage><Register /></AnimatedPage>} />
+        <Route path="/forgot-password" element={<AnimatedPage><ForgotPassword /></AnimatedPage>} />
+        <Route path="/reset-password" element={<AnimatedPage><ResetPassword /></AnimatedPage>} />
+        <Route
+          path="/*"
+          element={
+            isAuthenticated ? (
+              <Layout>
+                <AnimatePresence mode="wait">
+                  <Routes location={location} key={location.pathname}>
+                    <Route path="/dashboard" element={<AnimatedPage><Dashboard /></AnimatedPage>} />
+                    <Route path="/timesheets" element={<AnimatedPage><Timesheets /></AnimatedPage>} />
+                    <Route path="/approvals" element={<AnimatedPage><Approvals /></AnimatedPage>} />
+                    <Route path="/projects" element={<AnimatedPage><Projects /></AnimatedPage>} />
+                    <Route path="/reports" element={<AnimatedPage><Reports /></AnimatedPage>} />
+                    <Route path="/users" element={<AnimatedPage><UserProvisioning /></AnimatedPage>} />
+                  </Routes>
+                </AnimatePresence>
+              </Layout>
+            ) : (
+              <Navigate to="/" replace />
+            )
+          }
+        />
+      </Routes>
+    </AnimatePresence>
+  );
+};
 
 function App() {
   const { isAuthenticated, fetchCurrentUser, token } = useAuthStore();
@@ -37,40 +109,7 @@ function App() {
 
   return (
     <BrowserRouter>
-      <Routes>
-        <Route
-          path="/"
-          element={
-            isAuthenticated ? (
-              <Navigate to="/dashboard" replace />
-            ) : (
-              <Login />
-            )
-          }
-        />
-        <Route path="/register" element={<Register />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/reset-password" element={<ResetPassword />} />
-        <Route
-          path="/*"
-          element={
-            isAuthenticated ? (
-              <Layout>
-                <Routes>
-                  <Route path="/dashboard" element={<Dashboard />} />
-                  <Route path="/timesheets" element={<Timesheets />} />
-                  <Route path="/approvals" element={<Approvals />} />
-                  <Route path="/projects" element={<Projects />} />
-                  <Route path="/reports" element={<Reports />} />
-                  <Route path="/users" element={<UserProvisioning />} />
-                </Routes>
-              </Layout>
-            ) : (
-              <Navigate to="/" replace />
-            )
-          }
-        />
-      </Routes>
+      <AnimatedRoutes isAuthenticated={isAuthenticated} />
     </BrowserRouter>
   );
 }

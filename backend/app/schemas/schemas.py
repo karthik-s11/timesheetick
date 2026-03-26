@@ -1,4 +1,4 @@
-﻿from datetime import datetime, date
+from datetime import datetime, date
 from typing import Optional, List
 from pydantic import BaseModel, EmailStr
 from decimal import Decimal
@@ -81,6 +81,12 @@ class RegisterRequest(BaseModel):
     password: str
     parent_id: Optional[int] = None
     roles: List[str] = []
+
+
+class FirstLoginOTPRequest(BaseModel):
+    email: EmailStr
+    otp: str
+    new_password: str
 
 
 class TokenResponse(BaseModel):
