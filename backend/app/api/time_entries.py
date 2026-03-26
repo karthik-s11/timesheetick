@@ -1,10 +1,10 @@
-﻿from datetime import date, datetime
+from datetime import date, datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.api.auth import get_current_user
-from app.models.models import User, Project, ProjectMember, TimeEntry
+from app.models.models import User, Project, ProjectMember, TimeEntry, Notification
 from app.schemas.schemas import (
     TimeEntryCreate, TimeEntryUpdate, TimeEntryApproval, TimeEntryResubmit
 )
@@ -366,9 +366,26 @@ async def approve_time_entry(
     db.commit()
     db.refresh(entry)
     
-    # Send notification email
+    # Send notification email and create in-app notification
     user = db.query(User).filter(User.id == entry.user_id).first()
     if user:
+        # Create In-App Notification
+        notification_title = "Time Entry Approved" if entry.status == "APPROVED" else "Time Entry Rejected"
+        notification_message = f"Your time entry for {entry.work_date} has been {entry.status.lower()}."
+        if entry.rejection_reason:
+            notification_message += f" Reason: {entry.rejection_reason}"
+            
+        new_notification = Notification(
+            user_id=user.id,
+            title=notification_title,
+            message=notification_message,
+            type=entry.status,
+            link=f"/timesheets"
+        )
+        db.add(new_notification)
+        db.commit()
+
+        # Send Email
         await email_service.send_approval_notification(
             employee_email=user.email,
             employee_name=user.name,

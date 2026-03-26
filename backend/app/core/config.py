@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USER: Optional[str] = None
     SMTP_PASSWORD: Optional[str] = None
-    SMTP_FROM: str = "noreply@example.com"
+    SMTP_FROM: str = "Tickmarks <no-reply@tickmarks.com>"
 
     model_config = SettingsConfigDict(
         env_file=".env", 

@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from app.api import auth, users, projects, time_entries, reports, cron
+from app.api import auth, users, projects, time_entries, reports, cron, notifications
 from app.core.database import engine, Base
 
 app = FastAPI(title="TimeTracker API")
@@ -48,6 +48,7 @@ app.include_router(projects.router, prefix="/api/projects", tags=["Projects"])
 app.include_router(time_entries.router, prefix="/api/time-entries", tags=["Time Entries"])
 app.include_router(reports.router, prefix="/api/reports", tags=["Reports"])
 app.include_router(cron.router, prefix="/api/cron", tags=["Cron Jobs"])
+app.include_router(notifications.router, prefix="/api/notifications", tags=["Notifications"])
 @app.on_event("startup")
 async def startup_event():
     """Initialize database on startup (non-blocking)"""
@@ -109,6 +110,30 @@ async def startup_event():
                         print("✓ Added otp_expires_at column")
                     except Exception as e:
                         print(f"⚠ otp_expires_at column: {str(e)}")
+
+                # Check for notifications table
+                try:
+                    result = connection.execute(text(
+                        "SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'notifications')"
+                    ))
+                    exists = result.scalar()
+                    if not exists:
+                        print("Creating notifications table...")
+                        connection.execute(text("""
+                            CREATE TABLE notifications (
+                                id BIGSERIAL PRIMARY KEY,
+                                user_id BIGINT REFERENCES users(id),
+                                title VARCHAR(255) NOT NULL,
+                                message TEXT NOT NULL,
+                                type VARCHAR(50),
+                                is_read BOOLEAN DEFAULT FALSE,
+                                link VARCHAR(255),
+                                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                            )
+                        """))
+                        print("✓ Notifications table created")
+                except Exception as e:
+                    print(f"⚠ Notifications table check/create: {str(e)}")
         else:
             print("⚠ Skipping database initialization - engine not available")
     except Exception as e:

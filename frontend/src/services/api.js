@@ -98,4 +98,11 @@ export const reportsAPI = {
   getUserReport: (userId, params) => api.get(`/reports/user/${userId}`, { params }),
 };
 
+// Notifications API
+export const notificationsAPI = {
+  getNotifications: () => api.get('/notifications'),
+  markAsRead: (id) => api.patch(`/notifications/${id}/read`),
+  markAllAsRead: () => api.post('/notifications/read-all'),
+};
+
 export default api;

@@ -375,6 +375,60 @@ class EmailService:
         )
 
 
+    async def send_admin_welcome_email(self, email: str, name: str, temporary_password: str) -> bool:
+        """Send welcome email to users created by an administrator."""
+        login_url = f"{self.frontend_url}"
+        
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Welcome to Tickmarks TimeTracker</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {name},</p>
+                <p style="font-size: 16px; color: #334155;">An account has been created for you on the Tickmarks TimeTracker portal. You can now log in using the credentials below:</p>
+                
+                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Portal URL:</strong> <a href="{login_url}" style="color: #0d9488;">{login_url}</a></p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Username:</strong> {email}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Temporary Password:</strong> <code style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-weight: bold;">{temporary_password}</code></p>
+                </div>
+                
+                <p style="font-size: 14px; color: #64748b; margin-top: 20px;"><strong>Security Note:</strong> You will be prompted to verify your identity with an OTP and change this password upon your first login.</p>
+                
+                <div style="text-align: center; margin: 30px 0;">
+                    <a href="{login_url}" style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); color: white; padding: 15px 40px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Log In Now</a>
+                </div>
+            </div>
+            <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
+                <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
+            </div>
+        </body>
+        </html>
+        """
+        
+        text_content = f"""
+        Welcome to Tickmarks TimeTracker
+        
+        Hello {name},
+        
+        An account has been created for you.
+        Portal: {login_url}
+        Username: {email}
+        Temporary Password: {temporary_password}
+        
+        You will be required to change your password on your first login.
+        """
+        
+        return await self.send_email(
+            to_email=email,
+            subject="Welcome to Tickmarks TimeTracker - Account Created",
+            html_content=html_content,
+            text_content=text_content
+        )
+
+
 email_service = EmailService()
 
 

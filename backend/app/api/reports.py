@@ -1,4 +1,4 @@
-﻿from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -178,6 +178,7 @@ async def get_daily_report(
         
         user = db.query(User).filter(User.id == entry.user_id).first()
         project = db.query(Project).filter(Project.id == entry.project_id).first()
+        approver = db.query(User).filter(User.id == entry.approved_by_id).first() if entry.approved_by_id else None
         
         daily_summary[date_str]["entries"].append({
             "id": entry.id,
@@ -185,44 +186,8 @@ async def get_daily_report(
             "project_name": project.name if project else "Unknown",
             "hours": float(entry.hours),
             "status": entry.status,
-            "notes": entry.notes
-        })
-    
-    return {
-        "status": "success",
-        "statusCode": 200,
-        "message": "Daily report generated successfully",
-        "data": {
-            "start_date": start_date.isoformat(),
-            "end_date": end_date.isoformat(),
-            "daily_summary": list(daily_summary.values())
-        },
-        "errors": []
-    }
-    
-    # Group by date
-    daily_summary = {}
-    for entry in entries:
-        date_str = entry.work_date.isoformat()
-        if date_str not in daily_summary:
-            daily_summary[date_str] = {
-                "date": date_str,
-                "total_hours": Decimal(0),
-                "entries": []
-            }
-        
-        daily_summary[date_str]["total_hours"] += entry.hours
-        
-        user = db.query(User).filter(User.id == entry.user_id).first()
-        project = db.query(Project).filter(Project.id == entry.project_id).first()
-        
-        daily_summary[date_str]["entries"].append({
-            "id": entry.id,
-            "user_name": user.name if user else "Unknown",
-            "project_name": project.name if project else "Unknown",
-            "hours": float(entry.hours),
-            "status": entry.status,
-            "notes": entry.notes
+            "notes": entry.notes,
+            "approved_by_name": approver.name if approver else None
         })
     
     return {

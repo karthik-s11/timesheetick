@@ -245,6 +245,26 @@ class PaginatedResponse(BaseModel):
     size: int
 
 
+# Notification Schemas
+class NotificationResponse(BaseModel):
+    id: int
+    user_id: int
+    title: str
+    message: str
+    type: Optional[str]
+    is_read: bool
+    link: Optional[str]
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class NotificationSummary(BaseModel):
+    notifications: List[NotificationResponse]
+    unread_count: int
+
+
 # Standard API Response
 class APIResponse(BaseModel):
     status: str

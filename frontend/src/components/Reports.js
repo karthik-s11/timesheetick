@@ -43,10 +43,15 @@ const Reports = () => {
       setAreaData(results[1]?.data?.data || null);
 
       if (isManager && results[2]) {
-        // DEFENSIVE CHECK: Ensure we extract the array regardless of backend structure
-        const rawEntries = results[2]?.data?.data;
-        const processedEntries = Array.isArray(rawEntries) ? rawEntries : (rawEntries?.entries || []);
-        setTeamEntries(processedEntries);
+        let allEntries = [];
+        const dailySummary = results[2]?.data?.data?.daily_summary || [];
+        dailySummary.forEach(day => {
+          if (day.entries) {
+            const entriesWithDate = day.entries.map(e => ({ ...e, work_date: day.date }));
+            allEntries = [...allEntries, ...entriesWithDate];
+          }
+        });
+        setTeamEntries(allEntries);
       }
     } catch (error) {
       console.error('Error fetching reports:', error);
@@ -197,6 +202,8 @@ const Reports = () => {
                     <th>Project</th>
                     <th>Date</th>
                     <th>Hours</th>
+                    <th>Status</th>
+                    <th>Approved By</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -205,12 +212,18 @@ const Reports = () => {
                       <tr key={entry.id}>
                         <td>{entry.user_name}</td>
                         <td>{entry.project_name}</td>
-                        <td>{new Date(entry.entry_date).toLocaleDateString()}</td>
+                        <td>{new Date(entry.work_date).toLocaleDateString()}</td>
                         <td>{entry.hours}h</td>
+                        <td>
+                          <span className={`status-badge status-${entry.status.toLowerCase()}`}>
+                            {entry.status}
+                          </span>
+                        </td>
+                        <td>{entry.approved_by_name || '-'}</td>
                       </tr>
                     ))
                   ) : (
-                    <tr><td colSpan="4" className="text-center py-4">No entries found.</td></tr>
+                    <tr><td colSpan="6" className="text-center py-4">No entries found.</td></tr>
                   )}
                 </tbody>
               </table>

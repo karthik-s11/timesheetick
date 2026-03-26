@@ -7,6 +7,7 @@ from app.models.models import User, Role, UserRole
 from app.schemas.schemas import (
     UserCreate, UserUpdate, UserResponse, APIResponse, RoleValueResponse
 )
+from app.services.email_service import email_service
 
 router = APIRouter()
 def check_admin_or_manager(user: User) -> bool:
@@ -122,15 +123,11 @@ async def create_user(
         password_hash=hash_password(request.password or "Tickmarks@123"),
         status=True,
         requires_password_change=True,
-        email_verified=True,  # â† AUTO-VERIFIED (admin created them)
-        verification_token=None  # â† No token needed
+        email_verified=True,  # ← AUTO-VERIFIED (admin created them)
+        verification_token=None  # ← No token needed
     )
     db.add(user)
     db.commit()
-    
-    # NO email sent - user is ready to login immediately
-    
-    return {"message": "User created with default password 'Tickmarks@123'"}
     db.refresh(user)
     
     # Assign roles
@@ -147,11 +144,22 @@ async def create_user(
             db.add(user_role)
     
     db.commit()
+    db.refresh(user)
+
+    # Trigger Welcome Email
+    try:
+        await email_service.send_admin_welcome_email(
+            email=user.email,
+            name=user.name,
+            temporary_password=request.password or "Tickmarks@123"
+        )
+    except Exception as e:
+        print(f"Failed to send welcome email: {e}")
     
     return {
         "status": "success",
         "statusCode": 201,
-        "message": "User created successfully with default password 'Tickmarks@123'",
+        "message": f"User created successfully and welcome email sent to {user.email}",
         "data": build_user_response(user, db),
         "errors": []
     }
