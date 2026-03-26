@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import useNotificationStore from '../stores/notificationStore';
 import { useEffect } from 'react';
+import ErrorBoundary from './ErrorBoundary';
 
 const Layout = ({ children }) => {
   const navigate = useNavigate();
@@ -90,51 +91,53 @@ const Layout = ({ children }) => {
           )}
 
           {/* Notification Bell */}
-          <div 
-            className="notification-bell-container"
-            onClick={() => setShowNotifications(!showNotifications)}
-            title="Notifications"
-          >
-            <Bell size={18} />
-            {unreadCount > 0 && (
-              <span className="notification-badge">{unreadCount}</span>
-            )}
-          </div>
-
-          {/* Notifications Dropdown */}
-          {showNotifications && (
-            <div className={`notifications-dropdown ${collapsed ? 'collapsed' : ''}`}>
-              <div className="notifications-header">
-                <h3>Notifications</h3>
-                {unreadCount > 0 && (
-                  <button onClick={markAllAsRead}>Mark all read</button>
-                )}
-              </div>
-              <div className="notifications-list">
-                {notifications.length > 0 ? (
-                  notifications.map(n => (
-                    <div 
-                      key={n.id} 
-                      className={`notification-item ${!n.is_read ? 'unread' : ''}`}
-                      onClick={() => {
-                        if (!n.is_read) markAsRead(n.id);
-                        if (n.link) navigate(n.link);
-                        setShowNotifications(false);
-                      }}
-                    >
-                      <div className="notification-title">{n.title}</div>
-                      <div className="notification-message">{n.message}</div>
-                      <div className="notification-time">
-                        {new Date(n.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="notification-empty">No notifications</div>
-                )}
-              </div>
+          <ErrorBoundary fallback={<div style={{ padding: '8px', color: 'rgba(255,255,255,0.5)' }}><Bell size={18} opacity={0.5} /></div>}>
+            <div 
+              className="notification-bell-container"
+              onClick={() => setShowNotifications(!showNotifications)}
+              title="Notifications"
+            >
+              <Bell size={18} />
+              {unreadCount > 0 && (
+                <span className="notification-badge">{unreadCount}</span>
+              )}
             </div>
-          )}
+
+            {/* Notifications Dropdown */}
+            {showNotifications && (
+              <div className={`notifications-dropdown ${collapsed ? 'collapsed' : ''}`}>
+                <div className="notifications-header">
+                  <h3>Notifications</h3>
+                  {unreadCount > 0 && (
+                    <button onClick={markAllAsRead}>Mark all read</button>
+                  )}
+                </div>
+                <div className="notifications-list">
+                  {notifications.length > 0 ? (
+                    notifications.map(n => (
+                      <div 
+                        key={n.id} 
+                        className={`notification-item ${!n.is_read ? 'unread' : ''}`}
+                        onClick={() => {
+                          if (!n.is_read) markAsRead(n.id);
+                          if (n.link) navigate(n.link);
+                          setShowNotifications(false);
+                        }}
+                      >
+                        <div className="notification-title">{n.title}</div>
+                        <div className="notification-message">{n.message}</div>
+                        <div className="notification-time">
+                          {new Date(n.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="notification-empty">No notifications</div>
+                  )}
+                </div>
+              </div>
+            )}
+          </ErrorBoundary>
         </div>
 
         <nav className="sidebar-nav">

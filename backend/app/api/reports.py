@@ -132,7 +132,7 @@ async def get_daily_report(
     """Get daily time entry breakdown."""
     
     if not start_date:
-        start_date = date.today() - timedelta(days=7)
+        start_date = date.today().replace(day=1)
     if not end_date:
         end_date = date.today()
     

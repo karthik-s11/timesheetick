@@ -34,7 +34,9 @@ const Reports = () => {
         reportsAPI.getByReportingArea(dateRange),
       ];
 
-      if (isManager) {
+      // Allow Managers and Admins to see team data
+      const canSeeTeamData = isAdmin() || isManager();
+      if (canSeeTeamData) {
         requests.push(reportsAPI.getDaily(dateRange));
       }
 
@@ -42,7 +44,7 @@ const Reports = () => {
       setReportData(results[0]?.data?.data || null);
       setAreaData(results[1]?.data?.data || null);
 
-      if (isManager && results[2]) {
+      if (canSeeTeamData && results[2]) {
         let allEntries = [];
         const dailySummary = results[2]?.data?.data?.daily_summary || [];
         dailySummary.forEach(day => {
@@ -55,7 +57,7 @@ const Reports = () => {
       }
     } catch (error) {
       console.error('Error fetching reports:', error);
-      setTeamEntries([]); // Reset to empty array on error
+      setTeamEntries([]);
     } finally {
       setLoading(false);
     }
@@ -119,7 +121,7 @@ const Reports = () => {
         </div>
       </header>
 
-      {isManager && (
+      {(isManager() || isAdmin()) && (
         <div style={{ borderBottom: '1px solid var(--border)', marginBottom: '24px' }}>
           <div className="page-content" style={{ display: 'flex', gap: '24px', borderBottom: 'none', paddingBottom: '0' }}>
             <button
@@ -189,7 +191,7 @@ const Reports = () => {
           </>
         )}
 
-        {activeTab === 'team' && isManager && (
+        {activeTab === 'team' && (isAdmin() || isManager()) && (
           <div className="card">
             <div className="card-header">
               <h3 className="card-title">Team Time Entries</h3>

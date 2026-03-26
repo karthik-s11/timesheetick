@@ -42,6 +42,23 @@ async def validation_exception_handler(request, exc: RequestValidationError):
         },
     )
 
+@app.exception_handler(Exception)
+async def global_exception_handler(request, exc: Exception):
+    # Log the full error for debugging
+    import traceback
+    traceback.print_exc()
+    
+    return JSONResponse(
+        status_code=500,
+        content={
+            "status": "error",
+            "statusCode": 500,
+            "message": "An unexpected internal error occurred",
+            "data": None,
+            "errors": [str(exc)]
+        },
+    )
+
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(users.router, prefix="/api/users", tags=["Users"])
 app.include_router(projects.router, prefix="/api/projects", tags=["Projects"])

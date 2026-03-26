@@ -13,6 +13,7 @@ import Projects from './components/Projects';
 import Reports from './components/Reports';
 import UserProvisioning from './components/UserProvisioning';
 import Layout from './components/Layout';
+import ErrorBoundary from './components/ErrorBoundary';
 
 const pageVariants = {
   initial: { opacity: 0, y: 10 },
@@ -66,12 +67,12 @@ const AnimatedRoutes = ({ isAuthenticated }) => {
               <Layout>
                 <AnimatePresence mode="wait">
                   <Routes location={location} key={location.pathname}>
-                    <Route path="/dashboard" element={<AnimatedPage><Dashboard /></AnimatedPage>} />
-                    <Route path="/timesheets" element={<AnimatedPage><Timesheets /></AnimatedPage>} />
-                    <Route path="/approvals" element={<AnimatedPage><Approvals /></AnimatedPage>} />
-                    <Route path="/projects" element={<AnimatedPage><Projects /></AnimatedPage>} />
-                    <Route path="/reports" element={<AnimatedPage><Reports /></AnimatedPage>} />
-                    <Route path="/users" element={<AnimatedPage><UserProvisioning /></AnimatedPage>} />
+                    <Route path="/dashboard" element={<ErrorBoundary><AnimatedPage><Dashboard /></AnimatedPage></ErrorBoundary>} />
+                    <Route path="/timesheets" element={<ErrorBoundary><AnimatedPage><Timesheets /></AnimatedPage></ErrorBoundary>} />
+                    <Route path="/approvals" element={<ErrorBoundary><AnimatedPage><Approvals /></AnimatedPage></ErrorBoundary>} />
+                    <Route path="/projects" element={<ErrorBoundary><AnimatedPage><Projects /></AnimatedPage></ErrorBoundary>} />
+                    <Route path="/reports" element={<ErrorBoundary><AnimatedPage><Reports /></AnimatedPage></ErrorBoundary>} />
+                    <Route path="/users" element={<ErrorBoundary><AnimatedPage><UserProvisioning /></AnimatedPage></ErrorBoundary>} />
                   </Routes>
                 </AnimatePresence>
               </Layout>
