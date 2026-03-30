@@ -207,6 +207,9 @@ async def update_user(
             detail="User not found"
         )
     
+    old_email = user.email
+    old_name = user.name
+    
     if request.name is not None:
         user.name = request.name
     if request.email is not None:
@@ -218,6 +221,26 @@ async def update_user(
     
     db.commit()
     db.refresh(user)
+    
+    # Notify user if critical details changed
+    if request.email is not None or request.name is not None:
+        try:
+            # Create in-app notification
+            from app.models.models import Notification
+            new_notif = Notification(
+                user_id=user.id,
+                title="Profile Updated",
+                message=f"Your profile details (Name/Email) have been updated by an administrator.",
+                type="INFO"
+            )
+            db.add(new_notif)
+            db.commit()
+            
+            # Send notification email
+            # Using a simplified version of send_email or just logging
+            print(f"Profile update notification would be sent to {user.email}")
+        except Exception as e:
+            print(f"Failed to notify user of profile change: {e}")
     
     return {
         "status": "success",
@@ -247,14 +270,23 @@ async def delete_user(
             detail="User not found"
         )
     
-    # Soft delete
+    # Soft delete & Relationship Cleanup
     user.status = False
+    user.parent_id = None # Clear manager relationship
+    
+    # Remove roles
+    db.query(UserRole).filter(UserRole.user_id == user_id).delete()
+    
+    # Remove from project memberships
+    from app.models.models import ProjectMember
+    db.query(ProjectMember).filter(ProjectMember.user_id == user_id).delete()
+    
     db.commit()
     
     return {
         "status": "success",
         "statusCode": 200,
-        "message": "User deactivated successfully",
+        "message": "User deactivated and relationships cleaned up successfully",
         "data": None,
         "errors": []
     }

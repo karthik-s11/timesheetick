@@ -87,7 +87,7 @@ export const timeEntriesAPI = {
   delete: (id) => api.delete(`/time-entries/${id}`),
   approve: (id, data) => api.post(`/time-entries/${id}/approve`, data),
   resubmit: (id, data) => api.post(`/time-entries/${id}/resubmit`, data),
-  getPendingApprovals: () => api.get('/time-entries/pending/approvals'),
+  getPendingApprovals: (params) => api.get('/time-entries/pending/approvals', { params }),
 };
 
 // Reports API

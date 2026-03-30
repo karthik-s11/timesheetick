@@ -105,11 +105,11 @@ class EmailService:
                 <h1 style="color: white; margin: 0;">Security Verification</h1>
             </div>
             <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
-                <p style="font-size: 16px; color: #334155;">Hello {{name}},</p>
+                <p style="font-size: 16px; color: #334155;">Hello {name},</p>
                 <p style="font-size: 16px; color: #334155;">To complete your first-time secure login and set your new password, please use the following 6-digit code:</p>
                 <div style="text-align: center; margin: 30px 0;">
                     <div style="background: #ffffff; border: 2px dashed #0891b2; color: #0f172a; padding: 20px 40px; font-size: 32px; letter-spacing: 8px; font-weight: bold; display: inline-block; border-radius: 8px;">
-                        {{otp}}
+                        {otp}
                     </div>
                 </div>
                 <p style="font-size: 14px; color: #64748b; margin-top: 30px;">This code is valid for 10 minutes. Do not share this code with anyone.</p>
@@ -117,7 +117,7 @@ class EmailService:
         </body>
         </html>
         """
-        text_content = f"Hello {{name}},\n\nYour 6-digit verification code is: {{otp}}\n\nThis code expires in 10 minutes."
+        text_content = f"Hello {name},\n\nYour 6-digit verification code is: {otp}\n\nThis code expires in 10 minutes."
         
         return await self.send_email(
             to_email=email,
@@ -137,13 +137,13 @@ class EmailService:
                 <h1 style="color: white; margin: 0;">Pending Timesheet Approvals</h1>
             </div>
             <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
-                <p style="font-size: 16px; color: #334155;">Hello {{name}},</p>
+                <p style="font-size: 16px; color: #334155;">Hello {name},</p>
                 <p style="font-size: 16px; color: #334155;">This is an automated weekly reminder.</p>
                 <div style="background: #fffbeb; border-left: 4px solid #f59e0b; padding: 15px; margin-top: 20px;">
-                    <p style="font-size: 16px; color: #b45309; margin: 0;">You currently have <strong>{{pending_count}} time entries</strong> awaiting your approval.</p>
+                    <p style="font-size: 16px; color: #b45309; margin: 0;">You currently have <strong>{pending_count} time entries</strong> awaiting your approval.</p>
                 </div>
                 <div style="text-align: center; margin: 30px 0;">
-                    <a href="{{approvals_url}}" style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); color: white; padding: 15px 40px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Review Time Entries</a>
+                    <a href="{approvals_url}" style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); color: white; padding: 15px 40px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Review Time Entries</a>
                 </div>
                 <p style="font-size: 14px; color: #64748b; margin-top: 20px;">To ensure accurate payroll and tracking, please review and action these entries as soon as possible.</p>
             </div>

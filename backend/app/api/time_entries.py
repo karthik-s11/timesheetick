@@ -455,10 +455,11 @@ async def resubmit_time_entry(
 
 @router.get("/pending/approvals")
 async def get_pending_approvals(
+    status: str = Query("PENDING"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Get all pending entries for projects managed by current user."""
+    """Get entries based on status for projects managed by current user."""
     if not check_admin(current_user) and not check_manager(current_user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -472,15 +473,18 @@ async def get_pending_approvals(
     
     project_ids = [p.id for p in managed_projects]
     
+    # Filter by status (unless 'ALL' is requested)
+    status_filter = [status] if status != "ALL" else ["PENDING", "APPROVED", "REJECTED"]
+    
     if check_admin(current_user):
-        # Admin can see all pending entries
+        # Admin can see all entries matching status
         entries = db.query(TimeEntry).filter(
-            TimeEntry.status == "PENDING"
+            TimeEntry.status.in_(status_filter)
         ).all()
     else:
-        # Manager can only see entries for their projects
+        # Manager can only see entries for their projects matching status
         entries = db.query(TimeEntry).filter(
-            TimeEntry.status == "PENDING",
+            TimeEntry.status.in_(status_filter),
             TimeEntry.project_id.in_(project_ids)
         ).all()
     
