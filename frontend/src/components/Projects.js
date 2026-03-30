@@ -167,16 +167,21 @@ const Projects = () => {
       const currentMemberIds = new Set(currentMembers.map(m => m.user_id));
       const newMemberIds = new Set(modalMembers.map(m => m.user_id));
       
+      if (!selectedProject?.id) {
+        console.error('Cannot save members: No project selected or project has no ID');
+        return;
+      }
+
       // Add new members
       for (const memberId of newMemberIds) {
-        if (!currentMemberIds.has(memberId)) {
+        if (memberId && !currentMemberIds.has(memberId)) {
           await projectsAPI.addMember(selectedProject.id, { user_id: memberId, bill_rate: 0 });
         }
       }
       
       // Remove members not in the list
       for (const memberId of currentMemberIds) {
-        if (!newMemberIds.has(memberId)) {
+        if (memberId && !newMemberIds.has(memberId)) {
           await projectsAPI.removeMember(selectedProject.id, memberId);
         }
       }

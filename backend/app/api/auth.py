@@ -168,6 +168,14 @@ async def verify_first_login(request: FirstLoginOTPRequest, db: Session = Depend
     if len(pwd) < 8 or not re.search(r"[A-Z]", pwd) or not re.search(r"\d", pwd) or not re.search(r"[!@#$%^&*(),.?\":{}|<>]", pwd):
         msg = "Password must be at least 8 characters, with 1 uppercase, 1 number, and 1 special character."
         return LoginResponse(status="error", statusCode=400, message=msg, data=None, errors=[msg])
+    
+    # Policy: Cannot match default password
+    if pwd == "Tickmarks@123":
+        return LoginResponse(status="error", statusCode=400, message="New password cannot be the default password.", data=None, errors=["Invalid password"])
+        
+    # Policy: Cannot match current password
+    if verify_password(pwd, user.password_hash):
+        return LoginResponse(status="error", statusCode=400, message="New password cannot be the same as the current password.", data=None, errors=["Invalid password"])
         
     user.password_hash = hash_password(pwd)
     user.requires_password_change = False
@@ -344,10 +352,32 @@ async def reset_password(request: dict, db: Session = Depends(get_db)):
             detail="Invalid or expired reset token"
         )
     
+    # Policy: Password Strength & Checks
+    if not isinstance(new_password, str) or len(new_password) < 8 or not re.search(r"[A-Z]", new_password) or not re.search(r"\d", new_password) or not re.search(r"[!@#$%^&*(),.?\":{}|<>]", new_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password must be at least 8 characters, with 1 uppercase, 1 number, and 1 special character."
+        )
+
+    # Policy: Cannot match default password
+    if new_password == "Tickmarks@123":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password cannot be the default password."
+        )
+        
+    # Policy: Cannot match current password
+    if verify_password(new_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password cannot be the same as the current password."
+        )
+        
     # Update password
     user.password_hash = hash_password(new_password)
     user.password_reset_token = None
     user.password_reset_token_expires = None
+    user.requires_password_change = False  # Password is newly set, clear the force flag
     db.commit()
     
     # Send confirmation email

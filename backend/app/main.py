@@ -174,3 +174,7 @@ def health_check():
         "database": db_status
     }
 
+@app.get("/api/ping")
+def ping():
+    return {"status": "success", "message": "pong"}
+
