@@ -115,7 +115,10 @@ const Projects = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const finalData = { ...formData, manager_id: isAdmin ? formData.manager_id : user?.id };
+    const finalData = { 
+      ...formData, 
+      manager_id: isAdmin ? (formData.manager_id === '' ? null : parseInt(formData.manager_id)) : user?.id 
+    };
     try {
       if (selectedProject) { await projectsAPI.update(selectedProject.id, finalData); }
       else { await projectsAPI.create(finalData); }

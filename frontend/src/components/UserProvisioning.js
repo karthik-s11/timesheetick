@@ -60,11 +60,15 @@ const UserProvisioning = () => {
         await usersAPI.update(selectedUser.id, {
           name: formData.name,
           email: formData.email,
-          parent_id: formData.parent_id || null,
+          parent_id: formData.parent_id === '' ? null : parseInt(formData.parent_id),
         });
         await usersAPI.updateRoles(selectedUser.id, formData.roles);
       } else {
-        await usersAPI.create(formData);
+        const payload = {
+          ...formData,
+          parent_id: formData.parent_id === '' ? null : parseInt(formData.parent_id)
+        };
+        await usersAPI.create(payload);
       }
       setShowModal(false);
       setSelectedUser(null);
