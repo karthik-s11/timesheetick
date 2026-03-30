@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { usersAPI } from '../services/api';
 import useAuthStore from '../stores/authStore';
 import {
@@ -152,6 +152,39 @@ const UserProvisioning = () => {
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
+          <button
+            className="btn btn-secondary"
+            onClick={() => document.getElementById('user-csv-import').click()}
+          >
+            <Plus size={18} />
+            Bulk Import
+          </button>
+          <input
+            type="file"
+            id="user-csv-import"
+            hidden
+            accept=".csv"
+            onChange={async (e) => {
+              const file = e.target.files[0];
+              if (!file) return;
+              
+              if (window.confirm(`Are you sure you want to import users from ${file.name}? all passwords will be set to Tickmarks@123`)) {
+                try {
+                  setLoading(true);
+                  const { importAPI } = await import('../services/api');
+                  const response = await importAPI.users(file);
+                  alert(response.data.message);
+                  fetchUsers();
+                } catch (error) {
+                  console.error('Import failed:', error);
+                  alert('Import failed: ' + (error.response?.data?.detail || 'Unknown error'));
+                } finally {
+                  setLoading(false);
+                  e.target.value = ''; // Reset
+                }
+              }
+            }}
+          />
           <button
             className="btn btn-primary"
             onClick={() => {

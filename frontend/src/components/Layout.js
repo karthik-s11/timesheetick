@@ -181,7 +181,12 @@ const Layout = ({ children }) => {
               <div className="notification-wrapper">
                 <div 
                   className="notification-bell-container dark"
-                  onClick={() => setShowNotifications(!showNotifications)}
+                  onClick={() => {
+                    if (!showNotifications && unreadCount > 0) {
+                      markAllAsRead();
+                    }
+                    setShowNotifications(!showNotifications);
+                  }}
                   title="Notifications"
                 >
                   <Bell size={20} />

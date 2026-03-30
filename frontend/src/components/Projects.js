@@ -190,9 +190,43 @@ const Projects = () => {
       <header className="header">
         <div className="header-title"><h2>Projects</h2></div>
         {(isAdmin || isManager) && (
-          <button className="btn btn-primary" onClick={() => { setSelectedProject(null); setFormData({ name: '', client: '', client_id: '', client_id: '', manager_id: isAdmin ? '' : user?.id, reporting_area: '' }); setShowModal(true); }}>
-            <Plus size={18} /> New Project
-          </button>
+          <div className="flex gap-2">
+            <button
+              className="btn btn-secondary"
+              onClick={() => document.getElementById('project-csv-import').click()}
+            >
+              <Plus size={18} /> Bulk Import
+            </button>
+            <input
+              type="file"
+              id="project-csv-import"
+              hidden
+              accept=".csv"
+              onChange={async (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                
+                if (window.confirm(`Import projects from ${file.name}?`)) {
+                  try {
+                    setLoading(true);
+                    const { importAPI } = await import('../services/api');
+                    const response = await importAPI.projects(file);
+                    alert(response.data.message);
+                    fetchProjects();
+                  } catch (error) {
+                    console.error('Import failed:', error);
+                    alert('Import failed: ' + (error.response?.data?.detail || 'Unknown error'));
+                  } finally {
+                    setLoading(false);
+                    e.target.value = '';
+                  }
+                }
+              }}
+            />
+            <button className="btn btn-primary" onClick={() => { setSelectedProject(null); setFormData({ name: '', client: '', client_id: '', manager_id: isAdmin ? '' : user?.id, reporting_area: '' }); setShowModal(true); }}>
+              <Plus size={18} /> New Project
+            </button>
+          </div>
         )}
       </header>
 
@@ -327,7 +361,7 @@ const Projects = () => {
                                 onClick={() => handleRemoveMemberFromModal(m.user_id)}
                                 title="Remove member"
                               >
-                                ×
+                                Ã—
                               </button>
                             </div>
                           ))}

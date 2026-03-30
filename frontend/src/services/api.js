@@ -105,4 +105,21 @@ export const notificationsAPI = {
   markAllAsRead: () => api.post('/notifications/read-all'),
 };
 
+export const importAPI = {
+  users: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/users/import', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+  projects: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/projects/import', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+};
+
 export default api;

@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query, File, UploadFile
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.api.auth import get_current_user
@@ -405,9 +405,101 @@ async def reset_user_password(
     }
 
 
-
-
-
-
-
-
+@router.post("/import")
+async def import_users(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if not check_admin(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin access required"
+        )
+    
+    import csv
+    import io
+    from app.core.security import hash_password
+    
+    try:
+        content = await file.read()
+        decoded = content.decode('utf-8')
+        reader = csv.DictReader(io.StringIO(decoded))
+        
+        success_count = 0
+        failure_count = 0
+        errors = []
+        
+        for row in reader:
+            try:
+                email = row.get('email', '').strip()
+                name = row.get('name', '').strip()
+                roles_str = row.get('roles', 'Member').strip()
+                manager_email = row.get('manager_email', '').strip()
+                
+                if not email or not name:
+                    failure_count += 1
+                    errors.append(f"Row {reader.line_num}: Missing name or email")
+                    continue
+                    
+                existing = db.query(User).filter(User.email == email).first()
+                if existing:
+                    failure_count += 1
+                    errors.append(f"Email {email} already registered")
+                    continue
+                
+                parent_id = None
+                if manager_email:
+                    manager = db.query(User).filter(User.email == manager_email).first()
+                    if manager:
+                        parent_id = manager.id
+                
+                new_user = User(
+                    name=name,
+                    email=email,
+                    password_hash=hash_password("Tickmarks@123"),
+                    status=True,
+                    requires_password_change=True,
+                    email_verified=True,
+                    parent_id=parent_id
+                )
+                db.add(new_user)
+                db.flush()
+                
+                role_names = [r.strip() for r in roles_str.split(';')] if ';' in roles_str else [roles_str]
+                for r_name in role_names:
+                    role = db.query(Role).filter(Role.name == r_name).first()
+                    if role:
+                        db.add(UserRole(user_id=new_user.id, role_id=role.id))
+                
+                db.commit()
+                
+                try:
+                    await email_service.send_admin_welcome_email(
+                        email=new_user.email,
+                        name=new_user.name,
+                        temporary_password="Tickmarks@123"
+                    )
+                except Exception as e:
+                    print(f"Failed to send welcome email to {email}: {e}")
+                    
+                success_count += 1
+                
+            except Exception as e:
+                db.rollback()
+                failure_count += 1
+                errors.append(f"Row {reader.line_num}: {str(e)}")
+                
+        return {
+            "status": "success",
+            "statusCode": 200,
+            "message": f"Import finished: {success_count} success, {failure_count} failures",
+            "data": {
+                "success_count": success_count,
+                "failure_count": failure_count,
+                "errors": errors[:10]
+            },
+            "errors": errors if failure_count > 0 else []
+        }
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Failed to process CSV: {str(e)}")
