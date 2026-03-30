@@ -146,6 +146,22 @@ async def create_time_entry(
     db.add(entry)
     db.commit()
     db.refresh(entry)
+
+    # Project Manager Submission Alert
+    project = db.query(Project).get(entry.project_id)
+    if project and project.manager_id:
+        pm = db.query(User).get(project.manager_id)
+        if pm:
+            try:
+                await email_service.send_timesheet_submission_notification(
+                    manager_email=pm.email,
+                    manager_name=pm.name,
+                    employee_name=current_user.name,
+                    project_name=project.name,
+                    total_hours=float(entry.hours)
+                )
+            except Exception as e:
+                print(f"Failed to send submission email: {e}")
     
     return {
         "status": "success",
@@ -358,6 +374,28 @@ async def approve_time_entry(
         entry.status = "REJECTED"
         entry.rejection_reason = request.rejection_reason
     else:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid status"
+        )
+    
+    db.commit()
+    db.refresh(entry)
+
+    # Employee Status Notification
+    employee = db.query(User).get(entry.user_id)
+    if employee:
+        try:
+            await email_service.send_timesheet_status_notification(
+                employee_email=employee.email,
+                employee_name=employee.name,
+                status=entry.status,
+                entry_id=entry.id,
+                hours=float(entry.hours),
+                project_name=project.name
+            )
+        except Exception as e:
+            print(f"Failed to send status notification email: {e}")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid status. Must be APPROVED or REJECTED"
