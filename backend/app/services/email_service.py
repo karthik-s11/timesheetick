@@ -427,7 +427,104 @@ class EmailService:
             html_content=html_content,
             text_content=text_content
         )
+    async def send_manager_onboarding_notification(self, manager_email: str, manager_name: str, employee_name: str) -> bool:
+        """Alert a manager when a new employee is assigned to them."""
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">New Employee Assigned</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {manager_name},</p>
+                <p style="font-size: 16px; color: #334155;">This is to notify you that <strong>{employee_name}</strong> has been successfully onboarded and assigned to your team.</p>
+                
+                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Employee Name:</strong> {employee_name}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Status:</strong> Active</p>
+                </div>
+                
+                <p style="font-size: 14px; color: #64748b;">You can now manage their time entries and approvals via your dashboard.</p>
+            </div>
+            <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
+                <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(
+            to_email=manager_email,
+            subject=f"New Employee Assigned: {employee_name} - Tickmarks",
+            html_content=html_content
+        )
 
+    async def send_timesheet_submission_notification(self, manager_email: str, manager_name: str, employee_name: str, project_name: str, total_hours: float) -> bool:
+        """Alert the project manager when a timesheet is submitted."""
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Timesheet Submission</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {manager_name},</p>
+                <p style="font-size: 16px; color: #334155;"><strong>{employee_name}</strong> has submitted a new timesheet entry for your project <strong>{project_name}</strong>.</p>
+                
+                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Project:</strong> {project_name}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Hours:</strong> {total_hours}h</p>
+                </div>
+                
+                <div style="text-align: center; margin: 30px 0;">
+                    <a href="{self.frontend_url}/approvals" style="background: #0d9488; color: white; padding: 12px 30px; text-decoration: none; border-radius: 6px; font-weight: bold;">Review Entry</a>
+                </div>
+            </div>
+            <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
+                <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(
+            to_email=manager_email,
+            subject=f"New Timesheet Entry: {employee_name} - {project_name}",
+            html_content=html_content
+        )
+
+    async def send_timesheet_status_notification(self, employee_email: str, employee_name: str, status: str, entry_id: int, hours: float, project_name: str) -> bool:
+        """Notify employee about approval/rejection of their timesheet."""
+        status_color = "#10b981" if status == "APPROVED" else "#ef4444"
+        
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: {status_color}; padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Timesheet {status.capitalize()}</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {employee_name},</p>
+                <p style="font-size: 16px; color: #334155;">Your timesheet entry for <strong>{project_name}</strong> has been <strong>{status.lower()}</strong>.</p>
+                
+                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Entry ID:</strong> #{entry_id}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Project:</strong> {project_name}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Hours:</strong> {hours}h</p>
+                    <p style="margin: 5px 0; color: {status_color}; font-weight: bold;"><strong>Status:</strong> {status}</p>
+                </div>
+                
+                <p style="font-size: 14px; color: #64748b;">You can view the full details on your time tracking dashboard.</p>
+            </div>
+            <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
+                <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(
+            to_email=employee_email,
+            subject=f"Timesheet {status.capitalize()}: Entry #{entry_id}",
+            html_content=html_content
+        )
 
 email_service = EmailService()
 

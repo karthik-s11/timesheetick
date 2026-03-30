@@ -124,11 +124,25 @@ async def create_user(
         status=True,
         requires_password_change=True,
         email_verified=True,  # ← AUTO-VERIFIED (admin created them)
-        verification_token=None  # ← No token needed
+        verification_token=None,  # ← No token needed
+        parent_id=request.parent_id
     )
     db.add(user)
     db.commit()
     db.refresh(user)
+
+    # Manager Onboarding Alert
+    if user.parent_id:
+        manager = db.query(User).get(user.parent_id)
+        if manager:
+            try:
+                await email_service.send_manager_onboarding_notification(
+                    manager_email=manager.email,
+                    manager_name=manager.name,
+                    employee_name=user.name
+                )
+            except Exception as e:
+                print(f"Failed to send manager onboarding email: {e}")
     
     # Assign roles
     for role_name in request.roles:
@@ -217,9 +231,21 @@ async def update_user(
     if request.status is not None:
         user.status = request.status
     if request.parent_id is not None:
-        user.parent_id = request.parent_id
-    
-    db.commit()
+        old_parent_id = user.parent_id
+        user.parent_id = request.parent_id if request.parent_id > 0 else None
+        
+        # Trigger notification if manager changed/assigned
+        if user.parent_id and user.parent_id != old_parent_id:
+            manager = db.query(User).get(user.parent_id)
+            if manager:
+                try:
+                    await email_service.send_manager_onboarding_notification(
+                        manager_email=manager.email,
+                        manager_name=manager.name,
+                        employee_name=user.name
+                    )
+                except Exception as e:
+                    print(f"Failed to send manager onboarding email: {e}")
     db.refresh(user)
     
     # Notify user if critical details changed
