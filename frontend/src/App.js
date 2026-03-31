@@ -63,7 +63,16 @@ const AnimatedRoutes = ({ isAuthenticated }) => {
         <Route path="/verify-email" element={<AnimatedPage><VerifyEmail /></AnimatedPage>} />
         <Route path="/forgot-password" element={<AnimatedPage><ForgotPassword /></AnimatedPage>} />
         <Route path="/reset-password" element={<AnimatedPage><ResetPassword /></AnimatedPage>} />
-        <Route path="/support" element={<AnimatedPage><Support /></AnimatedPage>} />
+        <Route 
+          path="/support" 
+          element={
+            isAuthenticated ? (
+              <Layout><AnimatedPage><Support /></AnimatedPage></Layout>
+            ) : (
+              <AnimatedPage><Support /></AnimatedPage>
+            )
+          } 
+        />
         <Route
           path="/*"
           element={

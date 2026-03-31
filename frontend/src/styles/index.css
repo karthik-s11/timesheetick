@@ -58,6 +58,22 @@ body {
   flex-direction: column;
   padding: 24px 0;
   min-height: 100vh;
+  z-index: 1000;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sidebar-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 999;
+  backdrop-filter: blur(4px);
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .sidebar-logo {
@@ -699,7 +715,20 @@ body {
 /* Responsive */
 @media (max-width: 768px) {
   .sidebar {
-    display: none;
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    transform: translateX(-100%);
+  }
+
+  .sidebar.mobile-open {
+    transform: translateX(0);
+    box-shadow: 10px 0 30px rgba(0, 0, 0, 0.2);
+  }
+
+  .main-content {
+    margin-left: 0 !important;
   }
   
   .stats-grid {
@@ -1109,18 +1138,17 @@ body {
 
 /* Notification System */
 .notification-bell-container {
-  position: absolute;
-  right: 15px;
-  top: 15px;
-  background: rgba(255, 255, 255, 0.1);
+  position: relative;
+  background: var(--background);
+  color: var(--text-secondary);
   padding: 8px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: all 0.2s ease;
-  z-index: 1000;
   cursor: pointer;
+  border: 1px solid var(--border);
 }
 
 .notification-bell-container:hover {
@@ -1145,15 +1173,16 @@ body {
 
 .notifications-dropdown {
   position: absolute;
-  top: 55px;
-  left: 10px;
+  top: 100%;
+  right: 0;
+  margin-top: 10px;
   width: 320px;
   background: white;
   border-radius: 12px;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
   z-index: 2000;
   overflow: hidden;
-  border: 1px solid rgba(0, 0, 0, 0.05);
+  border: 1px solid var(--border);
   animation: fadeInDown 0.2s ease-out;
 }
 
@@ -1244,6 +1273,47 @@ body {
   font-size: 14px;
 }
 
+/* Floating Support Button */
+.floating-support-btn {
+  position: fixed;
+  bottom: 30px;
+  right: 30px;
+  width: 56px;
+  height: 56px;
+  background: linear-gradient(135deg, var(--primary), var(--secondary));
+  color: white;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 15px rgba(13, 148, 136, 0.4);
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 900;
+  border: none;
+  outline: none;
+}
 
+.floating-support-btn:hover {
+  transform: translateY(-5px) scale(1.05);
+  box-shadow: 0 8px 25px rgba(13, 148, 136, 0.5);
+}
 
+.floating-support-btn i, .floating-support-btn svg {
+  transition: transform 0.3s ease;
+}
 
+.floating-support-btn:hover svg {
+  transform: rotate(10deg);
+}
+
+.mobile-menu-btn {
+  display: none;
+  margin-right: 15px;
+}
+
+@media (max-width: 768px) {
+  .mobile-menu-btn {
+    display: flex;
+  }
+}

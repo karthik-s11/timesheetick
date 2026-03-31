@@ -13,6 +13,8 @@ import {
   ChevronRight,
   Bell,
   MessageSquare,
+  Menu,
+  X,
 } from 'lucide-react';
 import useNotificationStore from '../stores/notificationStore';
 import { useEffect } from 'react';
@@ -24,6 +26,7 @@ const Layout = ({ children }) => {
   const { user, logout, isAdmin, isManager } = useAuthStore();
   const { notifications, unreadCount, fetchNotifications, markAsRead, markAllAsRead } = useNotificationStore();
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
 
   useEffect(() => {
@@ -45,7 +48,6 @@ const Layout = ({ children }) => {
     ...(isAdmin()
       ? [{ path: '/users', icon: Users, label: 'User Provisioning' }]
       : []),
-    { path: '/support', icon: MessageSquare, label: 'Support' },
   ];
 
   const handleLogout = () => {
@@ -73,7 +75,7 @@ const Layout = ({ children }) => {
   return (
     <div className="app-container">
       <aside
-        className="sidebar"
+        className={`sidebar ${mobileOpen ? 'open' : ''}`}
         style={{ width: collapsed ? '80px' : '260px', transition: 'width 0.3s ease' }}
       >
         <div className="sidebar-logo" style={{ padding: '20px', textAlign: 'center', position: 'relative' }}>
@@ -107,10 +109,13 @@ const Layout = ({ children }) => {
               <div
                 key={item.path}
                 className={`nav-item ${isActive ? 'active' : ''}`}
-                onClick={() => navigate(item.path)}
+                onClick={() => {
+                  navigate(item.path);
+                  setMobileOpen(false);
+                }}
                 title={collapsed ? item.label : ''}
               >
-                <Icon size={20} />
+                <Icon size={collapsed ? 18 : 20} />
                 {!collapsed && <span>{item.label}</span>}
               </div>
             );
@@ -175,14 +180,27 @@ const Layout = ({ children }) => {
         </button>
       </aside>
 
+      {mobileOpen && (
+        <div 
+          className="sidebar-overlay" 
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
       <main className="main-content">
         <header className="top-bar">
+          <button 
+            className="btn-icon mobile-menu-btn" 
+            onClick={() => setMobileOpen(true)}
+          >
+            <Menu size={20} />
+          </button>
           <div className="top-bar-spacer"></div>
           <div className="top-bar-actions">
             <ErrorBoundary fallback={<div className="error-text">!</div>}>
               <div className="notification-wrapper">
                 <div 
-                  className="notification-bell-container dark"
+                  className="notification-bell-container"
                   onClick={() => {
                     if (!showNotifications && unreadCount > 0) {
                       markAllAsRead();
@@ -238,6 +256,14 @@ const Layout = ({ children }) => {
           {children}
         </div>
       </main>
+
+      <button 
+        className="floating-support-btn" 
+        onClick={() => navigate('/support')}
+        title="Support & Feedback"
+      >
+        <MessageSquare size={24} />
+      </button>
     </div>
   );
 };
