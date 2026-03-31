@@ -14,7 +14,6 @@ import Projects from './components/Projects';
 import Reports from './components/Reports';
 import UserProvisioning from './components/UserProvisioning';
 import Layout from './components/Layout';
-import Support from './components/Support';
 import FloatingSupport from './components/FloatingSupport';
 import ErrorBoundary from './components/ErrorBoundary';
 
@@ -64,16 +63,6 @@ const AnimatedRoutes = ({ isAuthenticated }) => {
         <Route path="/verify-email" element={<AnimatedPage><VerifyEmail /></AnimatedPage>} />
         <Route path="/forgot-password" element={<AnimatedPage><ForgotPassword /></AnimatedPage>} />
         <Route path="/reset-password" element={<AnimatedPage><ResetPassword /></AnimatedPage>} />
-        <Route 
-          path="/support" 
-          element={
-            isAuthenticated ? (
-              <Layout><AnimatedPage><Support /></AnimatedPage></Layout>
-            ) : (
-              <AnimatedPage><Support /></AnimatedPage>
-            )
-          } 
-        />
         <Route
           path="/*"
           element={
