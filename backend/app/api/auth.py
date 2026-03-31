@@ -9,10 +9,12 @@ from app.core.config import settings
 from app.models.models import User, Role, UserRole
 from app.schemas.schemas import (
     LoginRequest, RegisterRequest, LoginResponse, UserProfileResponse, 
-    TokenResponse, APIResponse, FirstLoginOTPRequest
+    TokenResponse, APIResponse
 )
 from app.services.email_service import email_service
 import secrets
+from random import randint
+from fastapi import Body
 
 router = APIRouter()
 security = HTTPBearer()
@@ -71,6 +73,16 @@ def get_user_profile(user: User, db: Session) -> dict:
     }
 
 
+# --- First Login OTP Logic ---
+async def send_first_login_otp(user, db):
+    # Generate a 6-digit OTP
+    otp = str(randint(100000, 999999))
+    user.first_login_otp = otp
+    user.first_login_otp_expires = datetime.utcnow() + timedelta(minutes=10)
+    db.commit()
+    await email_service.send_otp_email(email=user.email, name=user.name, otp=otp)
+
+
 @router.post("/login", response_model=LoginResponse)
 async def login(request: LoginRequest, db: Session = Depends(get_db)):
     try:
@@ -102,24 +114,13 @@ async def login(request: LoginRequest, db: Session = Depends(get_db)):
                 data=None,
                 errors=["Email not verified"]
             )
-        
-        if getattr(user, "requires_password_change", False):
-            import random
-            from datetime import timedelta
-            otp = str(random.randint(100000, 999999))
-            user.otp_code = otp
-            user.otp_expires_at = datetime.utcnow() + timedelta(minutes=10)
-            db.commit()
-            
-            try:
-                await email_service.send_otp_email(user.email, user.name, otp)
-            except Exception as e:
-                print(f"Failed to send OTP email: {str(e)}")
-            
+        # --- First login OTP check ---
+        if user.first_login_otp is None and user.password_changed_at is None:
+            await send_first_login_otp(user, db)
             return LoginResponse(
                 status="otp_required",
-                statusCode=403,
-                message="First-time login detected. Please check your email for the OTP.",
+                statusCode=202,
+                message="OTP sent to your email. Please verify to continue.",
                 data=None,
                 errors=[]
             )
@@ -145,52 +146,6 @@ async def login(request: LoginRequest, db: Session = Depends(get_db)):
             data=None,
             errors=[str(e)]
         )
-
-
-import re
-
-@router.post("/verify-first-login", response_model=LoginResponse)
-async def verify_first_login(request: FirstLoginOTPRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == request.email).first()
-    if not user:
-        return LoginResponse(status="error", statusCode=404, message="User not found", data=None, errors=["User not found"])
-    
-    if not getattr(user, "requires_password_change", False):
-        return LoginResponse(status="error", statusCode=400, message="Password change not required", data=None, errors=["Not required"])
-        
-    if not user.otp_code or user.otp_code != request.otp:
-        return LoginResponse(status="error", statusCode=400, message="Invalid OTP", data=None, errors=["Invalid OTP"])
-        
-    if not user.otp_expires_at or user.otp_expires_at < datetime.utcnow():
-        return LoginResponse(status="error", statusCode=400, message="OTP expired", data=None, errors=["OTP expired"])
-        
-    pwd = request.new_password
-    if len(pwd) < 8 or len(pwd) > 64 or not re.search(r"[A-Z]", pwd) or not re.search(r"\d", pwd) or not re.search(r"[!@#$%^&*(),.?\":{}|<>]", pwd):
-        msg = "Password must be 8-64 characters, with 1 uppercase, 1 number, and 1 special character."
-        return LoginResponse(status="error", statusCode=400, message=msg, data=None, errors=[msg])
-    # Policy: Cannot match default password
-    if pwd == "Tickmarks@123":
-        return LoginResponse(status="error", statusCode=400, message="New password cannot be the default password.", data=None, errors=["Invalid password"])
-        
-    # Policy: Cannot match current password
-    if verify_password(pwd, user.password_hash):
-        return LoginResponse(status="error", statusCode=400, message="New password cannot be the same as the current password.", data=None, errors=["Invalid password"])
-        
-    user.password_hash = hash_password(pwd)
-    user.requires_password_change = False
-    user.otp_code = None
-    user.otp_expires_at = None
-    db.commit()
-    
-    access_token = create_access_token(data={"sub": str(user.id)})
-    profile = get_user_profile(user, db)
-    return LoginResponse(
-        status="success",
-        statusCode=200,
-        message="Password changed successfully",
-        data=TokenResponse(token=access_token, profile=UserProfileResponse(**profile)),
-        errors=[]
-    )
 
 
 @router.post("/register", response_model=LoginResponse)
@@ -268,13 +223,6 @@ async def verify_email(token: str, db: Session = Depends(get_db)):
     user.email_verified = True
     user.verification_token = None
     db.commit()
-    
-    # Send success email
-    from app.services.email_service import email_service
-    await email_service.send_verification_success_notification(
-        email=user.email,
-        name=user.name
-    )
     
     return {"message": "Email verified successfully"}
 
@@ -358,31 +306,10 @@ async def reset_password(request: dict, db: Session = Depends(get_db)):
             detail="Invalid or expired reset token"
         )
     
-    # Policy: Password Strength & Checks
-    if not isinstance(new_password, str) or len(new_password) < 8 or len(new_password) > 64 or not re.search(r"[A-Z]", new_password) or not re.search(r"\d", new_password) or not re.search(r"[!@#$%^&*(),.?\":{}|<>]", new_password):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Password must be 8-64 characters, with 1 uppercase, 1 number, and 1 special character."
-        )
-   # Policy: Cannot match default password
-    if new_password == "Tickmarks@123":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="New password cannot be the default password."
-        )
-        
-    # Policy: Cannot match current password
-    if verify_password(new_password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="New password cannot be the same as the current password."
-        )
-        
     # Update password
     user.password_hash = hash_password(new_password)
     user.password_reset_token = None
     user.password_reset_token_expires = None
-    user.requires_password_change = False  # Password is newly set, clear the force flag
     db.commit()
     
     # Send confirmation email
@@ -397,6 +324,39 @@ async def reset_password(request: dict, db: Session = Depends(get_db)):
     return {
         "status": "success",
         "message": "Password has been reset successfully"
+    }
+
+
+@router.post("/verify-first-login-otp")
+async def verify_first_login_otp(
+    email: str = Body(...),
+    otp: str = Body(...),
+    new_password: str = Body(...),
+    db: Session = Depends(get_db)
+):
+    user = db.query(User).filter(User.email == email).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if not user.first_login_otp or not user.first_login_otp_expires:
+        raise HTTPException(status_code=400, detail="OTP not requested or expired")
+    if user.first_login_otp != otp:
+        raise HTTPException(status_code=400, detail="Invalid OTP")
+    if user.first_login_otp_expires < datetime.utcnow():
+        raise HTTPException(status_code=400, detail="OTP expired")
+    # Set new password and mark as changed
+    user.password_hash = hash_password(new_password)
+    user.password_changed_at = datetime.utcnow()
+    user.first_login_otp = None
+    user.first_login_otp_expires = None
+    db.commit()
+    # Optionally, auto-login after password change
+    access_token = create_access_token(data={"sub": str(user.id)})
+    profile = get_user_profile(user, db)
+    return {
+        "status": "success",
+        "message": "Password changed and OTP verified successfully.",
+        "token": access_token,
+        "profile": profile
     }
 
 

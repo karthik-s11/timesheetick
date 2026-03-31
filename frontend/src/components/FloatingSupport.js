@@ -95,6 +95,13 @@ const FloatingSupport = () => {
                 className="floating-support-btn" 
                 onClick={toggleOpen}
                 title="Support & Feedback"
+                style={{
+                    position: 'fixed',
+                    bottom: 30,
+                    right: 30,
+                    left: 'unset',
+                    zIndex: 2000
+                }}
             >
                 <MessageSquare size={24} />
             </button>
