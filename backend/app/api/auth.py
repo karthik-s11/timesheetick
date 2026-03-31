@@ -270,6 +270,13 @@ async def verify_email(token: str, db: Session = Depends(get_db)):
     user.verification_token = None
     db.commit()
     
+    # Send success email
+    from app.services.email_service import email_service
+    await email_service.send_verification_success_notification(
+        email=user.email,
+        name=user.name
+    )
+    
     return {"message": "Email verified successfully"}
 
 

@@ -274,4 +274,12 @@ class APIResponse(BaseModel):
     errors: List[str] = []
 
 
+# Feedback Schemas
+class FeedbackCreate(BaseModel):
+    name: str
+    email: EmailStr
+    category: str
+    message: str
+
+
 
