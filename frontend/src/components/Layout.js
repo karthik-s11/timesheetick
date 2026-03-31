@@ -162,23 +162,27 @@ const Layout = ({ children }) => {
             className="btn-icon"
             style={{
               position: 'absolute',
-              right: -12,
+              right: 0,
               top: '50%',
               transform: 'translateY(-50%)',
               background: 'white',
               boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
               borderRadius: '50%',
-              width: '24px',
-              height: '24px',
+              width: '36px',
+              height: '36px',
               padding: 0,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              zIndex: 100
+              zIndex: 100,
+              border: '1px solid #e2e8f0',
+              cursor: 'pointer',
+              transition: 'background 0.2s',
             }}
             onClick={() => setCollapsed(!collapsed)}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
-            {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+            {collapsed ? <ChevronRight size={22} /> : <ChevronLeft size={22} />}
           </button>
         </aside>
 
@@ -259,6 +263,7 @@ const Layout = ({ children }) => {
           </div>
         </main>
       </div>
+      {/* Only render FloatingSupport once, outside the main app container */}
       <FloatingSupport />
     </>
   );
