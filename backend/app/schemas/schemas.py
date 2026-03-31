@@ -1,6 +1,7 @@
 # Feedback/Support Schemas
-from pydantic import BaseModel
-from typing import Union
+
+from pydantic import BaseModel, EmailStr
+from typing import Union, Optional
 
 class FeedbackCreate(BaseModel):
     name: Optional[str] = None
@@ -9,8 +10,7 @@ class FeedbackCreate(BaseModel):
     message: str
     anonymous: Optional[bool] = False
 from datetime import datetime, date
-from typing import Optional, List
-from pydantic import BaseModel, EmailStr
+from typing import List
 from decimal import Decimal
 
 
