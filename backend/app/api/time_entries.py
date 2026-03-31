@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.api.auth import get_current_user
-from app.models.models import User, Project, ProjectMember, TimeEntry, Notification
+from app.models.models import User, Project, ProjectMember, TimeEntry
 from app.schemas.schemas import (
     TimeEntryCreate, TimeEntryUpdate, TimeEntryApproval, TimeEntryResubmit
 )
@@ -146,22 +146,6 @@ async def create_time_entry(
     db.add(entry)
     db.commit()
     db.refresh(entry)
-
-    # Project Manager Submission Alert
-    project = db.query(Project).get(entry.project_id)
-    if project and project.manager_id:
-        pm = db.query(User).get(project.manager_id)
-        if pm:
-            try:
-                await email_service.send_timesheet_submission_notification(
-                    manager_email=pm.email,
-                    manager_name=pm.name,
-                    employee_name=current_user.name,
-                    project_name=project.name,
-                    total_hours=float(entry.hours)
-                )
-            except Exception as e:
-                print(f"Failed to send submission email: {e}")
     
     return {
         "status": "success",
@@ -376,54 +360,15 @@ async def approve_time_entry(
     else:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid status"
-        )
-    
-    db.commit()
-    db.refresh(entry)
-
-    # Employee Status Notification
-    employee = db.query(User).get(entry.user_id)
-    if employee:
-        try:
-            await email_service.send_timesheet_status_notification(
-                employee_email=employee.email,
-                employee_name=employee.name,
-                status=entry.status,
-                entry_id=entry.id,
-                hours=float(entry.hours),
-                project_name=project.name
-            )
-        except Exception as e:
-            print(f"Failed to send status notification email: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid status. Must be APPROVED or REJECTED"
         )
     
     db.commit()
     db.refresh(entry)
     
-    # Send notification email and create in-app notification
+    # Send notification email
     user = db.query(User).filter(User.id == entry.user_id).first()
     if user:
-        # Create In-App Notification
-        notification_title = "Time Entry Approved" if entry.status == "APPROVED" else "Time Entry Rejected"
-        notification_message = f"Your time entry for {entry.work_date} has been {entry.status.lower()}."
-        if entry.rejection_reason:
-            notification_message += f" Reason: {entry.rejection_reason}"
-            
-        new_notification = Notification(
-            user_id=user.id,
-            title=notification_title,
-            message=notification_message,
-            type=entry.status,
-            link=f"/timesheets"
-        )
-        db.add(new_notification)
-        db.commit()
-
-        # Send Email
         await email_service.send_approval_notification(
             employee_email=user.email,
             employee_name=user.name,
@@ -493,11 +438,10 @@ async def resubmit_time_entry(
 
 @router.get("/pending/approvals")
 async def get_pending_approvals(
-    status: str = Query("PENDING"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Get entries based on status for projects managed by current user."""
+    """Get all pending entries for projects managed by current user."""
     if not check_admin(current_user) and not check_manager(current_user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -511,18 +455,15 @@ async def get_pending_approvals(
     
     project_ids = [p.id for p in managed_projects]
     
-    # Filter by status (unless 'ALL' is requested)
-    status_filter = [status] if status != "ALL" else ["PENDING", "APPROVED", "REJECTED"]
-    
     if check_admin(current_user):
-        # Admin can see all entries matching status
+        # Admin can see all pending entries
         entries = db.query(TimeEntry).filter(
-            TimeEntry.status.in_(status_filter)
+            TimeEntry.status == "PENDING"
         ).all()
     else:
-        # Manager can only see entries for their projects matching status
+        # Manager can only see entries for their projects
         entries = db.query(TimeEntry).filter(
-            TimeEntry.status.in_(status_filter),
+            TimeEntry.status == "PENDING",
             TimeEntry.project_id.in_(project_ids)
         ).all()
     
