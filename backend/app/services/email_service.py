@@ -526,6 +526,101 @@ class EmailService:
             html_content=html_content
         )
 
+    async def send_verification_success_notification(self, email: str, name: str) -> bool:
+        """Send notification after successful email verification."""
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: #0d9488; padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Account Verified!</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {name},</p>
+                <p style="font-size: 16px; color: #334155;">Your email address has been successfully verified. Your account is now fully active.</p>
+                <p style="font-size: 16px; color: #334155;">You can now log in to the portal and start tracking your time.</p>
+                <div style="text-align: center; margin: 30px 0;">
+                    <a href="{self.frontend_url}" style="background: #0d9488; color: white; padding: 12px 30px; text-decoration: none; border-radius: 6px; font-weight: bold;">Go to Login</a>
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(to_email=email, subject="Email Verified - Tickmarks TimeTracker", html_content=html_content)
+
+    async def send_project_assignment_notification(self, employee_email: str, employee_name: str, project_name: str) -> bool:
+        """Notify an employee when they are assigned to a project."""
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: #0d9488; padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Project Assignment</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {employee_name},</p>
+                <p style="font-size: 16px; color: #334155;">You have been assigned to the project: <strong>{project_name}</strong>.</p>
+                <p style="font-size: 16px; color: #334155;">You can now start logging time entries for this project in your timesheet dashboard.</p>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(to_email=employee_email, subject=f"Assigned to Project: {project_name}", html_content=html_content)
+
+    async def send_project_removal_notification(self, employee_email: str, employee_name: str, project_name: str) -> bool:
+        """Notify an employee when they are removed from a project."""
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: #ef4444; padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Project Role Update</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {employee_name},</p>
+                <p style="font-size: 16px; color: #334155;">This is to inform you that you have been removed from the project: <strong>{project_name}</strong>.</p>
+                <p style="font-size: 16px; color: #334155;">If this was unexpected, please contact your project manager or administrator.</p>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(to_email=employee_email, subject=f"Removed from Project: {project_name}", html_content=html_content)
+
+    async def send_support_feedback_email(self, name: str, email: str, category: str, message: str) -> bool:
+        """Forward user support requests and feedback to admin."""
+        support_email = "timesheetick@gmail.com"
+        
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: #334155; padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">New Support Request</h1>
+                <p style="color: #94a3b8; margin-top: 10px;">Category: {category}</p>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #e2e8f0;">
+                <p style="font-size: 14px; color: #64748b; margin-bottom: 20px;">You have received a new message from the Tickmarks TimeTracker feedback form.</p>
+                
+                <div style="background: white; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
+                    <p style="margin: 5px 0;"><strong>From:</strong> {name}</p>
+                    <p style="margin: 5px 0;"><strong>Email:</strong> {email}</p>
+                    <p style="margin: 5px 0;"><strong>Category:</strong> {category}</p>
+                </div>
+                
+                <div style="background: #f1f5f9; padding: 20px; border-radius: 8px; border-left: 4px solid #334155;">
+                    <p style="margin: 0; color: #1e293b; white-space: pre-wrap;">{{message}}</p>
+                </div>
+                
+                <p style="font-size: 12px; color: #94a3b8; margin-top: 30px; text-align: center;">
+                    Submitted on {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+                </p>
+            </div>
+        </body>
+        </html>
+        """
+        
+        return await self.send_email(
+            to_email=support_email,
+            subject=f"Tickmarks Support: [{category}] from {name}",
+            html_content=html_content
+        )
+
 email_service = EmailService()
 
 

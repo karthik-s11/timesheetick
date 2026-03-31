@@ -225,6 +225,10 @@ const Login = () => {
               <Link to="/register" style={{ color: 'var(--primary)', fontWeight: 500 }}>
                 Register here
               </Link>
+              {' | '}
+              <Link to="/support" style={{ color: 'var(--primary)', fontWeight: 500 }}>
+                Support & Feedback
+              </Link>
             </p>
           </div>
         )}

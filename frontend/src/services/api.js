@@ -122,4 +122,8 @@ export const importAPI = {
   },
 };
 
+export const supportAPI = {
+  submitFeedback: (data) => api.post('/support/feedback', data),
+};
+
 export default api;

@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Bell,
+  MessageSquare,
 } from 'lucide-react';
 import useNotificationStore from '../stores/notificationStore';
 import { useEffect } from 'react';
@@ -44,6 +45,7 @@ const Layout = ({ children }) => {
     ...(isAdmin()
       ? [{ path: '/users', icon: Users, label: 'User Provisioning' }]
       : []),
+    { path: '/support', icon: MessageSquare, label: 'Support' },
   ];
 
   const handleLogout = () => {
