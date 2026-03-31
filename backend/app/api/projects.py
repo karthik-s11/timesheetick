@@ -49,7 +49,7 @@ async def list_projects(
     query = db.query(Project)
     
     # Non-admin users can only see projects they're assigned to
-    if not check_admin(current_user):
+    if not check_admin_or_manager(current_user):
         query = query.join(ProjectMember).filter(
             ProjectMember.user_id == current_user.id
         )
@@ -80,10 +80,10 @@ async def create_project(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    if not check_admin(current_user):
+    if not check_admin_or_manager(current_user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin access required"
+            detail="Admin or Manager access required"
         )
     
     project = Project(
@@ -127,7 +127,7 @@ async def get_project(
         )
     
     # Check access
-    if not check_admin(current_user):
+    if not check_admin_or_manager(current_user):
         member = db.query(ProjectMember).filter(
             ProjectMember.project_id == project_id,
             ProjectMember.user_id == current_user.id
@@ -154,10 +154,10 @@ async def update_project(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    if not check_admin(current_user):
+    if not check_admin_or_manager(current_user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin access required"
+            detail="Admin or Manager access required"
         )
     
     project = db.query(Project).filter(Project.id == project_id).first()
@@ -196,7 +196,7 @@ async def delete_project(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    if not check_admin(current_user):
+    if not check_admin_or_manager(current_user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin access required"
@@ -235,7 +235,7 @@ async def list_project_members(
         )
     
     # Check access
-    if not check_admin(current_user):
+    if not check_admin_or_manager(current_user):
         member = db.query(ProjectMember).filter(
             ProjectMember.project_id == project_id,
             ProjectMember.user_id == current_user.id
@@ -372,10 +372,10 @@ async def import_projects(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    if not check_admin(current_user):
+    if not check_admin_or_manager(current_user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin access required"
+            detail="Admin or Manager access required"
         )
     
     import csv
