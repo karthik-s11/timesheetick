@@ -1,12 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import useAuthStore from './stores/authStore';
 import Login from './components/Login';
 import Register from './components/Register';
 import ForgotPassword from './components/ForgotPassword';
 import ResetPassword from './components/ResetPassword';
-import VerifyEmail from './components/VerifyEmail';
 import Dashboard from './components/Dashboard';
 import Timesheets from './components/Timesheets';
 import Approvals from './components/Approvals';
@@ -14,80 +12,6 @@ import Projects from './components/Projects';
 import Reports from './components/Reports';
 import UserProvisioning from './components/UserProvisioning';
 import Layout from './components/Layout';
-import FloatingSupport from './components/FloatingSupport';
-import ErrorBoundary from './components/ErrorBoundary';
-
-const pageVariants = {
-  initial: { opacity: 0, y: 10 },
-  in: { opacity: 1, y: 0 },
-  out: { opacity: 0, y: -10 }
-};
-
-const pageTransition = {
-  type: "tween",
-  ease: "anticipate",
-  duration: 0.3
-};
-
-const AnimatedPage = ({ children }) => {
-  return (
-    <motion.div
-      initial="initial"
-      animate="in"
-      exit="out"
-      variants={pageVariants}
-      transition={pageTransition}
-      style={{ width: '100%', height: '100%' }}
-    >
-      {children}
-    </motion.div>
-  );
-};
-
-const AnimatedRoutes = ({ isAuthenticated }) => {
-  const location = useLocation();
-  return (
-    <AnimatePresence mode="wait">
-      <Routes location={location} key={location.pathname}>
-        <Route
-          path="/"
-          element={
-            isAuthenticated ? (
-              <Navigate to="/dashboard" replace />
-            ) : (
-              <AnimatedPage><Login /></AnimatedPage>
-            )
-          }
-        />
-        <Route path="/register" element={<AnimatedPage><Register /></AnimatedPage>} />
-        <Route path="/verify-email" element={<AnimatedPage><VerifyEmail /></AnimatedPage>} />
-        <Route path="/forgot-password" element={<AnimatedPage><ForgotPassword /></AnimatedPage>} />
-        <Route path="/reset-password" element={<AnimatedPage><ResetPassword /></AnimatedPage>} />
-        <Route
-          path="/*"
-          element={
-            isAuthenticated ? (
-              <Layout>
-                <AnimatePresence mode="wait">
-                  <Routes location={location} key={location.pathname}>
-                    <Route path="/dashboard" element={<ErrorBoundary><AnimatedPage><Dashboard /></AnimatedPage></ErrorBoundary>} />
-                    <Route path="/timesheets" element={<ErrorBoundary><AnimatedPage><Timesheets /></AnimatedPage></ErrorBoundary>} />
-                    <Route path="/approvals" element={<ErrorBoundary><AnimatedPage><Approvals /></AnimatedPage></ErrorBoundary>} />
-                    <Route path="/projects" element={<ErrorBoundary><AnimatedPage><Projects /></AnimatedPage></ErrorBoundary>} />
-                    <Route path="/reports" element={<ErrorBoundary><AnimatedPage><Reports /></AnimatedPage></ErrorBoundary>} />
-                    <Route path="/users" element={<ErrorBoundary><AnimatedPage><UserProvisioning /></AnimatedPage></ErrorBoundary>} />
-                  </Routes>
-                </AnimatePresence>
-              </Layout>
-            ) : (
-              <Navigate to="/" replace />
-            )
-          }
-        />
-      </Routes>
-    </AnimatePresence>
-  );
-};
 
 function App() {
   const { isAuthenticated, fetchCurrentUser, token } = useAuthStore();
@@ -113,10 +37,45 @@ function App() {
 
   return (
     <BrowserRouter>
-      <AnimatedRoutes isAuthenticated={isAuthenticated} />
-      <FloatingSupport />
+      <Routes>
+        <Route
+          path="/"
+          element={
+            isAuthenticated ? (
+              <Navigate to="/dashboard" replace />
+            ) : (
+              <Login />
+            )
+          }
+        />
+        <Route path="/register" element={<Register />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route
+          path="/*"
+          element={
+            isAuthenticated ? (
+              <Layout>
+                <Routes>
+                  <Route path="/dashboard" element={<Dashboard />} />
+                  <Route path="/timesheets" element={<Timesheets />} />
+                  <Route path="/approvals" element={<Approvals />} />
+                  <Route path="/projects" element={<Projects />} />
+                  <Route path="/reports" element={<Reports />} />
+                  <Route path="/users" element={<UserProvisioning />} />
+                </Routes>
+              </Layout>
+            ) : (
+              <Navigate to="/" replace />
+            )
+          }
+        />
+      </Routes>
     </BrowserRouter>
   );
 }
 
 export default App;
+
+
+
