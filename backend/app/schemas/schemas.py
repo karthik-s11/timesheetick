@@ -1,6 +1,15 @@
+# Feedback/Support Schemas
+from typing import Union
+
+class FeedbackCreate(BaseModel):
+    name: Optional[str] = None
+    email: Optional[EmailStr] = None
+    category: str
+    message: str
+    anonymous: Optional[bool] = False
 from datetime import datetime, date
 from typing import Optional, List
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr
 from decimal import Decimal
 
 
@@ -29,7 +38,7 @@ class UserBase(BaseModel):
 
 
 class UserCreate(UserBase):
-    password: Optional[str] = None  # Admins can set any temporary password
+    password: Optional[str] = None  # Make password optional
     parent_id: Optional[int] = None
     roles: List[str] = []
 
@@ -78,15 +87,9 @@ class LoginRequest(BaseModel):
 class RegisterRequest(BaseModel):
     name: str
     email: EmailStr
-    password: str = Field(..., min_length=8, max_length=64)
+    password: str
     parent_id: Optional[int] = None
     roles: List[str] = []
-
-
-class FirstLoginOTPRequest(BaseModel):
-    email: EmailStr
-    otp: str
-    new_password: str = Field(..., min_length=8, max_length=64)
 
 
 class TokenResponse(BaseModel):
@@ -245,26 +248,6 @@ class PaginatedResponse(BaseModel):
     size: int
 
 
-# Notification Schemas
-class NotificationResponse(BaseModel):
-    id: int
-    user_id: int
-    title: str
-    message: str
-    type: Optional[str]
-    is_read: bool
-    link: Optional[str]
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
-
-
-class NotificationSummary(BaseModel):
-    notifications: List[NotificationResponse]
-    unread_count: int
-
-
 # Standard API Response
 class APIResponse(BaseModel):
     status: str
@@ -274,9 +257,4 @@ class APIResponse(BaseModel):
     errors: List[str] = []
 
 
-# Feedback Schemas
-class FeedbackCreate(BaseModel):
-    name: str
-    email: EmailStr
-    category: str
-    message: str
+

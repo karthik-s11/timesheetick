@@ -7,13 +7,19 @@ router = APIRouter()
 @router.post("/feedback", response_model=APIResponse)
 async def submit_feedback(request: FeedbackCreate):
     """Submit support request or feedback."""
+    name = request.name
+    email = request.email
+    if getattr(request, "anonymous", False):
+        name = name or "Anonymous"
+        email = email or "anonymous@no-reply.com"
+
     success = await email_service.send_support_feedback_email(
-        name=request.name,
-        email=request.email,
+        name=name,
+        email=email,
         category=request.category,
         message=request.message
     )
-    
+
     if not success:
         return APIResponse(
             status="error",
@@ -22,7 +28,7 @@ async def submit_feedback(request: FeedbackCreate):
             data=None,
             errors=["Email delivery failure"]
         )
-        
+
     return APIResponse(
         status="success",
         statusCode=200,

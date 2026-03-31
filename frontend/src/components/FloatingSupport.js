@@ -10,27 +10,43 @@ const FloatingSupport = () => {
     const [loading, setLoading] = useState(false);
     const [status, setStatus] = useState({ type: '', message: '' });
     
+
     // Persistent form state
     const [formData, setFormData] = useState({
         name: '',
         email: '',
         category: 'Feedback',
-        message: ''
+        message: '',
+        anonymous: false
     });
+
+    // Track anonymous mode for logged-in users
+    const [sendAnonymously, setSendAnonymously] = useState(false);
 
     // Prefill user data if authenticated and form is empty
     useEffect(() => {
-        if (isAuthenticated && user && !formData.name && !formData.email) {
+        if (isAuthenticated && user && !sendAnonymously) {
             setFormData(prev => ({
                 ...prev,
                 name: user.name || '',
                 email: user.email || ''
             }));
+        } else if (sendAnonymously) {
+            setFormData(prev => ({
+                ...prev,
+                name: '',
+                email: ''
+            }));
         }
-    }, [isAuthenticated, user, formData.name, formData.email]);
+    }, [isAuthenticated, user, sendAnonymously]);
+
 
     const handleChange = (e) => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
+    };
+
+    const handleAnonymousChange = (e) => {
+        setSendAnonymously(e.target.checked);
     };
 
     const toggleOpen = () => {
@@ -137,19 +153,33 @@ const FloatingSupport = () => {
                             />
                         </div>
 
-                        <div className="form-group" style={{ marginBottom: '12px' }}>
-                            <label className="form-label" style={{ fontSize: '12px' }}>Email</label>
-                            <input
-                                type="email"
-                                name="email"
-                                value={formData.email}
-                                onChange={handleChange}
-                                required
-                                className="form-input"
-                                placeholder="Email"
-                                style={{ padding: '8px 12px' }}
-                            />
-                        </div>
+                                                <div className="form-group" style={{ marginBottom: '12px' }}>
+                                                        <label className="form-label" style={{ fontSize: '12px' }}>Email</label>
+                                                        <input
+                                                                type="email"
+                                                                name="email"
+                                                                value={formData.email}
+                                                                onChange={(!isAuthenticated || sendAnonymously) ? handleChange : undefined}
+                                                                required={!sendAnonymously}
+                                                                className="form-input"
+                                                                placeholder={isAuthenticated && !sendAnonymously ? "Your email (read-only)" : "Email"}
+                                                                style={{ padding: '8px 12px' }}
+                                                                readOnly={isAuthenticated && !sendAnonymously}
+                                                        />
+                                                        {isAuthenticated && (
+                                                            <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                                                                <label style={{ cursor: 'pointer' }}>
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={sendAnonymously}
+                                                                        onChange={handleAnonymousChange}
+                                                                        style={{ marginRight: '6px' }}
+                                                                    />
+                                                                    Send anonymously
+                                                                </label>
+                                                            </div>
+                                                        )}
+                                                </div>
 
                         <div className="form-group" style={{ marginBottom: '12px' }}>
                             <label className="form-label" style={{ fontSize: '12px' }}>Inquiry Type</label>
