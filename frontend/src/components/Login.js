@@ -26,7 +26,6 @@ const Login = () => {
   const isPasswordStrong = (pwd) => {
     return (
       pwd.length >= 8 &&
-      pwd.length <= 64 &&
       /[A-Z]/.test(pwd) &&
       /\d/.test(pwd) &&
       /[!@#$%^&*(),.?":{}|<>]/.test(pwd)
@@ -171,8 +170,6 @@ const Login = () => {
                   value={otpData.newPassword}
                   onChange={(e) => setOtpData({ ...otpData, newPassword: e.target.value })}
                   required
-                  minLength={8}
-                  maxLength={64}
                   style={{ paddingRight: '48px' }}
                 />
                 <button
@@ -188,8 +185,8 @@ const Login = () => {
                 </button>
               </div>
               <ul style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '12px', listStyle: 'none', padding: 0 }}>
-                <li style={{ display: 'flex', alignItems: 'center', gap: '6px', color: otpData.newPassword.length >= 8 && otpData.newPassword.length <= 64 ? 'var(--success)' : 'inherit' }}>
-                  {otpData.newPassword.length >= 8 && otpData.newPassword.length <= 64 ? <Check size={14} /> : <X size={14}/>} 8-64 characters
+                <li style={{ display: 'flex', alignItems: 'center', gap: '6px', color: otpData.newPassword.length >= 8 ? 'var(--success)' : 'inherit' }}>
+                  {otpData.newPassword.length >= 8 ? <Check size={14} /> : <X size={14}/>} At least 8 characters
                 </li>
                 <li style={{ display: 'flex', alignItems: 'center', gap: '6px', color: /[A-Z]/.test(otpData.newPassword) ? 'var(--success)' : 'inherit' }}>
                   {/[A-Z]/.test(otpData.newPassword) ? <Check size={14} /> : <X size={14}/>} One uppercase letter

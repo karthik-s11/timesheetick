@@ -1,16 +1,6 @@
-# Feedback/Support Schemas
-
-from pydantic import BaseModel, EmailStr
-from typing import Union, Optional
-
-class FeedbackCreate(BaseModel):
-    name: Optional[str] = None
-    email: Optional[EmailStr] = None
-    category: str
-    message: str
-    anonymous: Optional[bool] = False
 from datetime import datetime, date
-from typing import List
+from typing import Optional, List
+from pydantic import BaseModel, EmailStr
 from decimal import Decimal
 
 
@@ -91,6 +81,12 @@ class RegisterRequest(BaseModel):
     password: str
     parent_id: Optional[int] = None
     roles: List[str] = []
+
+
+class FirstLoginOTPRequest(BaseModel):
+    email: EmailStr
+    otp: str
+    new_password: str
 
 
 class TokenResponse(BaseModel):
@@ -247,6 +243,26 @@ class PaginatedResponse(BaseModel):
     total: int
     page: int
     size: int
+
+
+# Notification Schemas
+class NotificationResponse(BaseModel):
+    id: int
+    user_id: int
+    title: str
+    message: str
+    type: Optional[str]
+    is_read: bool
+    link: Optional[str]
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class NotificationSummary(BaseModel):
+    notifications: List[NotificationResponse]
+    unread_count: int
 
 
 # Standard API Response

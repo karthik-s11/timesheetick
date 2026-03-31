@@ -5,7 +5,6 @@ from app.core.database import get_db
 from app.api.auth import get_current_user
 from app.models.models import User, Role, Project, ProjectMember, TimeEntry
 from app.schemas.schemas import ProjectCreate, ProjectUpdate, ProjectMemberAdd
-from app.services.email_service import email_service
 
 router = APIRouter()
 def check_admin(user: User) -> bool:
@@ -315,15 +314,6 @@ async def add_project_member(
     db.add(member)
     db.commit()
     
-    # Send notification email
-    user = db.query(User).filter(User.id == request.user_id).first()
-    if user:
-        await email_service.send_project_assignment_notification(
-            employee_email=user.email,
-            employee_name=user.name,
-            project_name=project.name
-        )
-    
     return {
         "status": "success",
         "statusCode": 201,
@@ -363,19 +353,9 @@ async def remove_project_member(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Member not found"
         )
-        
-    user = db.query(User).filter(User.id == user_id).first()
     
     db.delete(member)
     db.commit()
-    
-    # Send notification email
-    if user:
-        await email_service.send_project_removal_notification(
-            employee_email=user.email,
-            employee_name=user.name,
-            project_name=project.name
-        )
     
     return {
         "status": "success",

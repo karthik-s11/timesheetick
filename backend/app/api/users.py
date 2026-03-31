@@ -393,10 +393,10 @@ async def reset_user_password(
         )
     
     new_password = request.get('new_password')
-    if not new_password or len(new_password) < 4:
+    if not new_password or len(new_password) < 6:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="New password must be at least 4 characters"
+            detail="New password must be at least 6 characters"
         )
     
     user = db.query(User).filter(User.id == user_id).first()

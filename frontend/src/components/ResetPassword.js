@@ -27,10 +27,11 @@ const ResetPassword = () => {
       return;
     }
 
-    if (formData.password.length < 8 || formData.password.length > 64) {
-      setError('Password must be between 8 and 64 characters long.');
+    if (formData.password.length < 6) {
+      setError('Password must be at least 6 characters long.');
       return;
     }
+
     if (formData.password !== formData.confirmPassword) {
       setError('Passwords do not match.');
       return;
@@ -177,7 +178,7 @@ const ResetPassword = () => {
             </div>
 
             <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
-              Password must be 8-64 characters long.
+              Password must be at least 6 characters long.
             </div>
 
             <button

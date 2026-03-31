@@ -225,19 +225,7 @@ const UserProvisioning = () => {
                   <tr key={user.id}>
                     <td>
                       <div className="flex items-center gap-3">
-                        <div className="avatar" style={{
-                          width: '36px',
-                          height: '36px',
-                          borderRadius: '50%',
-                          background: 'rgba(13, 148, 136, 0.15)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontWeight: 600,
-                          fontSize: '15px',
-                          color: 'var(--primary)',
-                          marginRight: '8px',
-                        }}>
+                        <div className="avatar">
                           {user.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
                         </div>
                         <div>
@@ -394,20 +382,7 @@ const UserProvisioning = () => {
                       <label key={role} className="checkbox-container">
                         <div
                           className={`checkbox ${formData.roles.includes(role) ? 'checked' : ''}`}
-                          onClick={() => {
-                            // Toggle role: add if not present, remove if present
-                            if (formData.roles.includes(role)) {
-                              setFormData({
-                                ...formData,
-                                roles: formData.roles.filter(r => r !== role)
-                              });
-                            } else {
-                              setFormData({
-                                ...formData,
-                                roles: [...formData.roles, role]
-                              });
-                            }
-                          }}
+                          onClick={() => handleRoleChange(role)}
                         >
                           {formData.roles.includes(role) && (
                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
