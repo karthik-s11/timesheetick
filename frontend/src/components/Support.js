@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { supportAPI } from '../services/api';
+import useAuthStore from '../stores/authStore';
+import { MessageSquare, Send, CheckCircle2, AlertCircle } from 'lucide-react';
 
 const Support = () => {
+    const { user, isAuthenticated } = useAuthStore();
     const [formData, setFormData] = useState({
-        name: '',
-        email: '',
+        name: user?.name || '',
+        email: user?.email || '',
         category: 'Feedback',
         message: ''
     });
@@ -23,7 +26,12 @@ const Support = () => {
         try {
             await supportAPI.submitFeedback(formData);
             setStatus({ type: 'success', message: 'Thank you! Your feedback has been sent successfully.' });
-            setFormData({ name: '', email: '', category: 'Feedback', message: '' });
+            setFormData({ 
+                name: user?.name || '', 
+                email: user?.email || '', 
+                category: 'Feedback', 
+                message: '' 
+            });
         } catch (error) {
             setStatus({ 
                 type: 'error', 
@@ -34,57 +42,59 @@ const Support = () => {
         }
     };
 
-    return (
-        <div className="max-w-2xl mx-auto p-4 md:p-8">
-            <div className="bg-white rounded-xl shadow-lg p-6 md:p-10 border border-slate-100">
-                <div className="mb-8 text-center">
-                    <h1 className="text-3xl font-bold text-slate-800 mb-2">Support & Feedback</h1>
-                    <p className="text-slate-500">We'd love to hear from you. Please fill out the form below.</p>
-                </div>
-
+    const renderForm = () => (
+        <div className="card" style={{ maxWidth: '600px', margin: '0 auto' }}>
+            <div className="card-body">
                 {status.message && (
-                    <div className={`mb-6 p-4 rounded-lg text-sm font-medium ${
-                        status.type === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-rose-50 text-rose-700 border border-rose-100'
-                    }`}>
+                    <div className={`login-error ${status.type === 'success' ? 'success-message' : ''}`} 
+                         style={{ 
+                             backgroundColor: status.type === 'success' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+                             color: status.type === 'success' ? '#047857' : '#b91c1c',
+                             marginBottom: '24px',
+                             display: 'flex',
+                             alignItems: 'center',
+                             gap: '10px'
+                         }}>
+                        {status.type === 'success' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
                         {status.message}
                     </div>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                            <label className="block text-sm font-semibold text-slate-700 mb-2">Full Name</label>
+                <form onSubmit={handleSubmit}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                            <label className="form-label">Full Name</label>
                             <input
                                 type="text"
                                 name="name"
                                 value={formData.name}
                                 onChange={handleChange}
                                 required
-                                className="w-full px-4 py-3 rounded-lg border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none transition-all"
+                                className="form-input"
                                 placeholder="Your Name"
                             />
                         </div>
-                        <div>
-                            <label className="block text-sm font-semibold text-slate-700 mb-2">Email Address</label>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                            <label className="form-label">Email Address</label>
                             <input
                                 type="email"
                                 name="email"
                                 value={formData.email}
                                 onChange={handleChange}
                                 required
-                                className="w-full px-4 py-3 rounded-lg border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none transition-all"
+                                className="form-input"
                                 placeholder="name@example.com"
                             />
                         </div>
                     </div>
 
-                    <div>
-                        <label className="block text-sm font-semibold text-slate-700 mb-2">Inquiry Type</label>
+                    <div className="form-group">
+                        <label className="form-label">Inquiry Type</label>
                         <select
                             name="category"
                             value={formData.category}
                             onChange={handleChange}
-                            className="w-full px-4 py-3 rounded-lg border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none transition-all appearance-none bg-white"
+                            className="form-select"
                         >
                             <option value="Feedback">General Feedback</option>
                             <option value="Bug Report">Bug Report</option>
@@ -93,15 +103,16 @@ const Support = () => {
                         </select>
                     </div>
 
-                    <div>
-                        <label className="block text-sm font-semibold text-slate-700 mb-2">Message</label>
+                    <div className="form-group">
+                        <label className="form-label">Message</label>
                         <textarea
                             name="message"
                             value={formData.message}
                             onChange={handleChange}
                             required
                             rows="5"
-                            className="w-full px-4 py-3 rounded-lg border border-slate-200 focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none transition-all resize-none"
+                            className="form-input"
+                            style={{ resize: 'none' }}
                             placeholder="How can we help you?"
                         ></textarea>
                     </div>
@@ -109,22 +120,57 @@ const Support = () => {
                     <button
                         type="submit"
                         disabled={loading}
-                        className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-3 px-6 rounded-lg shadow-md hover:shadow-lg transition-all flex items-center justify-center space-x-2 disabled:opacity-70 disabled:cursor-not-allowed"
+                        className="btn btn-primary"
+                        style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
                     >
                         {loading ? (
                             <>
-                                <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                </svg>
-                                <span>Sending...</span>
+                                <span className="spinner" style={{ width: '18px', height: '18px', borderThickness: '2px' }}></span>
+                                <span style={{ marginLeft: '10px' }}>Sending...</span>
                             </>
                         ) : (
-                            <span>Submit Feedback</span>
+                            <>
+                                <Send size={18} />
+                                <span>Submit Feedback</span>
+                            </>
                         )}
                     </button>
                 </form>
             </div>
+        </div>
+    );
+
+    if (!isAuthenticated) {
+        return (
+            <div className="login-container" style={{ padding: '20px' }}>
+                <div className="login-card" style={{ maxWidth: '600px', padding: '40px' }}>
+                    <div className="login-header">
+                        <div className="login-logo">
+                            <MessageSquare size={40} style={{ color: 'var(--primary)', marginBottom: '16px' }} />
+                        </div>
+                        <h2 style={{ fontSize: '24px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '8px' }}>Support & Feedback</h2>
+                        <p style={{ color: 'var(--text-secondary)' }}>We'd love to hear from you. Please fill out the form below.</p>
+                    </div>
+                    {renderForm()}
+                    <div style={{ marginTop: '24px', textAlign: 'center' }}>
+                        <a href="/" style={{ color: 'var(--primary)', fontWeight: '500', textDecoration: 'none', fontSize: '14px' }}>
+                            Back to Sign In
+                        </a>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="page-content">
+            <header className="header" style={{ marginBottom: '24px', borderRadius: '12px' }}>
+                <div className="header-title">
+                    <h2>Support & Feedback</h2>
+                    <p>Contact our team for any assistance or feedback</p>
+                </div>
+            </header>
+            {renderForm()}
         </div>
     );
 };
