@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import useAuthStore from '../stores/authStore';
 import { Eye, EyeOff, Check } from 'lucide-react';
@@ -113,6 +113,7 @@ const Register = () => {
                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                 required
                 minLength={8}
+                maxLength={64}
                 style={{ paddingRight: '48px' }}
               />
               <button

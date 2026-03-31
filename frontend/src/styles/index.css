@@ -846,22 +846,27 @@ body {
   position: relative;
 }
 
-.notification-bell-container.dark {
-  color: var(--text-primary);
-  background: var(--background);
-  width: 40px;
-  height: 40px;
+.notification-bell-container {
+  color: var(--text-secondary);
+  background: white;
+  width: 42px;
+  height: 42px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: 12px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 4px rgba(0,0,0,0.02);
 }
 
-.notification-bell-container.dark:hover {
-  background: var(--border);
+.notification-bell-container:hover {
+  background: var(--background);
+  color: var(--primary);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.05);
 }
 
 .notifications-dropdown.top-right {

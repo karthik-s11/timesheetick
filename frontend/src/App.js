@@ -15,6 +15,7 @@ import Reports from './components/Reports';
 import UserProvisioning from './components/UserProvisioning';
 import Layout from './components/Layout';
 import Support from './components/Support';
+import FloatingSupport from './components/FloatingSupport';
 import ErrorBoundary from './components/ErrorBoundary';
 
 const pageVariants = {
@@ -124,11 +125,9 @@ function App() {
   return (
     <BrowserRouter>
       <AnimatedRoutes isAuthenticated={isAuthenticated} />
+      <FloatingSupport />
     </BrowserRouter>
   );
 }
 
 export default App;
-
-
-

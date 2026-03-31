@@ -1,6 +1,6 @@
 from datetime import datetime, date
 from typing import Optional, List
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from decimal import Decimal
 
 
@@ -29,7 +29,7 @@ class UserBase(BaseModel):
 
 
 class UserCreate(UserBase):
-    password: Optional[str] = None  # Make password optional
+    password: Optional[str] = None  # Admins can set any temporary password
     parent_id: Optional[int] = None
     roles: List[str] = []
 
@@ -78,7 +78,7 @@ class LoginRequest(BaseModel):
 class RegisterRequest(BaseModel):
     name: str
     email: EmailStr
-    password: str
+    password: str = Field(..., min_length=8, max_length=64)
     parent_id: Optional[int] = None
     roles: List[str] = []
 
@@ -86,7 +86,7 @@ class RegisterRequest(BaseModel):
 class FirstLoginOTPRequest(BaseModel):
     email: EmailStr
     otp: str
-    new_password: str
+    new_password: str = Field(..., min_length=8, max_length=64)
 
 
 class TokenResponse(BaseModel):
@@ -280,6 +280,3 @@ class FeedbackCreate(BaseModel):
     email: EmailStr
     category: str
     message: str
-
-
-

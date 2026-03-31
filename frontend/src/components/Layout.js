@@ -256,14 +256,6 @@ const Layout = ({ children }) => {
           {children}
         </div>
       </main>
-
-      <button 
-        className="floating-support-btn" 
-        onClick={() => navigate('/support')}
-        title="Support & Feedback"
-      >
-        <MessageSquare size={24} />
-      </button>
     </div>
   );
 };

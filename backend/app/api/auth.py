@@ -165,10 +165,9 @@ async def verify_first_login(request: FirstLoginOTPRequest, db: Session = Depend
         return LoginResponse(status="error", statusCode=400, message="OTP expired", data=None, errors=["OTP expired"])
         
     pwd = request.new_password
-    if len(pwd) < 8 or not re.search(r"[A-Z]", pwd) or not re.search(r"\d", pwd) or not re.search(r"[!@#$%^&*(),.?\":{}|<>]", pwd):
-        msg = "Password must be at least 8 characters, with 1 uppercase, 1 number, and 1 special character."
+    if len(pwd) < 8 or len(pwd) > 64 or not re.search(r"[A-Z]", pwd) or not re.search(r"\d", pwd) or not re.search(r"[!@#$%^&*(),.?\":{}|<>]", pwd):
+        msg = "Password must be 8-64 characters, with 1 uppercase, 1 number, and 1 special character."
         return LoginResponse(status="error", statusCode=400, message=msg, data=None, errors=[msg])
-    
     # Policy: Cannot match default password
     if pwd == "Tickmarks@123":
         return LoginResponse(status="error", statusCode=400, message="New password cannot be the default password.", data=None, errors=["Invalid password"])
@@ -360,13 +359,12 @@ async def reset_password(request: dict, db: Session = Depends(get_db)):
         )
     
     # Policy: Password Strength & Checks
-    if not isinstance(new_password, str) or len(new_password) < 8 or not re.search(r"[A-Z]", new_password) or not re.search(r"\d", new_password) or not re.search(r"[!@#$%^&*(),.?\":{}|<>]", new_password):
+    if not isinstance(new_password, str) or len(new_password) < 8 or len(new_password) > 64 or not re.search(r"[A-Z]", new_password) or not re.search(r"\d", new_password) or not re.search(r"[!@#$%^&*(),.?\":{}|<>]", new_password):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Password must be at least 8 characters, with 1 uppercase, 1 number, and 1 special character."
+            detail="Password must be 8-64 characters, with 1 uppercase, 1 number, and 1 special character."
         )
-
-    # Policy: Cannot match default password
+   # Policy: Cannot match default password
     if new_password == "Tickmarks@123":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
