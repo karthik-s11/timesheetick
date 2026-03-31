@@ -12,6 +12,7 @@ import Projects from './components/Projects';
 import Reports from './components/Reports';
 import UserProvisioning from './components/UserProvisioning';
 import Layout from './components/Layout';
+import FloatingSupport from './components/FloatingSupport';
 
 function App() {
   const { isAuthenticated, fetchCurrentUser, token } = useAuthStore();
@@ -37,6 +38,7 @@ function App() {
 
   return (
     <BrowserRouter>
+      <FloatingSupport />
       <Routes>
         <Route
           path="/"
