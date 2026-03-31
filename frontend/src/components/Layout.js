@@ -78,7 +78,7 @@ const Layout = ({ children }) => {
       <div className="app-container">
         <aside
           className={`sidebar ${mobileOpen ? 'open' : ''}`}
-          style={{ width: collapsed ? '80px' : '260px', transition: 'width 0.3s ease' }}
+          style={{ width: collapsed ? '80px' : '260px', transition: 'width 0.3s ease', position: 'relative' }}
         >
           <div className="sidebar-logo" style={{ padding: '20px', textAlign: 'center', position: 'relative' }}>
             <img
@@ -163,6 +163,33 @@ const Layout = ({ children }) => {
             style={{
               position: 'absolute',
               right: 0,
+              top: '50%',
+              transform: 'translateY(-50%)',
+              background: 'white',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+              borderRadius: '50%',
+              width: '36px',
+              height: '36px',
+              padding: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 100,
+              border: '1px solid #e2e8f0',
+              cursor: 'pointer',
+              transition: 'background 0.2s',
+            }}
+            onClick={() => setCollapsed(!collapsed)}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {collapsed ? <ChevronRight size={22} /> : <ChevronLeft size={22} />}
+          </button>
+          {/* Collapse/Expand button attached to sidebar's right edge */}
+          <button
+            className="btn-icon"
+            style={{
+              position: 'absolute',
+              right: '-18px',
               top: '50%',
               transform: 'translateY(-50%)',
               background: 'white',

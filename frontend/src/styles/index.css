@@ -1201,8 +1201,8 @@ margin-bottom: 8px;
 .support-widget-container {
   position: fixed;
   bottom: 30px;
-  right: 30px;
-  /* left: unset; */
+  right: 30px !important;
+  left: unset !important;
   z-index: 2000;
   display: flex;
   flex-direction: column;
@@ -1367,4 +1367,34 @@ margin-bottom: 8px;
     right: 20px;
     bottom: 80px;
   }
+}
+
+/* Role Checkbox Styles for UserProvisioning */
+.checkbox-container {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+  margin-right: 16px;
+}
+.checkbox {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--primary);
+  border-radius: 4px;
+  margin-right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  transition: background 0.2s, border-color 0.2s;
+  cursor: pointer;
+}
+.checkbox.checked {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.checkbox svg {
+  display: block;
 }
