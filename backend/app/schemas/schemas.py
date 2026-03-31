@@ -1,4 +1,5 @@
 # Feedback/Support Schemas
+from pydantic import BaseModel
 from typing import Union
 
 class FeedbackCreate(BaseModel):
