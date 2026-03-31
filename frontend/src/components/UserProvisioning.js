@@ -394,7 +394,20 @@ const UserProvisioning = () => {
                       <label key={role} className="checkbox-container">
                         <div
                           className={`checkbox ${formData.roles.includes(role) ? 'checked' : ''}`}
-                          onClick={() => handleRoleChange(role)}
+                          onClick={() => {
+                            // Toggle role: add if not present, remove if present
+                            if (formData.roles.includes(role)) {
+                              setFormData({
+                                ...formData,
+                                roles: formData.roles.filter(r => r !== role)
+                              });
+                            } else {
+                              setFormData({
+                                ...formData,
+                                roles: [...formData.roles, role]
+                              });
+                            }
+                          }}
                         >
                           {formData.roles.includes(role) && (
                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">

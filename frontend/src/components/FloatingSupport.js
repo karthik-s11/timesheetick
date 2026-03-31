@@ -102,7 +102,7 @@ const FloatingSupport = () => {
     }
 
     return (
-        <div className="support-widget-container">
+        <div className="support-widget-container" style={{position: 'fixed', bottom: 30, right: 30, left: 'unset', zIndex: 2000}}>
             <div className={`support-popup ${isMinimized ? 'minimized' : ''}`}>
                 <div className="support-header" onClick={() => isMinimized && setIsMinimized(false)}>
                     <h3>
