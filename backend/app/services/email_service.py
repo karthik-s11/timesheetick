@@ -40,9 +40,9 @@ class EmailService:
         try:
             print(f"📧 Sending email to {to_email} via {self.host}:{self.port}")
             
-            # aiosmtplib.send() defaults use_tls=True, which causes issues
-            # For port 587, we need to NOT use implicit TLS
-            # For port 465, we use implicit TLS (use_tls=True)
+            # Port 587: STARTTLS (explicit TLS) - use_tls=False
+            # Port 465: implicit TLS - use_tls=True
+            # On Render, port 465 is blocked, so we use 587 with use_tls=False
             use_tls = (self.port == 465)
             
             await asyncio.wait_for(
