@@ -48,7 +48,7 @@ class EmailService:
             async with aiosmtplib.SMTP(
                 hostname=self.host,
                 port=self.port,
-                timeout=10,
+                timeout=60,
                 use_tls=use_tls,
                 start_tls=start_tls
             ) as smtp:
