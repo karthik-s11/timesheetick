@@ -25,7 +25,7 @@ const Timesheets = () => {
           const hasAdmin = userObj.roles?.some(r => r.name === 'Admin' || r.value === 'Admin');
           setIsAdmin(hasAdmin);
           if (hasAdmin) {
-            const resp = await usersAPI.list({ size: 1000 });
+            const resp = await usersAPI.list({ page: 1, size: 100 });
             setUsers(resp?.data?.data?.users || resp.data?.users || []);
           }
         } catch (e) {

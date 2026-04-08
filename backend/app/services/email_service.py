@@ -40,9 +40,6 @@ class EmailService:
         try:
             print(f"📧 Sending email to {to_email} via {self.host}:{self.port}")
             
-            # Port 465 uses use_tls (implicit), Port 587 uses start_tls (explicit)
-            use_tls = (self.port == 465)
-            start_tls = (self.port == 587)
             clean_password = self.password.strip() if self.password else self.password
             
             await aiosmtplib.send(
@@ -51,9 +48,7 @@ class EmailService:
                 port=self.port,
                 username=self.username,
                 password=clean_password,
-                use_tls=use_tls,
-                start_tls=start_tls,
-                timeout=60
+                start_tls=True
             )
             
             print(f"✓ Email sent successfully to {to_email}")
