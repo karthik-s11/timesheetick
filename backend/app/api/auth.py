@@ -237,15 +237,15 @@ async def register(request: RegisterRequest, db: Session = Depends(get_db)):
     db.commit()
     
     # Send verification email
-    try:
-        await email_service.send_verification_email(
-            email=user.email,
-            name=user.name,
-            token=user.verification_token
-        )
-    except Exception as e:
-        # Log error but don't crash registration; user can resend later
-        print(f"Email error: {str(e)}")
+    email_sent = await email_service.send_verification_email(
+        email=user.email,
+        name=user.name,
+        token=user.verification_token
+    )
+    
+    if not email_sent:
+        print(f"⚠ Verification email failed for {user.email} but user was created")
+        # Still return success as user was created, but they'll need to request verification resend
     
     return LoginResponse(
         status="success",
@@ -286,21 +286,45 @@ async def resend_verification(email: str, db: Session = Depends(get_db)):
     
     if not user:
         # Standard security practice: don't reveal if email exists
-        return {"message": "If the email exists, a verification link has been sent."}
+        return {
+            "status": "success",
+            "statusCode": 200,
+            "message": "If the email exists, a verification link has been sent.",
+            "data": None,
+            "errors": []
+        }
     
     if user.email_verified:
-        return {"message": "Email is already verified."}
+        return {
+            "status": "success",
+            "statusCode": 200,
+            "message": "Email is already verified.",
+            "data": None,
+            "errors": []
+        }
     
     user.verification_token = secrets.token_urlsafe(32)
     db.commit()
     
-    await email_service.send_verification_email(
+    email_sent = await email_service.send_verification_email(
         email=user.email,
         name=user.name,
         token=user.verification_token
     )
     
-    return {"message": "Verification email sent."}
+    if not email_sent:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Failed to send verification email. Please try again later."
+        )
+    
+    return {
+        "status": "success",
+        "statusCode": 200,
+        "message": "Verification email sent.",
+        "data": None,
+        "errors": []
+    }
 
 
 @router.post("/request-password-reset")
@@ -312,7 +336,10 @@ async def request_password_reset(request: dict, db: Session = Depends(get_db)):
         # Standard security practice: don't reveal if email exists
         return {
             "status": "success",
-            "message": "If the email exists, a password reset link has been sent."
+            "statusCode": 200,
+            "message": "If the email exists, a password reset link has been sent.",
+            "data": None,
+            "errors": []
         }
     
     # Generate a password reset token (valid for 24 hours)
@@ -322,18 +349,25 @@ async def request_password_reset(request: dict, db: Session = Depends(get_db)):
     db.commit()
     
     # Send password reset email
-    try:
-        await email_service.send_password_reset_email(
-            email=user.email,
-            name=user.name,
-            token=reset_token
+    email_sent = await email_service.send_password_reset_email(
+        email=user.email,
+        name=user.name,
+        token=reset_token
+    )
+    
+    if not email_sent:
+        print(f"⚠ Failed to send password reset email to {user.email}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Failed to send email. Please check your email configuration and try again later."
         )
-    except Exception as e:
-        print(f"Failed to send password reset email: {str(e)}")
     
     return {
         "status": "success",
-        "message": "If the email exists, a password reset link has been sent."
+        "statusCode": 200,
+        "message": "Password reset link has been sent to your email.",
+        "data": None,
+        "errors": []
     }
 
 

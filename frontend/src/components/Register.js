@@ -72,8 +72,17 @@ const Register = () => {
         </div>
 
         {error && (
-          <div className="login-error">
-            {error}
+          <div style={{
+            padding: '12px 16px',
+            borderRadius: '6px',
+            background: 'rgba(239, 68, 68, 0.1)',
+            border: '1px solid rgba(239, 68, 68, 0.3)',
+            color: 'var(--error)',
+            fontSize: '14px',
+            fontWeight: 500,
+            marginBottom: '16px'
+          }}>
+            ⚠ {error}
           </div>
         )}
 

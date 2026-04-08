@@ -25,7 +25,7 @@ class EmailService:
     ) -> bool:
         """Send an email using SMTP."""
         if not self.username or not self.password:
-            print(f"Email not configured. Would send to {to_email}: {subject}")
+            print(f"⚠ Email not configured. Would send to {to_email}: {subject}")
             return False
 
         message = MIMEMultipart("alternative")
@@ -38,17 +38,34 @@ class EmailService:
         message.attach(MIMEText(html_content, "html"))
 
         try:
-            await aiosmtplib.send(
-                message,
-                hostname=self.host,
-                port=self.port,
-                username=self.username,
-                password=self.password,
-                start_tls=True
+            # Port 465 requires use_tls (Implicit SSL), Port 587 requires start_tls (Explicit TLS)
+            use_tls = (self.port == 465)
+            start_tls = (self.port == 587)
+            
+            print(f"📧 Sending email to {to_email} via {self.host}:{self.port}")
+            
+            await asyncio.wait_for(
+                aiosmtplib.send(
+                    message,
+                    hostname=self.host,
+                    port=self.port,
+                    username=self.username,
+                    password=self.password,
+                    use_tls=use_tls,
+                    start_tls=start_tls,
+                    timeout=10  # 10 second timeout
+                ),
+                timeout=15  # 15 second overall timeout
             )
+            print(f"✓ Email sent successfully to {to_email}")
             return True
+        except asyncio.TimeoutError:
+            print(f"✗ Email timeout: Connection to {self.host}:{self.port} timed out")
+            return False
         except Exception as e:
-            print(f"Failed to send email: {e}")
+            print(f"✗ Failed to send email: {e}")
+            import traceback
+            traceback.print_exc()
             return False
 
     async def send_verification_email(self, email: str, name: str, token: str) -> bool:

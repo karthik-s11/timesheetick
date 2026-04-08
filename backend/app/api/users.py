@@ -1,13 +1,12 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Query, File, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.api.auth import get_current_user
-from app.models.models import User, Role, UserRole
+from app.models.models import User, Role, UserRole, Notification
 from app.schemas.schemas import (
     UserCreate, UserUpdate, UserResponse, APIResponse, RoleValueResponse
 )
-from app.services.email_service import email_service
 
 router = APIRouter()
 def check_admin_or_manager(user: User) -> bool:
@@ -122,27 +121,16 @@ async def create_user(
         email=request.email,
         password_hash=hash_password(request.password or "Tickmarks@123"),
         status=True,
-        requires_password_change=True,
-        email_verified=True,  # ← AUTO-VERIFIED (admin created them)
-        verification_token=None,  # ← No token needed
-        parent_id=request.parent_id
+        email_verified=True,  # â† AUTO-VERIFIED (admin created them)
+        verification_token=None  # â† No token needed
     )
     db.add(user)
     db.commit()
+    
+    # NO email sent - user is ready to login immediately
+    
+    return {"message": "User created with default password 'Tickmarks@123'"}
     db.refresh(user)
-
-    # Manager Onboarding Alert
-    if user.parent_id:
-        manager = db.query(User).get(user.parent_id)
-        if manager:
-            try:
-                await email_service.send_manager_onboarding_notification(
-                    manager_email=manager.email,
-                    manager_name=manager.name,
-                    employee_name=user.name
-                )
-            except Exception as e:
-                print(f"Failed to send manager onboarding email: {e}")
     
     # Assign roles
     for role_name in request.roles:
@@ -158,22 +146,11 @@ async def create_user(
             db.add(user_role)
     
     db.commit()
-    db.refresh(user)
-
-    # Trigger Welcome Email
-    try:
-        await email_service.send_admin_welcome_email(
-            email=user.email,
-            name=user.name,
-            temporary_password=request.password or "Tickmarks@123"
-        )
-    except Exception as e:
-        print(f"Failed to send welcome email: {e}")
     
     return {
         "status": "success",
         "statusCode": 201,
-        "message": f"User created successfully and welcome email sent to {user.email}",
+        "message": "User created successfully with default password 'Tickmarks@123'",
         "data": build_user_response(user, db),
         "errors": []
     }
@@ -221,52 +198,37 @@ async def update_user(
             detail="User not found"
         )
     
-    old_email = user.email
-    old_name = user.name
+    # Track changes for notifications
+    changes = []
     
-    if request.name is not None:
+    if request.name is not None and request.name != user.name:
+        changes.append(f"Name changed to {request.name}")
         user.name = request.name
-    if request.email is not None:
+    if request.email is not None and request.email != user.email:
+        changes.append(f"Email changed to {request.email}")
         user.email = request.email
-    if request.status is not None:
+    if request.status is not None and request.status != user.status:
+        status_text = "activated" if request.status else "deactivated"
+        changes.append(f"Account {status_text}")
         user.status = request.status
-    if request.parent_id is not None:
-        old_parent_id = user.parent_id
-        user.parent_id = request.parent_id if request.parent_id > 0 else None
-        
-        # Trigger notification if manager changed/assigned
-        if user.parent_id and user.parent_id != old_parent_id:
-            manager = db.query(User).get(user.parent_id)
-            if manager:
-                try:
-                    await email_service.send_manager_onboarding_notification(
-                        manager_email=manager.email,
-                        manager_name=manager.name,
-                        employee_name=user.name
-                    )
-                except Exception as e:
-                    print(f"Failed to send manager onboarding email: {e}")
+    if request.parent_id is not None and request.parent_id != user.parent_id:
+        changes.append(f"Manager changed")
+        user.parent_id = request.parent_id
+    
+    db.commit()
     db.refresh(user)
     
-    # Notify user if critical details changed
-    if request.email is not None or request.name is not None:
-        try:
-            # Create in-app notification
-            from app.models.models import Notification
-            new_notif = Notification(
-                user_id=user.id,
-                title="Profile Updated",
-                message=f"Your profile details (Name/Email) have been updated by an administrator.",
-                type="INFO"
-            )
-            db.add(new_notif)
-            db.commit()
-            
-            # Send notification email
-            # Using a simplified version of send_email or just logging
-            print(f"Profile update notification would be sent to {user.email}")
-        except Exception as e:
-            print(f"Failed to notify user of profile change: {e}")
+    # Create notification for the user about their details being changed
+    if changes and user_id != current_user.id:
+        notification = Notification(
+            user_id=user_id,
+            title="Profile Updated",
+            message=f"Your profile was updated by {current_user.name}: {', '.join(changes)}",
+            type="PROFILE_UPDATE",
+            link="/dashboard"
+        )
+        db.add(notification)
+        db.commit()
     
     return {
         "status": "success",
@@ -296,23 +258,14 @@ async def delete_user(
             detail="User not found"
         )
     
-    # Soft delete & Relationship Cleanup
+    # Soft delete
     user.status = False
-    user.parent_id = None # Clear manager relationship
-    
-    # Remove roles
-    db.query(UserRole).filter(UserRole.user_id == user_id).delete()
-    
-    # Remove from project memberships
-    from app.models.models import ProjectMember
-    db.query(ProjectMember).filter(ProjectMember.user_id == user_id).delete()
-    
     db.commit()
     
     return {
         "status": "success",
         "statusCode": 200,
-        "message": "User deactivated and relationships cleaned up successfully",
+        "message": "User deactivated successfully",
         "data": None,
         "errors": []
     }
@@ -350,6 +303,18 @@ async def update_user_roles(
     
     db.commit()
     db.refresh(user)
+    
+    # Create notification for role change
+    if user_id != current_user.id:
+        notification = Notification(
+            user_id=user_id,
+            title="Role Changed",
+            message=f"Your role was updated by {current_user.name} to: {', '.join(roles)}",
+            type="ROLE_UPDATE",
+            link="/dashboard"
+        )
+        db.add(notification)
+        db.commit()
     
     return {
         "status": "success",
@@ -431,101 +396,9 @@ async def reset_user_password(
     }
 
 
-@router.post("/import")
-async def import_users(
-    file: UploadFile = File(...),
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    if not check_admin(current_user):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin access required"
-        )
-    
-    import csv
-    import io
-    from app.core.security import hash_password
-    
-    try:
-        content = await file.read()
-        decoded = content.decode('utf-8')
-        reader = csv.DictReader(io.StringIO(decoded))
-        
-        success_count = 0
-        failure_count = 0
-        errors = []
-        
-        for row in reader:
-            try:
-                email = row.get('email', '').strip()
-                name = row.get('name', '').strip()
-                roles_str = row.get('roles', 'Member').strip()
-                manager_email = row.get('manager_email', '').strip()
-                
-                if not email or not name:
-                    failure_count += 1
-                    errors.append(f"Row {reader.line_num}: Missing name or email")
-                    continue
-                    
-                existing = db.query(User).filter(User.email == email).first()
-                if existing:
-                    failure_count += 1
-                    errors.append(f"Email {email} already registered")
-                    continue
-                
-                parent_id = None
-                if manager_email:
-                    manager = db.query(User).filter(User.email == manager_email).first()
-                    if manager:
-                        parent_id = manager.id
-                
-                new_user = User(
-                    name=name,
-                    email=email,
-                    password_hash=hash_password("Tickmarks@123"),
-                    status=True,
-                    requires_password_change=True,
-                    email_verified=True,
-                    parent_id=parent_id
-                )
-                db.add(new_user)
-                db.flush()
-                
-                role_names = [r.strip() for r in roles_str.split(';')] if ';' in roles_str else [roles_str]
-                for r_name in role_names:
-                    role = db.query(Role).filter(Role.name == r_name).first()
-                    if role:
-                        db.add(UserRole(user_id=new_user.id, role_id=role.id))
-                
-                db.commit()
-                
-                try:
-                    await email_service.send_admin_welcome_email(
-                        email=new_user.email,
-                        name=new_user.name,
-                        temporary_password="Tickmarks@123"
-                    )
-                except Exception as e:
-                    print(f"Failed to send welcome email to {email}: {e}")
-                    
-                success_count += 1
-                
-            except Exception as e:
-                db.rollback()
-                failure_count += 1
-                errors.append(f"Row {reader.line_num}: {str(e)}")
-                
-        return {
-            "status": "success",
-            "statusCode": 200,
-            "message": f"Import finished: {success_count} success, {failure_count} failures",
-            "data": {
-                "success_count": success_count,
-                "failure_count": failure_count,
-                "errors": errors[:10]
-            },
-            "errors": errors if failure_count > 0 else []
-        }
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Failed to process CSV: {str(e)}")
+
+
+
+
+
+

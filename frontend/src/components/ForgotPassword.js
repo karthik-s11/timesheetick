@@ -18,12 +18,34 @@ const ForgotPassword = () => {
 
     try {
       const response = await authAPI.requestPasswordReset(email);
+      
+      // Check if email was actually sent (backend might return 200 but with email failure)
       if (response.status === 200 || response.status === 201) {
-        setSuccess(true);
-        setEmail('');
+        // Verify the response has success status
+        if (response.data?.status === 'success') {
+          setSuccess(true);
+          setEmail('');
+        } else {
+          setError(response.data?.message || 'Failed to send reset link. Please try again.');
+        }
+      } else {
+        setError('Failed to send reset link. Please try again.');
       }
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to send reset link. Please try again.');
+      // Handle various error scenarios
+      if (err.response?.status === 503) {
+        setError('Email service is temporarily unavailable. Please try again in a few moments.');
+      } else if (err.response?.status === 429) {
+        setError('Too many requests. Please wait before trying again.');
+      } else if (err.response?.data?.detail) {
+        setError(err.response.data.detail);
+      } else if (err.response?.data?.message) {
+        setError(err.response.data.message);
+      } else if (err.message === 'Network Error') {
+        setError('Network error. Please check your connection and try again.');
+      } else {
+        setError('Failed to send reset link. Please check your email and try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -41,8 +63,17 @@ const ForgotPassword = () => {
         </div>
 
         {error && (
-          <div className="login-error" style={{ marginBottom: '20px' }}>
-            {error}
+          <div className="login-error" style={{ 
+            marginBottom: '20px',
+            padding: '12px 16px',
+            borderRadius: '6px',
+            background: 'rgba(239, 68, 68, 0.1)',
+            border: '1px solid rgba(239, 68, 68, 0.3)',
+            color: 'var(--error)',
+            fontSize: '14px',
+            fontWeight: 500
+          }}>
+            ⚠ {error}
           </div>
         )}
 

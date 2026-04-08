@@ -25,6 +25,7 @@ const Layout = ({ children }) => {
   const { notifications, unreadCount, fetchNotifications, markAsRead, markAllAsRead } = useNotificationStore();
   const [collapsed, setCollapsed] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showNotificationPane, setShowNotificationPane] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -74,7 +75,15 @@ const Layout = ({ children }) => {
     <div className="app-container">
       <aside
         className="sidebar"
-        style={{ width: collapsed ? '80px' : '260px', transition: 'width 0.3s ease' }}
+        style={{
+          width: collapsed ? '80px' : '260px',
+          transition: 'width 0.3s ease',
+          position: 'sticky',
+          top: 0,
+          height: '100vh',
+          overflowY: 'auto',
+          zIndex: 50
+        }}
       >
         <div className="sidebar-logo" style={{ padding: '20px', textAlign: 'center', position: 'relative' }}>
           <img
@@ -151,25 +160,77 @@ const Layout = ({ children }) => {
           )}
         </div>
 
+        {showNotificationPane && !collapsed && (
+          <div style={{
+            padding: '16px 12px',
+            borderTop: '1px solid rgba(255,255,255,0.1)',
+            overflowY: 'auto',
+            flex: 1
+          }}>
+            <div style={{ fontSize: '12px', fontWeight: '600', textTransform: 'uppercase', marginBottom: '12px', color: 'rgba(255,255,255,0.7)' }}>
+              Notifications
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {notifications.length > 0 ? (
+                notifications.map(n => (
+                  <div 
+                    key={n.id}
+                    onClick={() => {
+                      if (!n.is_read) markAsRead(n.id);
+                      if (n.link) navigate(n.link);
+                    }}
+                    style={{
+                      padding: '10px',
+                      borderRadius: '6px',
+                      background: n.is_read ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.15)',
+                      cursor: 'pointer',
+                      border: n.is_read ? 'none' : '1px solid rgba(255,255,255,0.3)',
+                      transition: 'all 0.2s'
+                    }}
+                    className="notification-pane-item"
+                  >
+                    <div style={{ fontSize: '13px', fontWeight: '500', marginBottom: '4px', color: 'white' }}>
+                      {n.title}
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.8)', marginBottom: '4px' }}>
+                      {n.message}
+                    </div>
+                    <div style={{ fontSize: '11px', color: 'rgba(255,255,255,0.6)' }}>
+                      {new Date(n.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div style={{ fontSize: '13px', color: 'rgba(255,255,255,0.6)', textAlign: 'center', padding: '20px 0' }}>
+                  No notifications
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         <button
           className="btn-icon"
           style={{
-            position: 'absolute',
-            right: -12,
-            top: '50%',
+            position: 'fixed',
+            right: 'calc(100% - 12px)',
+            top: '50vh',
             transform: 'translateY(-50%)',
             background: 'white',
             boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
             borderRadius: '50%',
-            width: '24px',
-            height: '24px',
+            width: '28px',
+            height: '28px',
             padding: 0,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            zIndex: 100
+            zIndex: 101,
+            cursor: 'pointer',
+            border: 'none'
           }}
           onClick={() => setCollapsed(!collapsed)}
+          title={collapsed ? 'Expand menu' : 'Collapse menu'}
         >
           {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
         </button>
@@ -184,52 +245,19 @@ const Layout = ({ children }) => {
                 <div 
                   className="notification-bell-container dark"
                   onClick={() => {
-                    if (!showNotifications && unreadCount > 0) {
+                    setShowNotificationPane(!showNotificationPane);
+                    if (!showNotificationPane && unreadCount > 0) {
                       markAllAsRead();
                     }
-                    setShowNotifications(!showNotifications);
                   }}
                   title="Notifications"
+                  style={{ cursor: 'pointer' }}
                 >
                   <Bell size={20} />
                   {unreadCount > 0 && (
                     <span className="notification-badge">{unreadCount}</span>
                   )}
                 </div>
-
-                {showNotifications && (
-                  <div className="notifications-dropdown top-right">
-                    <div className="notifications-header">
-                      <h3>Notifications</h3>
-                      {unreadCount > 0 && (
-                        <button onClick={markAllAsRead}>Mark all read</button>
-                      )}
-                    </div>
-                    <div className="notifications-list">
-                      {notifications.length > 0 ? (
-                        notifications.map(n => (
-                          <div 
-                            key={n.id} 
-                            className={`notification-item ${!n.is_read ? 'unread' : ''}`}
-                            onClick={() => {
-                              if (!n.is_read) markAsRead(n.id);
-                              if (n.link) navigate(n.link);
-                              setShowNotifications(false);
-                            }}
-                          >
-                            <div className="notification-title">{n.title}</div>
-                            <div className="notification-message">{n.message}</div>
-                            <div className="notification-time">
-                              {new Date(n.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                            </div>
-                          </div>
-                        ))
-                      ) : (
-                        <div className="notification-empty">No notifications</div>
-                      )}
-                    </div>
-                  </div>
-                )}
               </div>
             </ErrorBoundary>
           </div>
