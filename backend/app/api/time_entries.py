@@ -107,10 +107,19 @@ async def create_time_entry(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    target_user_id = current_user.id
+    if request.user_id and request.user_id != current_user.id:
+        if not check_admin(current_user):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only admins can create time entries for other users"
+            )
+        target_user_id = request.user_id
+
     # Check if user is member of the project
     member = db.query(ProjectMember).filter(
         ProjectMember.project_id == request.project_id,
-        ProjectMember.user_id == current_user.id
+        ProjectMember.user_id == target_user_id
     ).first()
     
     if not member and not check_admin(current_user):
@@ -121,7 +130,7 @@ async def create_time_entry(
     
     # Check for duplicate entry
     existing = db.query(TimeEntry).filter(
-        TimeEntry.user_id == current_user.id,
+        TimeEntry.user_id == target_user_id,
         TimeEntry.project_id == request.project_id,
         TimeEntry.work_date == request.work_date
     ).first()
@@ -135,33 +144,41 @@ async def create_time_entry(
             "errors": ["Duplicate entry"]
         }
     
+    is_admin_creation = (target_user_id != current_user.id) and check_admin(current_user)
+    status_val = "APPROVED" if is_admin_creation else "PENDING"
+    approved_by_id = current_user.id if is_admin_creation else None
+    approval_date = datetime.utcnow() if is_admin_creation else None
+
     entry = TimeEntry(
-        user_id=current_user.id,
+        user_id=target_user_id,
         project_id=request.project_id,
         work_date=request.work_date,
         hours=request.hours,
         notes=request.notes,
-        status="PENDING"
+        status=status_val,
+        approved_by_id=approved_by_id,
+        approval_date=approval_date
     )
     db.add(entry)
     db.commit()
     db.refresh(entry)
 
-    # Project Manager Submission Alert
-    project = db.query(Project).get(entry.project_id)
-    if project and project.manager_id:
-        pm = db.query(User).get(project.manager_id)
-        if pm:
-            try:
-                await email_service.send_timesheet_submission_notification(
-                    manager_email=pm.email,
-                    manager_name=pm.name,
-                    employee_name=current_user.name,
-                    project_name=project.name,
-                    total_hours=float(entry.hours)
-                )
-            except Exception as e:
-                print(f"Failed to send submission email: {e}")
+    # Project Manager Submission Alert ONLY if PENDING
+    if status_val == "PENDING":
+        project = db.query(Project).get(entry.project_id)
+        if project and project.manager_id:
+            pm = db.query(User).get(project.manager_id)
+            if pm:
+                try:
+                    await email_service.send_timesheet_submission_notification(
+                        manager_email=pm.email,
+                        manager_name=pm.name,
+                        employee_name=current_user.name,
+                        project_name=project.name,
+                        total_hours=float(entry.hours)
+                    )
+                except Exception as e:
+                    print(f"Failed to send submission email: {e}")
     
     return {
         "status": "success",

@@ -40,28 +40,24 @@ class EmailService:
         try:
             print(f"📧 Sending email to {to_email} via {self.host}:{self.port}")
             
-            # Port 587: use_tls=False, start_tls=True (STARTTLS after connect)
-            # Port 465: use_tls=True (implicit TLS on connect)
+            # Port 465 uses use_tls (implicit), Port 587 uses start_tls (explicit)
             use_tls = (self.port == 465)
             start_tls = (self.port == 587)
+            clean_password = self.password.strip() if self.password else self.password
             
-            async with aiosmtplib.SMTP(
+            await aiosmtplib.send(
+                message,
                 hostname=self.host,
                 port=self.port,
-                timeout=60,
+                username=self.username,
+                password=clean_password,
                 use_tls=use_tls,
-                start_tls=start_tls
-            ) as smtp:
-                # Sanitize the password in case it was imported from Render with a trailing newline
-                clean_password = self.password.strip() if self.password else self.password
-                await smtp.login(self.username, clean_password)
-                await smtp.send_message(message)
+                start_tls=start_tls,
+                timeout=60
+            )
             
             print(f"✓ Email sent successfully to {to_email}")
             return True
-        except asyncio.TimeoutError:
-            print(f"✗ Email timeout: Connection to {self.host}:{self.port} timed out")
-            return False
         except Exception as e:
             print(f"✗ Failed to send email: {e}")
             import traceback

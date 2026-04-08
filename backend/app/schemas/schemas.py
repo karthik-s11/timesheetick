@@ -160,7 +160,7 @@ class TimeEntryBase(BaseModel):
 
 
 class TimeEntryCreate(TimeEntryBase):
-    pass
+    user_id: Optional[int] = None
 
 
 class TimeEntryUpdate(BaseModel):
