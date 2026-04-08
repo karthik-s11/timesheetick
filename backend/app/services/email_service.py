@@ -40,23 +40,21 @@ class EmailService:
         try:
             print(f"📧 Sending email to {to_email} via {self.host}:{self.port}")
             
-            # Port 587: STARTTLS (explicit TLS) - use_tls=False
-            # Port 465: implicit TLS - use_tls=True
-            # On Render, port 465 is blocked, so we use 587 with use_tls=False
+            # Port 587: use_tls=False, start_tls=True (STARTTLS after connect)
+            # Port 465: use_tls=True (implicit TLS on connect)
             use_tls = (self.port == 465)
+            start_tls = (self.port == 587)
             
-            await asyncio.wait_for(
-                aiosmtplib.send(
-                    message,
-                    hostname=self.host,
-                    port=self.port,
-                    username=self.username,
-                    password=self.password,
-                    use_tls=use_tls,  # False for 587, True for 465
-                    timeout=10  # 10 second timeout
-                ),
-                timeout=15  # 15 second overall timeout
-            )
+            async with aiosmtplib.SMTP(
+                hostname=self.host,
+                port=self.port,
+                timeout=10,
+                use_tls=use_tls,
+                start_tls=start_tls
+            ) as smtp:
+                await smtp.login(self.username, self.password)
+                await smtp.send_message(message)
+            
             print(f"✓ Email sent successfully to {to_email}")
             return True
         except asyncio.TimeoutError:
