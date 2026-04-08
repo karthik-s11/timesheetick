@@ -38,11 +38,12 @@ class EmailService:
         message.attach(MIMEText(html_content, "html"))
 
         try:
-            # Port 465 requires use_tls (Implicit SSL), Port 587 requires start_tls (Explicit TLS)
-            use_tls = (self.port == 465)
-            start_tls = (self.port == 587)
-            
             print(f"📧 Sending email to {to_email} via {self.host}:{self.port}")
+            
+            # aiosmtplib.send() defaults use_tls=True, which causes issues
+            # For port 587, we need to NOT use implicit TLS
+            # For port 465, we use implicit TLS (use_tls=True)
+            use_tls = (self.port == 465)
             
             await asyncio.wait_for(
                 aiosmtplib.send(
@@ -51,8 +52,7 @@ class EmailService:
                     port=self.port,
                     username=self.username,
                     password=self.password,
-                    use_tls=use_tls,
-                    start_tls=start_tls,
+                    use_tls=use_tls,  # False for 587, True for 465
                     timeout=10  # 10 second timeout
                 ),
                 timeout=15  # 15 second overall timeout
