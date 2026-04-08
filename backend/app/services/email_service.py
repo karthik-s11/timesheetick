@@ -52,7 +52,9 @@ class EmailService:
                 use_tls=use_tls,
                 start_tls=start_tls
             ) as smtp:
-                await smtp.login(self.username, self.password)
+                # Sanitize the password in case it was imported from Render with a trailing newline
+                clean_password = self.password.strip() if self.password else self.password
+                await smtp.login(self.username, clean_password)
                 await smtp.send_message(message)
             
             print(f"✓ Email sent successfully to {to_email}")

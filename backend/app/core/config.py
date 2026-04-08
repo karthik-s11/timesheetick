@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     
     # SMTP
     SMTP_HOST: str = "smtp.gmail.com"
-    SMTP_PORT: int = 465
+    SMTP_PORT: int = 587
     SMTP_USER: Optional[str] = None
     SMTP_PASSWORD: Optional[str] = None
     SMTP_FROM: str = "Tickmarks <no-reply@tickmarks.com>"
