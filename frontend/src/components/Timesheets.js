@@ -1,5 +1,5 @@
-﻿import React, { useState, useEffect } from 'react';
-import { timeEntriesAPI, projectsAPI } from '../services/api';
+import React, { useState, useEffect } from 'react';
+import { timeEntriesAPI, projectsAPI, usersAPI } from '../services/api';
 import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, List, AlertCircle, Edit2 } from 'lucide-react';
 
 const Timesheets = () => {
@@ -11,9 +11,30 @@ const Timesheets = () => {
   const [selectedDate, setSelectedDate] = useState(null);
   const [viewMode, setViewMode] = useState('calendar');
   const [editingEntry, setEditingEntry] = useState(null);
-  const [formData, setFormData] = useState({ project_id: '', hours: '', notes: '' });
+  const [formData, setFormData] = useState({ project_id: '', hours: '', notes: '', user_id: '' });
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [users, setUsers] = useState([]);
 
-  useEffect(() => { fetchProjects(); }, []);
+  useEffect(() => { 
+    fetchProjects(); 
+    const setupAdmin = async () => {
+      const userStr = localStorage.getItem('user');
+      if (userStr) {
+        try {
+          const userObj = JSON.parse(userStr);
+          const hasAdmin = userObj.roles?.some(r => r.name === 'Admin' || r.value === 'Admin');
+          setIsAdmin(hasAdmin);
+          if (hasAdmin) {
+            const resp = await usersAPI.list({ size: 1000 });
+            setUsers(resp?.data?.data?.users || resp.data?.users || []);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    };
+    setupAdmin();
+  }, []);
   useEffect(() => { fetchEntries(); }, [currentDate]);
 
   const fetchProjects = async () => {
@@ -122,10 +143,14 @@ const Timesheets = () => {
       }
 
       try {
-        await timeEntriesAPI.create({ ...formData, work_date: selectedDate });
+        const payload = { ...formData, work_date: selectedDate };
+        if (!payload.user_id) delete payload.user_id;
+        else payload.user_id = parseInt(payload.user_id, 10);
+        
+        await timeEntriesAPI.create(payload);
         setShowModal(false);
         fetchEntries();
-        setFormData({ project_id: '', hours: '', notes: '' });
+        setFormData({ project_id: '', hours: '', notes: '', user_id: '' });
       } catch (error) { alert("Save failed"); }
     }
   };
@@ -168,12 +193,14 @@ const Timesheets = () => {
     setFormData({
       project_id: entry.project_id ? entry.project_id.toString() : '',
       hours: entry.hours ? entry.hours.toString() : '',
-      notes: entry.notes || ''
+      notes: entry.notes || '',
+      user_id: ''
     });
     console.log('Form data set to:', {
       project_id: entry.project_id ? entry.project_id.toString() : '',
       hours: entry.hours ? entry.hours.toString() : '',
-      notes: entry.notes || ''
+      notes: entry.notes || '',
+      user_id: ''
     });
   };
   return (
@@ -334,6 +361,15 @@ const Timesheets = () => {
                   </div>
                 )}
 
+                {isAdmin && !editingEntry && (
+                  <div className="mb-4">
+                    <select className="form-select" value={formData.user_id} onChange={e => setFormData({ ...formData, user_id: e.target.value })}>
+                      <option value="">Log for Myself (Or select user...)</option>
+                      {users.map(u => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
+                    </select>
+                  </div>
+                )}
+                
                 <select className="form-select mb-4" value={formData.project_id} onChange={e => setFormData({ ...formData, project_id: e.target.value })} disabled={editingEntry} required>
                   <option value="">Select Project</option>
                   {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
