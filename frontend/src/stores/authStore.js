@@ -7,6 +7,18 @@ const useAuthStore = create((set, get) => ({
   isAuthenticated: !!localStorage.getItem('token'),
   loading: false,
   error: null,
+  theme: localStorage.getItem('theme') || 'light',
+  notificationsEnabled: localStorage.getItem('notificationsEnabled') !== 'false',
+
+  setTheme: (theme) => {
+    localStorage.setItem('theme', theme);
+    set({ theme });
+  },
+
+  setNotificationsEnabled: (enabled) => {
+    localStorage.setItem('notificationsEnabled', enabled);
+    set({ notificationsEnabled: enabled });
+  },
 
   login: async (email, password) => {
     set({ loading: true, error: null });

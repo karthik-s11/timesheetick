@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { projectsAPI, usersAPI } from '../services/api';
 import useAuthStore from '../stores/authStore';
-import { Plus, Edit2, Trash2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, X, Search, FolderPlus } from 'lucide-react';
 
 const Projects = () => {
   const { user, isAdmin, isManager } = useAuthStore();
@@ -10,8 +10,9 @@ const Projects = () => {
   const [allUsers, setAllUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [selectedProject, setSelectedProject] = useState(null);
-  const [formData, setFormData] = useState({ name: '', client: '', client_id: '', client_id: '', manager_id: '', reporting_area: '' });
+  const [searchTerm, setSearchTerm] = useState('');
+  const [showBulkModal, setShowBulkModal] = useState(false);
+  const [formData, setFormData] = useState({ name: '', client: '', client_id: '', manager_id: '', reporting_area: '' });
   const [modalMembers, setModalMembers] = useState([]);
   const [error, setError] = useState(null);
 
@@ -19,6 +20,71 @@ const Projects = () => {
     fetchProjects();
     fetchInitialData();
   }, []);
+
+  const handleFileChange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (file.size > 2 * 1024 * 1024) {
+      alert("File size exceeds 2MB limit.");
+      return;
+    }
+
+    setLoading(true);
+    setShowBulkModal(false);
+
+    import('papaparse').then((Papa) => {
+      Papa.parse(file, {
+        header: true,
+        skipEmptyLines: true,
+        complete: async function(results) {
+          const data = results.data;
+          let successCount = 0;
+          let errorCount = 0;
+
+          if (!data || data.length === 0) {
+            alert("CSV is empty or invalid format.");
+            setLoading(false);
+            return;
+          }
+
+          const headers = Object.keys(data[0]).map(k => k.trim().toLowerCase());
+          if (!headers.includes('name')) {
+            alert("CSV must contain at least a 'name' column.");
+            setLoading(false);
+            return;
+          }
+
+          for (const row of data) {
+            try {
+              const payload = {
+                name: (row.name || row.Name || "").trim(),
+                client: (row.client || row.Client || "").trim(),
+                reporting_area: (row.reporting_area || row.ReportingArea || "").trim(),
+                manager_id: row.manager_id ? parseInt(row.manager_id) : (isAdmin ? null : user?.id)
+              };
+              if (!payload.name) continue;
+              await projectsAPI.create(payload);
+              successCount++;
+            } catch (err) {
+              console.error('Failed to create project:', row.name, err);
+              errorCount++;
+            }
+          }
+
+          alert(`Bulk Import Complete!\nSuccessfully created: ${successCount}\nFailed: ${errorCount}`);
+          setLoading(false);
+          fetchProjects();
+        },
+        error: function(err) {
+          alert("Error parsing CSV: " + err.message);
+          setLoading(false);
+        }
+      });
+    });
+    e.target.value = '';
+  };
 
   const fetchProjects = async () => {
     setLoading(true);
@@ -62,6 +128,11 @@ const Projects = () => {
       setLoading(false);
     }
   };
+
+  const filteredProjects = projects.filter(project => 
+    project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    project.client.toLowerCase().includes(searchTerm.toLowerCase())
+  );
 
   const fetchInitialData = async () => {
     try {
@@ -196,46 +267,43 @@ const Projects = () => {
   return (
     <div className="page-container">
       <header className="header">
-        <div className="header-title"><h2>Projects</h2></div>
-        {(isAdmin || isManager) && (
-          <div className="flex gap-2">
-            <button
-              className="btn btn-secondary"
-              onClick={() => document.getElementById('project-csv-import').click()}
-            >
-              <Plus size={18} /> Bulk Import
-            </button>
+        <div className="header-title">
+          <h2>Projects</h2>
+          <p>Manage project assignments and client reporting</p>
+        </div>
+        <div className="header-actions">
+          <div className="search-container">
+            <Search className="search-icon" size={18} />
             <input
-              type="file"
-              id="project-csv-import"
-              hidden
-              accept=".csv"
-              onChange={async (e) => {
-                const file = e.target.files[0];
-                if (!file) return;
-                
-                if (window.confirm(`Import projects from ${file.name}?`)) {
-                  try {
-                    setLoading(true);
-                    const { importAPI } = await import('../services/api');
-                    const response = await importAPI.projects(file);
-                    alert(response.data.message);
-                    fetchProjects();
-                  } catch (error) {
-                    console.error('Import failed:', error);
-                    alert('Import failed: ' + (error.response?.data?.detail || 'Unknown error'));
-                  } finally {
-                    setLoading(false);
-                    e.target.value = '';
-                  }
-                }
-              }}
+              type="text"
+              className="form-input search-input"
+              placeholder="Search projects..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
             />
-            <button className="btn btn-primary" onClick={() => { setSelectedProject(null); setFormData({ name: '', client: '', client_id: '', manager_id: isAdmin ? '' : user?.id, reporting_area: '' }); setShowModal(true); }}>
-              <Plus size={18} /> New Project
-            </button>
           </div>
-        )}
+          {(isAdmin || isManager) && (
+            <>
+              <button
+                className="btn btn-secondary"
+                onClick={() => setShowBulkModal(true)}
+              >
+                <Plus size={18} /> Bulk Import (CSV)
+              </button>
+              <button 
+                className="btn btn-primary" 
+                onClick={() => { 
+                  setSelectedProject(null); 
+                  setFormData({ name: '', client: '', manager_id: isAdmin ? '' : user?.id, reporting_area: '' }); 
+                  setModalMembers([]);
+                  setShowModal(true); 
+                }}
+              >
+                <Plus size={18} /> Add Project
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       <div className="page-content">
@@ -246,7 +314,7 @@ const Projects = () => {
         )}
         {loading ? (
           <div className="text-center py-8">Loading projects...</div>
-        ) : !Array.isArray(projects) || projects.length === 0 ? (
+        ) : filteredProjects.length === 0 ? (
           <div className="text-center py-8 text-secondary">No projects found</div>
         ) : (
           <div className="table-container">
@@ -260,7 +328,7 @@ const Projects = () => {
                 </tr>
               </thead>
               <tbody>
-                {Array.isArray(projects) && projects.map(p => {
+                {filteredProjects.map(p => {
                   const canManage = isAdmin || (isManager && p.manager_id === user?.id);
                   const projectMembers = Array.isArray(p?.members) ? p.members : [];
                   const availableUsers = (Array.isArray(allUsers) ? allUsers : []).filter(u => !projectMembers.some(m => m.user_id === u.id));
@@ -417,6 +485,58 @@ const Projects = () => {
                 <button type="submit" className="btn btn-primary">Save Project</button>
               </div>
             </form>
+          </div>
+        </div>
+        </div>
+      )}
+
+      {/* Bulk Import Modal */}
+      {showBulkModal && (
+        <div className="modal-overlay" onClick={() => setShowBulkModal(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '500px' }}>
+            <div className="modal-header">
+              <h3 className="modal-title">Bulk Import Projects</h3>
+              <button className="btn btn-icon" onClick={() => setShowBulkModal(false)}>
+                <X size={20} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <div style={{ marginBottom: '20px', padding: '16px', backgroundColor: '#f1f5f9', borderRadius: '8px', borderLeft: '4px solid var(--secondary)' }}>
+                <p style={{ fontWeight: 600, marginBottom: '8px', color: 'var(--text-primary)' }}>CSV Formatting Instructions:</p>
+                <ul style={{ fontSize: '13px', color: 'var(--text-secondary)', paddingLeft: '20px' }}>
+                  <li>Required column: <b>name</b></li>
+                  <li>Optional columns: <b>client, reporting_area, manager_id</b></li>
+                  <li>If <b>manager_id</b> is omitted, you will be assigned as the manager.</li>
+                  <li>File size limit: <b>2MB</b></li>
+                </ul>
+              </div>
+              <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
+                You can quickly create multiple projects. Members can be assigned individually after creation.
+              </p>
+              
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '30px', border: '2px dashed var(--border)', borderRadius: '12px', textAlign: 'center' }}>
+                <FolderPlus size={40} style={{ color: 'var(--text-muted)', marginBottom: '16px' }} />
+                <p style={{ fontSize: '14px', marginBottom: '16px' }}>Select a CSV file with your project list.</p>
+                <button 
+                  className="btn btn-primary" 
+                  onClick={() => document.getElementById('project-csv-import-hidden').click()}
+                >
+                  Choose CSV File
+                </button>
+                <input 
+                  type="file" 
+                  id="project-csv-import-hidden" 
+                  hidden 
+                  accept=".csv" 
+                  onChange={handleFileChange} 
+                />
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-secondary" onClick={() => setShowBulkModal(false)}>
+                Cancel
+              </button>
+            </div>
           </div>
         </div>
       )}

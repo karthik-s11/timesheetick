@@ -29,8 +29,11 @@ const Layout = ({ children }) => {
     const navigate = useNavigate();
     const location = useLocation();
     
-    // Global Stores
-    const { user, logout, isAdmin, isManager } = useAuthStore();
+    const { 
+        user, logout, isAdmin, isManager, 
+        theme, setTheme, 
+        notificationsEnabled, setNotificationsEnabled 
+    } = useAuthStore();
     const { notifications, unreadCount, fetchNotifications, markAsRead, markAllAsRead } = useNotificationStore();
 
     // UI State
@@ -38,8 +41,6 @@ const Layout = ({ children }) => {
     const [isCollapsed, setIsCollapsed] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const [showNotifications, setShowNotifications] = useState(false);
-    const [notificationsEnabled, setNotificationsEnabled] = useState(true);
-    const [theme, setTheme] = useState('light');
     const [settingsView, setSettingsView] = useState('main');
 
     const [passwordData, setPasswordData] = useState({
@@ -127,13 +128,10 @@ const Layout = ({ children }) => {
         <div className={`app-wrapper ${theme}`}>
             <nav className="top-navbar">
                 <div className="left-navbar">
-                    <span className="logo-text">Tickmarks</span>
-                    <button 
-                        className="toggle-btn" 
-                        onClick={() => setIsCollapsed(!isCollapsed)}
-                    >
-                        {isCollapsed ? <ChevronRightIcon/> : <ChevronLeftIcon/>}
-                    </button>
+                    <div className="logo-container" onClick={() => navigate('/dashboard')} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <img src="/tickmarks-logo.png" alt="Tickmarks" style={{ height: '32px' }} />
+                        {!isCollapsed && <span className="logo-text">Tickmarks</span>}
+                    </div>
                 </div>
 
                 <div className="nav-controls">
@@ -282,6 +280,14 @@ const Layout = ({ children }) => {
 
             <div className="app-body">
                 <aside className={`sidebar-container ${isCollapsed ? 'collapsed' : ''}`}>
+                    <button 
+                        className="sidebar-toggle-handle" 
+                        onClick={() => setIsCollapsed(!isCollapsed)}
+                        title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+                    >
+                        {isCollapsed ? <ChevronRightIcon fontSize="small"/> : <ChevronLeftIcon fontSize="small"/>}
+                    </button>
+                    
                     <ul className="menu-list">
                         {navItems.map((item) => {
                             const Icon = item.icon;

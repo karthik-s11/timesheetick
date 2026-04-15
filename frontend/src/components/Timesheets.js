@@ -206,183 +206,172 @@ const Timesheets = () => {
   return (
     <div className="page-container">
       <header className="header">
-        <div className="header-title"><h2>Timesheets</h2><p>{currentDate.toLocaleString('default', { month: 'long', year: 'numeric' })}</p></div>
-        <div className="flex gap-2">
-          <button className="btn btn-secondary" onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))}><ChevronLeft /></button>
-          <button className="btn btn-secondary" onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))}><ChevronRight /></button>
+        <div className="header-title">
+          <h2>Timesheets</h2>
+          <p>{currentDate.toLocaleString('default', { month: 'long', year: 'numeric' })}</p>
+        </div>
+        <div className="header-actions">
+          <div className="flex gap-2">
+            <button className="btn btn-secondary btn-icon" onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))}>
+              <ChevronLeft size={20} />
+            </button>
+            <button className="btn btn-secondary btn-icon" onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))}>
+              <ChevronRight size={20} />
+            </button>
+            <button className="btn btn-primary" onClick={() => setCurrentDate(new Date())}>Today</button>
+          </div>
         </div>
       </header>
 
       <div className="page-content">
-        <div className="calendar-grid">
-          {getDaysInMonth().map((day, idx) => {
-            const dateStr = day?.toISOString().split('T')[0];
-            const active = isDateInCurrentWeek(day);
-            return (
-              <div
-                key={idx}
-                className={`calendar-day ${!day ? 'empty' : ''} ${!active && day ? 'day-disabled' : ''}`}
-                onClick={() => active && handleDateClick(dateStr)}
-                style={!active && day ? { background: '#f8f9fa', opacity: 0.5, cursor: 'not-allowed' } : {}}
-              >
-                {day && <span className="day-number">{day.getDate()}</span>}
-                <div className="day-entries">
-                  {entries.filter(e => e.work_date === dateStr).map(e => <div key={e.id} className="text-xs">{e.hours}h</div>)}
+        <div className="calendar-card">
+          <div className="calendar-week-days">
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => <div key={d} className="week-day">{d}</div>)}
+          </div>
+          <div className="calendar-grid">
+            {getDaysInMonth().map((day, idx) => {
+              const dateStr = day?.toISOString().split('T')[0];
+              const active = isDateInCurrentWeek(day);
+              const dailyTotal = day ? getDailyTotal(dateStr) : 0;
+              const hasRejected = day ? getRejectedEntriesForDate(dateStr).length > 0 : false;
+
+              return (
+                <div
+                  key={idx}
+                  className={`calendar-day ${!day ? 'empty' : ''} ${!active && day ? 'disabled' : ''} ${dailyTotal > 0 ? 'has-entries' : ''} ${hasRejected ? 'has-rejected' : ''}`}
+                  onClick={() => active && handleDateClick(dateStr)}
+                >
+                  {day && (
+                    <>
+                      <div className="day-header">
+                        <span className="day-number">{day.getDate()}</span>
+                        {active && <Plus className="quick-add-icon" size={14} />}
+                      </div>
+                      <div className="day-content">
+                        {dailyTotal > 0 && (
+                          <div className={`total-pill ${dailyTotal >= 8 ? 'complete' : 'incomplete'}`}>
+                            {dailyTotal.toFixed(1)}h
+                          </div>
+                        )}
+                        {hasRejected && <div className="rejected-dot" title="Has rejected entries" />}
+                      </div>
+                    </>
+                  )}
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
 
       {showModal && (
         <div className="modal-overlay" onClick={() => { setShowModal(false); setEditingEntry(null); }}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            {/* Rejected Entries Section */}
-            {getRejectedEntriesForDate(selectedDate).length > 0 && !editingEntry && (
-              <div style={{ marginBottom: '0', borderBottom: '1px solid var(--border)' }}>
-                <div className="modal-header" style={{ paddingBottom: '12px', borderBottom: 'none' }}>
-                  <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 12px 0' }}>
-                    <AlertCircle size={20} color="var(--error)" />
-                    Rejected Entries - Please Review
-                  </h3>
-                </div>
-                <div style={{ padding: '16px', background: 'rgba(220, 38, 38, 0.05)' }}>
-                  {getRejectedEntriesForDate(selectedDate).map(rejectedEntry => (
-                    <div key={rejectedEntry.id} style={{
-                      padding: '12px',
-                      marginBottom: '12px',
-                      borderRadius: '8px',
-                      border: '1px solid var(--error)',
-                      background: 'white'
-                    }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
-                        <div>
-                          <div style={{ fontWeight: '600', color: 'var(--text)' }}>
-                            {rejectedEntry.project_name} - {parseFloat(rejectedEntry.hours).toFixed(1)}h
-                          </div>
-                          <div style={{ fontSize: '12px', color: 'var(--error)', marginTop: '4px' }}>
-                            Rejection reason: {rejectedEntry.rejection_reason || 'No reason provided'}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleEditRejectedEntry(rejectedEntry)}
-                          style={{
-                            padding: '6px 12px',
-                            borderRadius: '6px',
-                            border: 'none',
-                            background: 'var(--primary)',
-                            color: 'white',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            fontSize: '12px',
-                            fontWeight: '500'
-                          }}
-                        >
-                          <Edit2 size={14} />
-                          Edit & Resubmit
-                        </button>
-                      </div>
-                      {rejectedEntry.notes && (
-                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '8px', fontStyle: 'italic' }}>
-                          Original notes: "{rejectedEntry.notes}"
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
+          <div className="modal timesheet-modal" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">
+                {editingEntry ? `Edit Entry: ${editingEntry.project_name}` : `Log Time - ${new Date(selectedDate).toLocaleDateString()}`}
+              </h3>
+              <button className="btn btn-icon" onClick={() => { setShowModal(false); setEditingEntry(null); }}><X size={20}/></button>
+            </div>
+            
             <form onSubmit={handleSubmit}>
-              <div className="modal-header">
-                <h3>{editingEntry ? `Edit & Resubmit: ${editingEntry.project_name}` : `Log Time: ${selectedDate}`}</h3>
-              </div>
               <div className="modal-body">
-                {/* Daily Total Summary */}
-                <div style={{ 
-                  padding: '12px', 
-                  marginBottom: '16px', 
-                  borderRadius: '8px',
-                  background: 'rgba(13, 148, 136, 0.1)',
-                  border: '1px solid rgba(13, 148, 136, 0.3)'
-                }}>
-                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>Daily Total</div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ fontSize: '20px', fontWeight: '600', color: 'var(--primary)' }}>
-                      {getDailyTotal(selectedDate).toFixed(1)} hours
-                    </div>
-                    <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                      {formData.hours ? `+ ${parseFloat(formData.hours).toFixed(1)} = ${(getDailyTotal(selectedDate) + parseFloat(formData.hours)).toFixed(1)} hours` : ''}
-                    </div>
-                  </div>
-                  {(getDailyTotal(selectedDate) + (formData.hours ? parseFloat(formData.hours) : 0)) < 8 && !editingEntry && (
-                    <div style={{ fontSize: '11px', color: 'var(--warning)', marginTop: '6px' }}>
-                      ⚠ Need {(8 - (getDailyTotal(selectedDate) + (formData.hours ? parseFloat(formData.hours) : 0))).toFixed(1)} more hours to reach 8-hour requirement
-                    </div>
-                  )}
-                  {(getDailyTotal(selectedDate) + (formData.hours ? parseFloat(formData.hours) : 0)) >= 8 && formData.hours && !editingEntry && (
-                    <div style={{ fontSize: '11px', color: 'var(--success)', marginTop: '6px' }}>
-                      ✓ Daily requirement met!
-                    </div>
-                  )}
+                {/* Summary section */}
+                <div className="daily-summary-card">
+                   <div className="summary-left">
+                      <span className="label">Daily Total</span>
+                      <span className="value">{getDailyTotal(selectedDate).toFixed(1)}h</span>
+                   </div>
+                   <div className="summary-divider"></div>
+                   <div className="summary-right">
+                      <span className="label">Remaining</span>
+                      <span className={`value ${getDailyTotal(selectedDate) >= 8 ? 'success' : 'warning'}`}>
+                        {Math.max(0, 8 - getDailyTotal(selectedDate)).toFixed(1)}h
+                      </span>
+                   </div>
                 </div>
 
-                {/* Existing entries for this day */}
-                {!editingEntry && getProjectsForDate(selectedDate).length > 0 && (
-                  <div style={{ marginBottom: '16px' }}>
-                    <div style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '8px' }}>Logged entries:</div>
-                    <div style={{ fontSize: '12px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      {getProjectsForDate(selectedDate).filter(e => e.status !== 'REJECTED').map(e => (
-                        <div key={e.id} style={{ color: 'var(--text-secondary)' }}>
-                          {e.project_name || `Project ${e.project_id}`}: {parseFloat(e.hours).toFixed(1)}h
-                          {e.status !== 'PENDING' && (
-                            <span style={{ marginLeft: '8px', fontSize: '10px', padding: '2px 6px', borderRadius: '4px', background: e.status === 'APPROVED' ? 'rgba(34, 197, 94, 0.2)' : 'rgba(100, 116, 139, 0.2)', color: e.status === 'APPROVED' ? 'var(--success)' : 'var(--text-secondary)' }}>
-                              {e.status}
-                            </span>
-                          )}
-                        </div>
-                      ))}
+                {/* Rejected Warning */}
+                {getRejectedEntriesForDate(selectedDate).length > 0 && !editingEntry && (
+                  <div className="rejected-alert">
+                    <AlertCircle size={18} />
+                    <span>You have rejected entries to fix for this day.</span>
+                    <div className="rejected-list">
+                       {getRejectedEntriesForDate(selectedDate).map(re => (
+                         <div key={re.id} className="rejected-item">
+                            <span className="pname">{re.project_name}</span>
+                            <button type="button" className="btn-link" onClick={() => handleEditRejectedEntry(re)}>Fix →</button>
+                         </div>
+                       ))}
                     </div>
                   </div>
                 )}
 
                 {editingEntry && (
-                  <div style={{ marginBottom: '16px', padding: '12px', borderRadius: '8px', background: 'rgba(59, 130, 246, 0.05)', border: '1px solid rgba(59, 130, 246, 0.3)' }}>
-                    <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                      <strong>Original rejection reason:</strong>
-                    </div>
-                    <div style={{ fontSize: '13px', color: 'var(--error)', marginTop: '4px' }}>
-                      {editingEntry.rejection_reason || 'No reason provided'}
-                    </div>
+                  <div className="rejection-reason-box">
+                    <div className="label">Rejection Reason:</div>
+                    <div className="reason">{editingEntry.rejection_reason || 'No details provided'}</div>
                   </div>
                 )}
 
-                {isAdmin && !editingEntry && (
-                  <div className="mb-4">
-                    <select className="form-select" value={formData.user_id} onChange={e => setFormData({ ...formData, user_id: e.target.value })}>
-                      <option value="">Log for Myself (Or select user...)</option>
-                      {users.map(u => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
-                    </select>
+                <div className="form-sections">
+                  {isAdmin && !editingEntry && (
+                    <div className="form-group">
+                      <label className="form-label">User Assignment</label>
+                      <select className="form-select" value={formData.user_id} onChange={e => setFormData({ ...formData, user_id: e.target.value })}>
+                        <option value="">Myself</option>
+                        {users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                      </select>
+                    </div>
+                  )}
+                  
+                  <div className="form-row">
+                    <div className="form-group flex-2">
+                       <label className="form-label">Project</label>
+                       <select className="form-select" value={formData.project_id} onChange={e => setFormData({ ...formData, project_id: e.target.value })} disabled={editingEntry} required>
+                         <option value="">Select Project</option>
+                         {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                       </select>
+                    </div>
+                    <div className="form-group flex-1">
+                       <label className="form-label">Hours</label>
+                       <input type="number" step="0.5" className="form-input" placeholder="0.0" value={formData.hours} onChange={e => setFormData({ ...formData, hours: e.target.value })} required />
+                    </div>
+                  </div>
+
+                  <div className="form-group">
+                    <label className="form-label">Notes</label>
+                    <textarea 
+                      className="form-input" 
+                      placeholder={editingEntry ? "Describe your corrections..." : "What did you work on?"} 
+                      rows="4" 
+                      value={formData.notes} 
+                      onChange={e => setFormData({ ...formData, notes: e.target.value })} 
+                    />
+                  </div>
+                </div>
+
+                {/* Show other entries */}
+                {!editingEntry && getProjectsForDate(selectedDate).filter(e => e.status !== 'REJECTED').length > 0 && (
+                  <div className="existing-entries-summary">
+                    <label>Other entries for today:</label>
+                    <div className="entry-pills">
+                      {getProjectsForDate(selectedDate).filter(e => e.status !== 'REJECTED').map(e => (
+                        <div key={e.id} className="entry-pill">
+                          {e.project_name}: <b>{e.hours}h</b>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
-                
-                <select className="form-select mb-4" value={formData.project_id} onChange={e => setFormData({ ...formData, project_id: e.target.value })} disabled={editingEntry} required>
-                  <option value="">Select Project</option>
-                  {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-                <input type="number" step="0.5" className="form-input mb-4" placeholder="Hours" value={formData.hours} onChange={e => setFormData({ ...formData, hours: e.target.value })} required />
-                <textarea className="form-input" placeholder={editingEntry ? "Explain how you've fixed the issue..." : "Notes (optional)"} rows="4" value={formData.notes} onChange={e => setFormData({ ...formData, notes: e.target.value })} />
               </div>
+
               <div className="modal-footer">
                 <button type="button" onClick={() => { setShowModal(false); setEditingEntry(null); }} className="btn btn-secondary">
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary">
-                  {editingEntry ? 'Resubmit Entry' : 'Save Entry'}
+                  {editingEntry ? 'Resubmit' : 'Save Entry'}
                 </button>
               </div>
             </form>

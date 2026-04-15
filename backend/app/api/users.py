@@ -121,8 +121,9 @@ async def create_user(
         email=request.email,
         password_hash=hash_password(request.password or "Tickmarks@123"),
         status=True,
-        email_verified=True,  # â† AUTO-VERIFIED (admin created them)
-        verification_token=None  # â† No token needed
+        email_verified=True,
+        requires_password_change=True,
+        verification_token=None
     )
     user.parent_id = request.parent_id
     db.add(user)

@@ -32,19 +32,14 @@ const Reports = () => {
       const requests = [
         reportsAPI.getSummary(dateRange),
         reportsAPI.getByReportingArea(dateRange),
+        reportsAPI.getDaily(dateRange) // Always fetch daily for all roles (backend filters data)
       ];
-
-      // Allow Managers and Admins to see team data
-      const canSeeTeamData = isAdmin() || isManager();
-      if (canSeeTeamData) {
-        requests.push(reportsAPI.getDaily(dateRange));
-      }
 
       const results = await Promise.all(requests);
       setReportData(results[0]?.data?.data || null);
       setAreaData(results[1]?.data?.data || null);
 
-      if (canSeeTeamData && results[2]) {
+      if (results[2]) {
         let allEntries = [];
         const dailySummary = results[2]?.data?.data?.daily_summary || [];
         dailySummary.forEach(day => {
@@ -53,6 +48,9 @@ const Reports = () => {
             allEntries = [...allEntries, ...entriesWithDate];
           }
         });
+        
+        // Sort by id descending (proxy for newest first)
+        allEntries.sort((a, b) => b.id - a.id);
         setTeamEntries(allEntries);
       }
     } catch (error) {
@@ -121,52 +119,60 @@ const Reports = () => {
         </div>
       </header>
 
-      {(isManager() || isAdmin()) && (
-        <div style={{ borderBottom: '1px solid var(--border)', marginBottom: '24px' }}>
-          <div className="page-content" style={{ display: 'flex', gap: '24px', borderBottom: 'none', paddingBottom: '0' }}>
-            <button
-              onClick={() => setActiveTab('summary')}
-              className={activeTab === 'summary' ? 'tab-active' : 'tab-inactive'}
-              style={{
-                padding: '12px 0', border: 'none', background: 'none', cursor: 'pointer',
-                borderBottom: activeTab === 'summary' ? '2px solid var(--primary)' : 'none',
-                color: activeTab === 'summary' ? 'var(--primary)' : 'var(--text-secondary)',
-                fontWeight: activeTab === 'summary' ? '600' : '500', fontSize: '14px',
-              }}
-            >
-              Analytics
-            </button>
-            <button
-              onClick={() => setActiveTab('team')}
-              style={{
-                padding: '12px 0', border: 'none', background: 'none', cursor: 'pointer',
-                borderBottom: activeTab === 'team' ? '2px solid var(--primary)' : 'none',
-                color: activeTab === 'team' ? 'var(--primary)' : 'var(--text-secondary)',
-                fontWeight: activeTab === 'team' ? '600' : '500', fontSize: '14px',
-              }}
-            >
-              <Users size={16} style={{ display: 'inline', marginRight: '6px', verticalAlign: 'middle' }} />
-              Team Time Entries
-            </button>
-          </div>
-        </div>
-      )}
+      <div className="tab-group">
+        <button
+          onClick={() => setActiveTab('summary')}
+          className={`tab-item ${activeTab === 'summary' ? 'active' : ''}`}
+        >
+          <TrendingUp size={16} />
+          Summary Analytics
+        </button>
+        <button
+          onClick={() => setActiveTab('team')}
+          className={`tab-item ${activeTab === 'team' ? 'active' : ''}`}
+        >
+          <List size={16} />
+          {isAdmin || isManager ? 'Detailed Team Activity' : 'My Detailed Activity'}
+        </button>
+      </div>
 
       <div className="page-content">
         {activeTab === 'summary' && (
-          <>
+          <div className="reports-tab-content">
             <div className="stats-grid">
               <div className="stat-card">
-                <div className="stat-value">{reportData?.total_hours?.toFixed(1) || 0}h</div>
-                <div className="stat-label">Total Hours</div>
+                <div className="stat-icon-wrapper primary">
+                  <TrendingUp size={24} />
+                </div>
+                <div className="stat-info">
+                  <span className="stat-label">Total Hours Logged</span>
+                  <h3 className="stat-value">{reportData?.total_hours || 0}h</h3>
+                </div>
               </div>
               <div className="stat-card">
-                <div className="stat-value">{reportData?.total_projects || 0}</div>
-                <div className="stat-label">Projects Tracked</div>
+                <div className="stat-icon-wrapper secondary">
+                  <BarChart3 size={24} />
+                </div>
+                <div className="stat-info">
+                  <span className="stat-label">Active Projects</span>
+                  <h3 className="stat-value">{reportData?.total_projects || 0}</h3>
+                </div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-icon-wrapper info">
+                  <PieChart size={24} />
+                </div>
+                <div className="stat-info">
+                  <span className="stat-label">Reporting Areas</span>
+                  <h3 className="stat-value">{areaData?.length || 0}</h3>
+                </div>
               </div>
             </div>
 
-            <div className="card">
+            <div className="card report-section">
+              <div className="card-header">
+                <h3 className="card-title">Project Participation</h3>
+              </div>
               <div className="table-container">
                 <table className="table">
                   <thead>
@@ -177,55 +183,63 @@ const Reports = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {((reportData?.project_summary || reportData?.data?.project_summary || []) || []).map((project) => (
+                    {(reportData?.project_summary || []).map((project) => (
                       <tr key={project.project_id}>
-                        <td>{project.project_name}</td>
+                        <td><b>{project.project_name}</b></td>
                         <td>{project.client}</td>
-                        <td>{project.total_hours.toFixed(1)}h</td>
+                        <td><span className="font-bold">{project.total_hours}h</span></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             </div>
-          </>
+          </div>
         )}
 
-        {activeTab === 'team' && (isAdmin() || isManager()) && (
+        {activeTab === 'team' && (
           <div className="card">
             <div className="card-header">
-              <h3 className="card-title">Team Time Entries</h3>
+              <h3 className="card-title">
+                {isAdmin || isManager ? 'Detailed Team Activity' : 'My Detailed Activity'}
+              </h3>
             </div>
             <div className="table-container">
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Employee</th>
+                    {(isAdmin || isManager) && <th>Employee</th>}
                     <th>Project</th>
                     <th>Date</th>
                     <th>Hours</th>
                     <th>Status</th>
-                    <th>Approved By</th>
+                    <th>Notes</th>
                   </tr>
                 </thead>
                 <tbody>
                   {teamEntries.length > 0 ? (
                     teamEntries.map((entry) => (
                       <tr key={entry.id}>
-                        <td>{entry.user_name}</td>
+                        {(isAdmin || isManager) && <td>{entry.user_name}</td>}
                         <td>{entry.project_name}</td>
                         <td>{new Date(entry.work_date).toLocaleDateString()}</td>
-                        <td>{entry.hours}h</td>
+                        <td><span className="font-medium">{entry.hours}h</span></td>
                         <td>
-                          <span className={`status-badge status-${entry.status.toLowerCase()}`}>
+                          <span className={`status-label ${entry.status.toLowerCase()}`}>
                             {entry.status}
                           </span>
                         </td>
-                        <td>{entry.approved_by_name || '-'}</td>
+                        <td className="text-xs text-secondary italic" style={{ maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {entry.notes || '-'}
+                        </td>
                       </tr>
                     ))
                   ) : (
-                    <tr><td colSpan="6" className="text-center py-4">No entries found.</td></tr>
+                    <tr>
+                      <td colSpan={(isAdmin || isManager) ? 6 : 5} className="text-center py-8 text-secondary">
+                        No activity found for this period.
+                      </td>
+                    </tr>
                   )}
                 </tbody>
               </table>

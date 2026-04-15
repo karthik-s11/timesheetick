@@ -18,237 +18,233 @@ const UserProvisioning = () => {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    password: '',
-    parent_id: '',
-    roles: ['Member'],
-  });
-
-  useEffect(() => {
-    fetchUsers();
-    fetchManagers();
-  }, []);
-
-  const fetchUsers = async () => {
-    setLoading(true);
-    try {
-      const response = await usersAPI.list();
-      setUsers(response.data.data.users || []);
-    } catch (error) {
-      console.error('Error fetching users:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchManagers = async () => {
-    try {
-      const response = await usersAPI.getManagers();
-      setManagers(response.data.data || []);
-    } catch (error) {
-      console.error('Error fetching managers:', error);
-    }
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      if (selectedUser) {
-        await usersAPI.update(selectedUser.id, {
-          name: formData.name,
-          email: formData.email,
-          parent_id: formData.parent_id === '' ? null : parseInt(formData.parent_id),
-        });
-        await usersAPI.updateRoles(selectedUser.id, formData.roles);
-      } else {
-        const payload = {
-          ...formData,
-          parent_id: formData.parent_id === '' ? null : parseInt(formData.parent_id)
-        };
-        await usersAPI.create(payload);
-      }
-      setShowModal(false);
-      setSelectedUser(null);
-      setFormData({ name: '', email: '', password: '', parent_id: '', roles: ['Member'] });
-      fetchUsers();
-    } catch (error) {
-      console.error('Error saving user:', error);
-      alert('Failed to save user. Email may already be registered.');
-    }
-  };
-
-  const handleEdit = (user) => {
-    setSelectedUser(user);
-    setFormData({
-      name: user.name,
-      email: user.email,
-      password: '',
-      parent_id: user.parent_id || '',
-      roles: user.roles.map(r => r.value),
+    const [searchTerm, setSearchTerm] = useState('');
+    const [showBulkModal, setShowBulkModal] = useState(false);
+    const [formData, setFormData] = useState({
+        name: '',
+        email: '',
+        password: '',
+        parent_id: '',
+        roles: ['Member'],
     });
-    setShowModal(true);
-  };
 
-  const handleDelete = async (userId) => {
-    if (window.confirm('Are you sure you want to deactivate this user?')) {
-      try {
-        await usersAPI.delete(userId);
+    useEffect(() => {
         fetchUsers();
-      } catch (error) {
-        console.error('Error deactivating user:', error);
-      }
-    }
-  };
+        fetchManagers();
+    }, []);
 
-  const handleRoleChange = (role) => {
-    const currentRoles = [...formData.roles];
-    const index = currentRoles.indexOf(role);
-    if (index > -1) {
-      currentRoles.splice(index, 1);
-    } else {
-      currentRoles.push(role);
-    }
-    setFormData({ ...formData, roles: currentRoles });
-  };
+    const fetchUsers = async () => {
+        setLoading(true);
+        try {
+            const response = await usersAPI.list();
+            setUsers(response.data.data.users || []);
+        } catch (error) {
+            console.error('Error fetching users:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
 
-  const filteredUsers = users.filter(user =>
-    user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    user.email.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+    const fetchManagers = async () => {
+        try {
+            const response = await usersAPI.getManagers();
+            setManagers(response.data.data || []);
+        } catch (error) {
+            console.error('Error fetching managers:', error);
+        }
+    };
 
-  const getRoleBadgeClass = (role) => {
-    switch (role) {
-      case 'Admin':
-        return 'role-badge admin';
-      case 'Manager':
-        return 'role-badge manager';
-      default:
-        return 'role-badge member';
-    }
-  };
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        try {
+            if (selectedUser) {
+                await usersAPI.update(selectedUser.id, {
+                    name: formData.name,
+                    email: formData.email,
+                    parent_id: formData.parent_id === '' ? null : parseInt(formData.parent_id),
+                });
+                await usersAPI.updateRoles(selectedUser.id, formData.roles);
+            } else {
+                const payload = {
+                    ...formData,
+                    parent_id: formData.parent_id === '' ? null : parseInt(formData.parent_id)
+                };
+                await usersAPI.create(payload);
+            }
+            setShowModal(false);
+            setSelectedUser(null);
+            setFormData({ name: '', email: '', password: '', parent_id: '', roles: ['Member'] });
+            fetchUsers();
+        } catch (error) {
+            console.error('Error saving user:', error);
+            alert('Failed to save user. Email may already be registered.');
+        }
+    };
 
-  if (loading) {
-    return (
-      <div className="loading-container">
-        <div className="spinner"></div>
-      </div>
-    );
-  }
+    const handleEdit = (user) => {
+        setSelectedUser(user);
+        setFormData({
+            name: user.name,
+            email: user.email,
+            password: '',
+            parent_id: user.parent_id || '',
+            roles: user.roles.map(r => r.value),
+        });
+        setShowModal(true);
+    };
 
-  return (
-    <div>
-      <header className="header">
-        <div className="header-title">
-          <h2>User Provisioning</h2>
-          <p>Manage users and role assignments</p>
-        </div>
-        <div className="header-actions">
-          <div className="search-container">
-            <Search className="search-icon" size={18} />
-            <input
-              type="text"
-              className="form-input search-input"
-              placeholder="Search users..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-          <div className="dropdown" style={{ position: 'relative', display: 'inline-block' }}>
-            <button
-              className="btn btn-secondary"
-              onClick={() => document.getElementById('user-csv-import').click()}
-              title="CSV Format: name, email, parent_id, roles (e.g. John Doe, john@example.com, '', Member)"
-            >
-              <Plus size={18} />
-              Bulk Import (CSV)
-            </button>
-            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px', position: 'absolute', right: 0, width: '250px', textAlign: 'right' }}>
-              Format: <b>name, email, parent_id, roles</b>.<br/>
-              <i>*If no password provided, it defaults to Tickmarks@123 & emails user automatically.</i>
-            </div>
-            <input
-              type="file"
-              id="user-csv-import"
-              hidden
-              accept=".csv"
-              onChange={async (e) => {
-                const file = e.target.files[0];
-                if (!file) return;
-                
-                if (window.confirm(`Are you sure you want to import users from ${file.name}? Valid rows will be created and default passwords sent.`)) {
-                  setLoading(true);
-                  
-                  import('papaparse').then((Papa) => {
-                    Papa.parse(file, {
-                      header: true,
-                      skipEmptyLines: true,
-                      complete: async function(results) {
-                        const data = results.data;
-                        let successCount = 0;
-                        let errorCount = 0;
+    const handleDelete = async (userId) => {
+        if (window.confirm('Are you sure you want to deactivate this user?')) {
+            try {
+                await usersAPI.delete(userId);
+                fetchUsers();
+            } catch (error) {
+                console.error('Error deactivating user:', error);
+            }
+        }
+    };
 
-                        if (!data || data.length === 0) {
-                          alert("CSV is empty or invalid format.");
-                          setLoading(false);
-                          return;
-                        }
+    const handleFileChange = async (e) => {
+        const file = e.target.files[0];
+        e.target.value = ''; 
+        if (!file) return;
 
-                        // Validate headers
-                        const headers = Object.keys(data[0]).map(k => k.trim().toLowerCase());
-                        if (!headers.includes('name') || !headers.includes('email')) {
-                          alert("CSV must contain exactly: name, email, parent_id, roles");
-                          setLoading(false);
-                          return;
-                        }
+        // Size limit: 2MB
+        if (file.size > 2 * 1024 * 1024) {
+            alert("File size exceeds 2MB limit. Please upload a smaller CSV.");
+            return;
+        }
+        
+        setLoading(true);
+        setShowBulkModal(false);
+        
+        import('papaparse').then((Papa) => {
+            Papa.parse(file, {
+                header: true,
+                skipEmptyLines: true,
+                complete: async function(results) {
+                    const data = results.data;
+                    let successCount = 0;
+                    let errorCount = 0;
 
-                        for (const row of data) {
-                          try {
+                    if (!data || data.length === 0) {
+                        alert("CSV is empty or invalid format.");
+                        setLoading(false);
+                        return;
+                    }
+
+                    // Validate headers
+                    const headers = Object.keys(data[0]).map(k => k.trim().toLowerCase());
+                    if (!headers.includes('name') || !headers.includes('email')) {
+                        alert("CSV must contain columns: name, email, parent_id, roles");
+                        setLoading(false);
+                        return;
+                    }
+
+                    for (const row of data) {
+                        try {
                             const payload = {
-                              name: row.name || row.Name,
-                              email: row.email || row.Email,
-                              password: row.password || row.Password || "", // Backend defaults to Tickmarks@123
-                              parent_id: row.parent_id || row.ManagerID ? parseInt(row.parent_id || row.ManagerID) : null,
-                              roles: row.roles ? row.roles.split(',').map(r => r.trim()) : ['Member']
+                                name: (row.name || row.Name || "").trim(),
+                                email: (row.email || row.Email || "").trim(),
+                                password: "", // Force default Tickmarks@123 in backend
+                                parent_id: row.parent_id || row.ManagerID ? parseInt(row.parent_id || row.ManagerID) : null,
+                                roles: row.roles ? row.roles.split(',').map(r => r.trim()) : ['Member']
                             };
+                            if (!payload.name || !payload.email) continue;
                             await usersAPI.create(payload);
                             successCount++;
-                          } catch (err) {
+                        } catch (err) {
                             console.error('Failed to create user:', row.email, err);
                             errorCount++;
-                          }
                         }
+                    }
 
-                        alert(`Bulk Import Complete!\nSuccessfully created: ${successCount}\nFailed: ${errorCount}`);
-                        setLoading(false);
-                        fetchUsers();
-                      },
-                      error: function(err) {
-                        alert("Error parsing CSV: " + err.message);
-                        setLoading(false);
-                      }
-                    });
-                  });
+                    alert(`Bulk Import Complete!\nSuccessfully created: ${successCount}\nFailed: ${errorCount}`);
+                    setLoading(false);
+                    fetchUsers();
+                },
+                error: function(err) {
+                    alert("Error parsing CSV: " + err.message);
+                    setLoading(false);
                 }
-                e.target.value = ''; // Reset
-              }}
-            />
-          </div>
-          <button
-            className="btn btn-primary"
-            onClick={() => {
-              setSelectedUser(null);
-              setFormData({ name: '', email: '', password: '', parent_id: '', roles: ['Member'] });
-              setShowModal(true);
-            }}
-          >
-            <UserPlus size={18} />
-            Add User
-          </button>
-        </div>
-      </header>
+            });
+        });
+    };
+
+    const handleRoleChange = (role) => {
+        const currentRoles = [...formData.roles];
+        const index = currentRoles.indexOf(role);
+        if (index > -1) {
+            currentRoles.splice(index, 1);
+        } else {
+            currentRoles.push(role);
+        }
+        setFormData({ ...formData, roles: currentRoles });
+    };
+
+    const filteredUsers = users.filter(user =>
+        user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        user.email.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+
+    const getRoleBadgeClass = (role) => {
+        switch (role) {
+            case 'Admin':
+                return 'role-badge admin';
+            case 'Manager':
+                return 'role-badge manager';
+            default:
+                return 'role-badge member';
+        }
+    };
+
+    if (loading) {
+        return (
+            <div className="loading-container">
+                <div className="spinner"></div>
+            </div>
+        );
+    }
+
+    return (
+        <div>
+            <header className="header">
+                <div className="header-title">
+                    <h2>User Provisioning</h2>
+                    <p>Manage users and role assignments</p>
+                </div>
+                <div className="header-actions">
+                    <div className="search-container">
+                        <Search className="search-icon" size={18} />
+                        <input
+                            type="text"
+                            className="form-input search-input"
+                            placeholder="Search users..."
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                        />
+                    </div>
+                    <button
+                        className="btn btn-secondary"
+                        onClick={() => setShowBulkModal(true)}
+                    >
+                        <Plus size={18} />
+                        Bulk Import (CSV)
+                    </button>
+                    <button
+                        className="btn btn-primary"
+                        onClick={() => {
+                            setSelectedUser(null);
+                            setFormData({ name: '', email: '', password: '', parent_id: '', roles: ['Member'] });
+                            setShowModal(true);
+                        }}
+                    >
+                        <UserPlus size={18} />
+                        Add User
+                    </button>
+                </div>
+            </header>
+
 
       <div className="page-content">
         <div className="card">
@@ -452,6 +448,56 @@ const UserProvisioning = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      {/* Bulk Import Modal */}
+      {showBulkModal && (
+        <div className="modal-overlay" onClick={() => setShowBulkModal(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '500px' }}>
+            <div className="modal-header">
+              <h3 className="modal-title">Bulk Import Users</h3>
+              <button className="btn btn-icon" onClick={() => setShowBulkModal(false)}>
+                <X size={20} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <div style={{ marginBottom: '20px', padding: '16px', backgroundColor: '#f1f5f9', borderRadius: '8px', borderLeft: '4px solid var(--primary)' }}>
+                <p style={{ fontWeight: 600, marginBottom: '8px', color: 'var(--text-primary)' }}>CSV Formatting Instructions:</p>
+                <ul style={{ fontSize: '13px', color: 'var(--text-secondary)', paddingLeft: '20px' }}>
+                  <li>Required columns: <b>name, email</b></li>
+                  <li>Optional columns: <b>parent_id, roles</b></li>
+                  <li>Roles should be comma-separated (e.g., "Manager, Member")</li>
+                  <li>If <b>password</b> is omitted, it defaults to <code>Tickmarks@123</code></li>
+                  <li>File size limit: <b>2MB</b></li>
+                </ul>
+              </div>
+              <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
+                New users will automatically receive a welcome email with their login credentials.
+              </p>
+              
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '30px', border: '2px dashed var(--border)', borderRadius: '12px', textAlign: 'center' }}>
+                <Search size={40} style={{ color: 'var(--text-muted)', marginBottom: '16px' }} />
+                <p style={{ fontSize: '14px', marginBottom: '16px' }}>Click the button below to select a CSV file from your computer.</p>
+                <button 
+                  className="btn btn-primary" 
+                  onClick={() => document.getElementById('user-csv-import-hidden').click()}
+                >
+                  Choose CSV File
+                </button>
+                <input 
+                  type="file" 
+                  id="user-csv-import-hidden" 
+                  hidden 
+                  accept=".csv" 
+                  onChange={handleFileChange} 
+                />
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-secondary" onClick={() => setShowBulkModal(false)}>
+                Cancel
+              </button>
+            </div>
           </div>
         </div>
       )}

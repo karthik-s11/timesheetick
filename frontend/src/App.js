@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
+import { createTheme, ThemeProvider, CssBaseline } from '@mui/material';
 import useAuthStore from './stores/authStore';
 import Login from './components/Login';
 import Register from './components/Register';
@@ -91,8 +92,30 @@ const AnimatedRoutes = ({ isAuthenticated }) => {
 };
 
 function App() {
-  const { isAuthenticated, fetchCurrentUser, token } = useAuthStore();
+  const { isAuthenticated, fetchCurrentUser, token, theme: currentTheme } = useAuthStore();
   const [initializing, setInitializing] = useState(true);
+
+  const muiTheme = React.useMemo(() => createTheme({
+    palette: {
+      mode: currentTheme,
+      primary: {
+        main: '#0d9488',
+      },
+      secondary: {
+        main: '#0891b2',
+      },
+      background: {
+        default: currentTheme === 'dark' ? '#0f172a' : '#f8fafc',
+        paper: currentTheme === 'dark' ? '#1e293b' : '#ffffff',
+      },
+    },
+    typography: {
+      fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
+    },
+    shape: {
+      borderRadius: 8,
+    },
+  }), [currentTheme]);
 
   useEffect(() => {
     const init = async () => {
@@ -113,9 +136,12 @@ function App() {
   }
 
   return (
-    <BrowserRouter>
-      <AnimatedRoutes isAuthenticated={isAuthenticated} />
-    </BrowserRouter>
+    <ThemeProvider theme={muiTheme}>
+      <CssBaseline />
+      <BrowserRouter>
+        <AnimatedRoutes isAuthenticated={isAuthenticated} />
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }
 
