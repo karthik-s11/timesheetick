@@ -13,6 +13,7 @@ const Projects = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [formData, setFormData] = useState({ name: '', client: '', client_id: '', manager_id: '', reporting_area: '' });
+  const [selectedProject, setSelectedProject] = useState(null);
   const [modalMembers, setModalMembers] = useState([]);
   const [error, setError] = useState(null);
 
