@@ -407,122 +407,175 @@ const Projects = () => {
         )}
       </div>
 
+      {/* Add/Edit Project Drawer */}
       {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <form onSubmit={handleSubmit}>
-              <div className="modal-header"><h3>{selectedProject ? 'Edit' : 'Create'} Project</h3></div>
-              <div className="modal-body">
-                <input className="form-input mb-4" placeholder="Name" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} required />
-                <input className="form-input mb-4" placeholder="Client" value={formData.client} onChange={e => setFormData({ ...formData, client: e.target.value })} required />
-                <select className="form-select mb-4" value={formData.manager_id || ''} onChange={e => setFormData({ ...formData, manager_id: e.target.value })} required disabled={!isAdmin}>
-                  <option value="">Select Manager</option>
-                  {(Array.isArray(managers) ? managers : []).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-                </select>
+        <div className="premium-drawer-overlay" onClick={() => { setShowModal(false); setModalMembers([]); }}>
+          <div className="premium-drawer" onClick={e => e.stopPropagation()}>
+            <div className="drawer-header">
+              <h3>{selectedProject ? 'Edit' : 'Create'} Project</h3>
+              <button className="btn btn-icon" onClick={() => { setShowModal(false); setModalMembers([]); }}>
+                <X size={24} />
+              </button>
+            </div>
+            
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+              <div className="drawer-body">
+                <div className="form-group">
+                  <label className="form-label">Project Name</label>
+                  <input 
+                    className="form-input" 
+                    placeholder="e.g. Q4 Audit" 
+                    value={formData.name} 
+                    onChange={e => setFormData({ ...formData, name: e.target.value })} 
+                    required 
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Client / Department</label>
+                  <input 
+                    className="form-input" 
+                    placeholder="e.g. Internal" 
+                    value={formData.client} 
+                    onChange={e => setFormData({ ...formData, client: e.target.value })} 
+                    required 
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Project Manager</label>
+                  <select 
+                    className="form-select" 
+                    value={formData.manager_id || ''} 
+                    onChange={e => setFormData({ ...formData, manager_id: e.target.value })} 
+                    required 
+                    disabled={!isAdmin}
+                  >
+                    <option value="">Select a Manager</option>
+                    {(Array.isArray(managers) ? managers : []).map(m => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
+                    ))}
+                  </select>
+                </div>
                 
                 {selectedProject && (
-                  <div className="mb-4">
-                    <label className="block text-sm font-semibold mb-2">Project Members</label>
+                  <div style={{ marginTop: '32px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+                      <label style={{ fontWeight: 700, fontSize: '15px', color: 'var(--text-primary)' }}>Team Members</label>
+                      <span style={{ fontSize: '12px', background: 'rgba(13, 148, 136, 0.1)', color: 'var(--primary)', padding: '2px 8px', borderRadius: '12px', fontWeight: 600 }}>
+                        {modalMembers.length} Assigned
+                      </span>
+                    </div>
                     
                     {/* Current Members */}
-                    {modalMembers.length > 0 && (
-                      <div className="mb-3 p-3 bg-slate-50 rounded border border-slate-200">
-                        <p className="text-xs font-semibold text-slate-600 mb-2">Assigned Members:</p>
-                        <div className="flex flex-wrap gap-2">
-                          {modalMembers.map(m => (
-                            <div key={m.user_id} className="flex items-center gap-2 px-2 py-1 bg-blue-100 rounded text-xs border border-blue-300">
-                              <span>{m.user_name}</span>
-                              <button
-                                type="button"
-                                className="text-red-600 hover:text-red-800 font-bold"
-                                onClick={() => handleRemoveMemberFromModal(m.user_id)}
-                                title="Remove member"
-                              >
-                                ×
-                              </button>
-                            </div>
-                          ))}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '20px' }}>
+                      {modalMembers.map(m => (
+                        <div key={m.user_id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: '#f8fafc', borderRadius: '10px', border: '1px solid var(--border)' }}>
+                          <span style={{ fontSize: '14px', fontWeight: 500 }}>{m.user_name}</span>
+                          <button
+                            type="button"
+                            style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: '4px' }}
+                            onClick={() => handleRemoveMemberFromModal(m.user_id)}
+                            title="Remove member"
+                          >
+                            <X size={16} />
+                          </button>
                         </div>
-                      </div>
-                    )}
-                    
-                    {/* Add Members */}
-                    <div>
-                      <p className="text-xs text-slate-600 mb-2">Available members: {Array.isArray(allUsers) ? allUsers.length : 0} total</p>
-                      {Array.isArray(allUsers) && allUsers.length > 0 ? (
-                        <select 
-                          className="form-select text-sm w-full" 
-                          onChange={(e) => {
-                            console.log('Selected user:', e.target.value);
-                            if (e.target.value) {
-                              handleAddMemberToModal(e.target.value);
-                              e.target.value = '';
-                            }
-                          }}
-                          value=""
-                          defaultValue=""
-                        >
-                          <option value="" disabled>+ Add Member</option>
-                          {(allUsers || []).map(u => {
-                            const isAssigned = modalMembers.some(m => m.user_id === u.id);
-                            return (
-                              <option key={u.id} value={u.id} disabled={isAssigned}>
-                                {u.name} {isAssigned ? '(assigned)' : ''}
-                              </option>
-                            );
-                          })}
-                        </select>
-                      ) : (
-                        <div className="text-sm text-slate-500 p-2 border border-slate-200 rounded">
-                          {Array.isArray(allUsers) ? 'No members available to add' : 'Loading members...'}
+                      ))}
+                      {modalMembers.length === 0 && (
+                        <div style={{ textAlign: 'center', padding: '20px', background: '#f8fafc', borderRadius: '10px', border: '1px dashed var(--border)', color: 'var(--text-secondary)', fontSize: '13px' }}>
+                          No members assigned yet
                         </div>
                       )}
+                    </div>
+                    
+                    {/* Add Members */}
+                    <div className="form-group">
+                      <select 
+                        className="form-select" 
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            handleAddMemberToModal(e.target.value);
+                            e.target.value = '';
+                          }
+                        }}
+                        value=""
+                        defaultValue=""
+                      >
+                        <option value="" disabled>+ Add Team Member</option>
+                        {(allUsers || []).map(u => {
+                          const isAssigned = modalMembers.some(m => m.user_id === u.id);
+                          return (
+                            <option key={u.id} value={u.id} disabled={isAssigned}>
+                              {u.name} {isAssigned ? '(assigned)' : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
                     </div>
                   </div>
                 )}
               </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => { setShowModal(false); setModalMembers([]); }}>Cancel</button>
-                <button type="submit" className="btn btn-primary">Save Project</button>
+              
+              <div className="drawer-footer">
+                <button type="button" className="btn btn-secondary" onClick={() => { setShowModal(false); setModalMembers([]); }}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  {selectedProject ? 'Save Changes' : 'Create Project'}
+                </button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* Bulk Import Modal */}
+      {/* Bulk Import Project Drawer */}
       {showBulkModal && (
-        <div className="modal-overlay" onClick={() => setShowBulkModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '500px' }}>
-            <div className="modal-header">
-              <h3 className="modal-title">Bulk Import Projects</h3>
+        <div className="premium-drawer-overlay" onClick={() => setShowBulkModal(false)}>
+          <div className="premium-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-header">
+              <h3>Bulk Import Projects</h3>
               <button className="btn btn-icon" onClick={() => setShowBulkModal(false)}>
-                <X size={20} />
+                <X size={24} />
               </button>
             </div>
-            <div className="modal-body">
-              <div style={{ marginBottom: '20px', padding: '16px', backgroundColor: '#f1f5f9', borderRadius: '8px', borderLeft: '4px solid var(--secondary)' }}>
-                <p style={{ fontWeight: 600, marginBottom: '8px', color: 'var(--text-primary)' }}>CSV Formatting Instructions:</p>
-                <ul style={{ fontSize: '13px', color: 'var(--text-secondary)', paddingLeft: '20px' }}>
-                  <li>Required column: <b>name</b></li>
-                  <li>Optional columns: <b>client, reporting_area, manager_id</b></li>
-                  <li>If <b>manager_id</b> is omitted, you will be assigned as the manager.</li>
+            
+            <div className="drawer-body">
+              <div style={{ marginBottom: '24px', padding: '20px', backgroundColor: 'rgba(8, 145, 178, 0.05)', borderRadius: '12px', border: '1px solid rgba(8, 145, 178, 0.1)' }}>
+                <p style={{ fontWeight: 700, marginBottom: '12px', color: 'var(--secondary)', fontSize: '15px' }}>CSV Requirements</p>
+                <ul style={{ fontSize: '13px', color: 'var(--text-secondary)', paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <li><b>name</b> column is <b>mandatory</b></li>
+                  <li>Optional: <b>client, reporting_area, manager_id</b></li>
+                  <li>Default manager: <b>Current User</b> (if omitted)</li>
                   <li>File size limit: <b>2MB</b></li>
                 </ul>
               </div>
-              <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
-                You can quickly create multiple projects. Members can be assigned individually after creation.
-              </p>
               
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '30px', border: '2px dashed var(--border)', borderRadius: '12px', textAlign: 'center' }}>
-                <FolderPlus size={40} style={{ color: 'var(--text-muted)', marginBottom: '16px' }} />
-                <p style={{ fontSize: '14px', marginBottom: '16px' }}>Select a CSV file with your project list.</p>
-                <button 
-                  className="btn btn-primary" 
-                  onClick={() => document.getElementById('project-csv-import-hidden').click()}
-                >
-                  Choose CSV File
-                </button>
+              <div 
+                style={{ 
+                  display: 'flex', 
+                  flexDirection: 'column', 
+                  alignItems: 'center', 
+                  padding: '40px 20px', 
+                  border: '2px dashed var(--border)', 
+                  borderRadius: '16px', 
+                  textAlign: 'center',
+                  background: '#f8fafc',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s'
+                }}
+                onClick={() => document.getElementById('project-csv-import-hidden').click()}
+                onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--secondary)'}
+                onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border)'}
+              >
+                <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: '20px' }}>
+                   <FolderPlus size={32} style={{ color: 'var(--secondary)' }} />
+                </div>
+                <h4 style={{ fontWeight: 700, marginBottom: '8px' }}>Upload Project List</h4>
+                <p style={{ fontSize: '13px', color: 'var(--text-secondary)', maxWidth: '240px' }}>
+                  Choose a CSV file to create multiple projects at once.
+                </p>
                 <input 
                   type="file" 
                   id="project-csv-import-hidden" 
@@ -532,14 +585,16 @@ const Projects = () => {
                 />
               </div>
             </div>
-            <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={() => setShowBulkModal(false)}>
-                Cancel
+            
+            <div className="drawer-footer">
+              <button className="btn btn-secondary" style={{ width: '100%' }} onClick={() => setShowBulkModal(false)}>
+                Close
               </button>
             </div>
           </div>
         </div>
       )}
+
     </div>
   );
 };

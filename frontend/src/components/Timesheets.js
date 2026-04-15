@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { timeEntriesAPI, projectsAPI, usersAPI } from '../services/api';
-import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, List, AlertCircle, Edit2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, List, AlertCircle, Edit2, X, Clock, CheckCircle2, User } from 'lucide-react';
 
 const Timesheets = () => {
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -264,43 +264,59 @@ const Timesheets = () => {
         </div>
       </div>
 
+      {/* Add Entry Drawer */}
       {showModal && (
-        <div className="modal-overlay" onClick={() => { setShowModal(false); setEditingEntry(null); }}>
-          <div className="modal timesheet-modal" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="modal-title">
-                {editingEntry ? `Edit Entry: ${editingEntry.project_name}` : `Log Time - ${new Date(selectedDate).toLocaleDateString()}`}
-              </h3>
-              <button className="btn btn-icon" onClick={() => { setShowModal(false); setEditingEntry(null); }}><X size={20}/></button>
+        <div className="premium-drawer-overlay" onClick={() => { setShowModal(false); setEditingEntry(null); }}>
+          <div className="premium-drawer" onClick={e => e.stopPropagation()}>
+            <div className="drawer-header">
+              <h3>{editingEntry ? 'Edit Entry' : 'Log Time'}</h3>
+              <button 
+                className="btn btn-icon" 
+                onClick={() => { setShowModal(false); setEditingEntry(null); }}
+              >
+                <X size={24} />
+              </button>
             </div>
-            
-            <form onSubmit={handleSubmit}>
-              <div className="modal-body">
-                {/* Summary section */}
-                <div className="daily-summary-card">
-                   <div className="summary-left">
-                      <span className="label">Daily Total</span>
-                      <span className="value">{getDailyTotal(selectedDate).toFixed(1)}h</span>
+
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+              <div className="drawer-body">
+                {/* Visual Summary Card */}
+                <div style={{ display: 'flex', background: '#f8fafc', border: '1px solid var(--border)', borderRadius: '12px', padding: '16px', marginBottom: '24px', alignItems: 'center' }}>
+                   <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'rgba(13, 148, 136, 0.1)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <Clock size={18}/>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column' }}>
+                         <span style={{ fontSize: '11px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Daily Total</span>
+                         <span style={{ fontSize: '16px', fontWeight: 700 }}>{getDailyTotal(selectedDate).toFixed(1)}h</span>
+                      </div>
                    </div>
-                   <div className="summary-divider"></div>
-                   <div className="summary-right">
-                      <span className="label">Remaining</span>
-                      <span className={`value ${getDailyTotal(selectedDate) >= 8 ? 'success' : 'warning'}`}>
-                        {Math.max(0, 8 - getDailyTotal(selectedDate)).toFixed(1)}h
-                      </span>
+                   <div style={{ width: '1px', height: '30px', background: 'var(--border)', margin: '0 20px' }}></div>
+                   <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: getDailyTotal(selectedDate) >= 8 ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)', color: getDailyTotal(selectedDate) >= 8 ? 'var(--success)' : 'var(--warning)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <CheckCircle2 size={18} />
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column' }}>
+                         <span style={{ fontSize: '11px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Goal (8h)</span>
+                         <span style={{ fontSize: '16px', fontWeight: 700, color: getDailyTotal(selectedDate) >= 8 ? 'var(--success)' : 'var(--warning)' }}>
+                           {(getDailyTotal(selectedDate) / 8 * 100).toFixed(0)}%
+                         </span>
+                      </div>
                    </div>
                 </div>
 
                 {/* Rejected Warning */}
                 {getRejectedEntriesForDate(selectedDate).length > 0 && !editingEntry && (
-                  <div className="rejected-alert">
-                    <AlertCircle size={18} />
-                    <span>You have rejected entries to fix for this day.</span>
-                    <div className="rejected-list">
+                  <div style={{ background: '#fff5f5', border: '1px solid #feb2b2', borderRadius: '12px', padding: '16px', marginBottom: '24px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#c53030', marginBottom: '12px', fontWeight: 600 }}>
+                       <AlertCircle size={18} />
+                       <span>Action Required: Revisions Needed</span>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                        {getRejectedEntriesForDate(selectedDate).map(re => (
-                         <div key={re.id} className="rejected-item">
-                            <span className="pname">{re.project_name}</span>
-                            <button type="button" className="btn-link" onClick={() => handleEditRejectedEntry(re)}>Fix →</button>
+                         <div key={re.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'white', padding: '8px 12px', borderRadius: '8px', border: '1px solid #feb2b2' }}>
+                            <span style={{ fontSize: '13px', fontWeight: 500 }}>{re.project_name}</span>
+                            <button type="button" className="btn btn-sm btn-primary" onClick={() => handleEditRejectedEntry(re)}>Fix Now</button>
                          </div>
                        ))}
                     </div>
@@ -308,57 +324,60 @@ const Timesheets = () => {
                 )}
 
                 {editingEntry && (
-                  <div className="rejection-reason-box">
-                    <div className="label">Rejection Reason:</div>
-                    <div className="reason">{editingEntry.rejection_reason || 'No details provided'}</div>
+                  <div style={{ background: 'rgba(14, 165, 233, 0.05)', borderLeft: '4px solid #0ea5e9', padding: '16px', borderRadius: '0 8px 8px 0', marginBottom: '24px' }}>
+                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', marginBottom: '4px' }}>Rejection Reason:</div>
+                    <div style={{ fontSize: '14px', fontStyle: 'italic', color: 'var(--text-primary)' }}>{editingEntry.rejection_reason || 'No specific details provided.'}</div>
                   </div>
                 )}
 
-                <div className="form-sections">
+                <div className="drawer-form-sections">
                   {isAdmin && !editingEntry && (
                     <div className="form-group">
-                      <label className="form-label">User Assignment</label>
-                      <select className="form-select" value={formData.user_id} onChange={e => setFormData({ ...formData, user_id: e.target.value })}>
+                      <label className="form-label">On Behalf Of</label>
+                      <select className="form-select" value={formData.user_id} onChange={e => setFormData({ ...formData, user_id: e.target.value })} style={{ background: '#f1f5f9' }}>
                         <option value="">Myself</option>
                         {users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                       </select>
                     </div>
                   )}
                   
-                  <div className="form-row">
-                    <div className="form-group flex-2">
+                  <div style={{ display: 'flex', gap: '16px' }}>
+                    <div className="form-group" style={{ flex: 2 }}>
                        <label className="form-label">Project</label>
                        <select className="form-select" value={formData.project_id} onChange={e => setFormData({ ...formData, project_id: e.target.value })} disabled={editingEntry} required>
-                         <option value="">Select Project</option>
+                         <option value="">Choose project...</option>
                          {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                        </select>
                     </div>
-                    <div className="form-group flex-1">
+                    <div className="form-group" style={{ flex: 1 }}>
                        <label className="form-label">Hours</label>
                        <input type="number" step="0.5" className="form-input" placeholder="0.0" value={formData.hours} onChange={e => setFormData({ ...formData, hours: e.target.value })} required />
                     </div>
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label">Notes</label>
+                    <label className="form-label">Activity Notes</label>
                     <textarea 
                       className="form-input" 
-                      placeholder={editingEntry ? "Describe your corrections..." : "What did you work on?"} 
-                      rows="4" 
+                      placeholder={editingEntry ? "Describe your corrections..." : "What did you work on today?"} 
+                      rows="5" 
                       value={formData.notes} 
                       onChange={e => setFormData({ ...formData, notes: e.target.value })} 
+                      required
+                      style={{ resize: 'none' }}
                     />
                   </div>
                 </div>
 
-                {/* Show other entries */}
+                {/* Sub-Summary: Other activities */}
                 {!editingEntry && getProjectsForDate(selectedDate).filter(e => e.status !== 'REJECTED').length > 0 && (
-                  <div className="existing-entries-summary">
-                    <label>Other entries for today:</label>
-                    <div className="entry-pills">
+                  <div style={{ marginTop: '32px' }}>
+                    <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '12px' }}>Logged Today ({getDailyTotal(selectedDate).toFixed(1)}h total)</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                       {getProjectsForDate(selectedDate).filter(e => e.status !== 'REJECTED').map(e => (
-                        <div key={e.id} className="entry-pill">
-                          {e.project_name}: <b>{e.hours}h</b>
+                        <div key={e.id} style={{ background: '#f1f5f9', padding: '6px 12px', borderRadius: '20px', fontSize: '12px', border: '1px solid var(--border)', display: 'flex', gap: '8px' }}>
+                          <span style={{ fontWeight: 600 }}>{e.project_name}</span>
+                          <span style={{ color: 'var(--primary)' }}>{e.hours}h</span>
                         </div>
                       ))}
                     </div>
@@ -366,12 +385,12 @@ const Timesheets = () => {
                 )}
               </div>
 
-              <div className="modal-footer">
+              <div className="drawer-footer">
                 <button type="button" onClick={() => { setShowModal(false); setEditingEntry(null); }} className="btn btn-secondary">
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary">
-                  {editingEntry ? 'Resubmit' : 'Save Entry'}
+                  {editingEntry ? 'Update & Resubmit' : 'Save Entry'}
                 </button>
               </div>
             </form>

@@ -128,9 +128,8 @@ const Layout = ({ children }) => {
         <div className={`app-wrapper ${theme}`}>
             <nav className="top-navbar">
                 <div className="left-navbar">
-                    <div className="logo-container" onClick={() => navigate('/dashboard')} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <div className="logo-container" onClick={() => navigate('/dashboard')} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
                         <img src="/tickmarks-logo.png" alt="Tickmarks" style={{ height: '32px' }} />
-                        {!isCollapsed && <span className="logo-text">Tickmarks</span>}
                     </div>
                 </div>
 

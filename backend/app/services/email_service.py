@@ -612,7 +612,7 @@ class EmailService:
                 </div>
                 
                 <div style="background: #f1f5f9; padding: 20px; border-radius: 8px; border-left: 4px solid #334155;">
-                    <p style="margin: 0; color: #1e293b; white-space: pre-wrap;">{{message}}</p>
+                    <p style="margin: 0; color: #1e293b; white-space: pre-wrap;">{message}</p>
                 </div>
                 
                 <p style="font-size: 12px; color: #94a3b8; margin-top: 30px; text-align: center;">

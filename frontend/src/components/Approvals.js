@@ -180,52 +180,65 @@ const Approvals = () => {
         </div>
       </div>
 
-      {/* Reject Modal */}
+      {/* Reject Drawer */}
       {showRejectModal && (
-        <div className="modal-overlay" onClick={() => setShowRejectModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="modal-title">Reject Time Entry</h3>
+        <div className="premium-drawer-overlay" onClick={() => setShowRejectModal(false)}>
+          <div className="premium-drawer" onClick={e => e.stopPropagation()}>
+            <div className="drawer-header">
+              <h3>Reject Time Entry</h3>
               <button className="btn btn-icon" onClick={() => setShowRejectModal(false)}>
-                <X size={20} />
+                <X size={24} />
               </button>
             </div>
-            <div className="modal-body">
-              <div className="form-group">
-                <label className="form-label">Employee</label>
-                <input type="text" className="form-input" value={selectedEntry?.user_name} disabled />
+            
+            <div className="drawer-body">
+              <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '12px', border: '1px solid var(--border)', marginBottom: '24px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Employee</label>
+                    <div style={{ fontWeight: 600, fontSize: '14px' }}>{selectedEntry?.user_name}</div>
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Hours</label>
+                    <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--primary)' }}>{selectedEntry?.hours}h</div>
+                  </div>
+                </div>
+                <div className="form-group" style={{ marginTop: '12px', marginBottom: 0 }}>
+                   <label className="form-label" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Project</label>
+                   <div style={{ fontWeight: 600, fontSize: '14px' }}>{selectedEntry?.project_name}</div>
+                </div>
               </div>
-              <div className="form-group">
-                <label className="form-label">Project</label>
-                <input type="text" className="form-input" value={selectedEntry?.project_name} disabled />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Hours</label>
-                <input type="text" className="form-input" value={`${selectedEntry?.hours}h`} disabled />
-              </div>
+
               <div className="form-group">
                 <label className="form-label">Reason for Rejection</label>
                 <textarea
                   className="form-input"
-                  placeholder="Please provide a reason for rejecting this time entry..."
+                  placeholder="Please provide a clear reason for the employee to correct this entry..."
                   value={rejectionReason}
                   onChange={(e) => setRejectionReason(e.target.value)}
-                  rows={4}
+                  rows={6}
                   required
+                  style={{ resize: 'none' }}
                 />
               </div>
+              
+              <div style={{ marginTop: '16px', padding: '12px', background: 'rgba(239, 68, 68, 0.05)', borderRadius: '8px', borderLeft: '4px solid #ef4444', fontSize: '13px', color: 'var(--text-secondary)' }}>
+                Logging a rejection will notify the employee immediately via their dashboard.
+              </div>
             </div>
-            <div className="modal-footer">
+
+            <div className="drawer-footer">
               <button className="btn btn-secondary" onClick={() => setShowRejectModal(false)}>
                 Cancel
               </button>
-              <button className="btn btn-danger" onClick={handleReject}>
-                Reject Entry
+              <button className="btn btn-danger" onClick={handleReject} style={{ backgroundColor: '#ef4444', color: 'white' }}>
+                Confirm Rejection
               </button>
             </div>
           </div>
         </div>
       )}
+
     </div>
   );
 };

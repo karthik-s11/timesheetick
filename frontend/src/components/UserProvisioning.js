@@ -350,26 +350,25 @@ const UserProvisioning = () => {
         </div>
       </div>
 
-      {/* Add/Edit User Modal */}
+      {/* Add/Edit User Drawer */}
       {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="modal-title">
-                {selectedUser ? 'Edit User' : 'Create New User'}
-              </h3>
+        <div className="premium-drawer-overlay" onClick={() => setShowModal(false)}>
+          <div className="premium-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-header">
+              <h3>{selectedUser ? 'Edit User' : 'Create New User'}</h3>
               <button className="btn btn-icon" onClick={() => setShowModal(false)}>
-                <X size={20} />
+                <X size={24} />
               </button>
             </div>
-            <form onSubmit={handleSubmit}>
-              <div className="modal-body">
+            
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+              <div className="drawer-body">
                 <div className="form-group">
                   <label className="form-label">Full Name</label>
                   <input
                     type="text"
                     className="form-input"
-                    placeholder="Enter full name"
+                    placeholder="e.g. John Doe"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     required
@@ -381,7 +380,7 @@ const UserProvisioning = () => {
                   <input
                     type="email"
                     className="form-input"
-                    placeholder="Enter email address"
+                    placeholder="john@example.com"
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     required
@@ -390,11 +389,11 @@ const UserProvisioning = () => {
 
                 {!selectedUser && (
                   <div className="form-group">
-                    <label className="form-label">Password</label>
+                    <label className="form-label">Initial Password</label>
                     <input
                       type="password"
                       className="form-input"
-                      placeholder="Enter password"
+                      placeholder="Min. 8 characters"
                       value={formData.password}
                       onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                       required={!selectedUser}
@@ -409,7 +408,7 @@ const UserProvisioning = () => {
                     value={formData.parent_id}
                     onChange={(e) => setFormData({ ...formData, parent_id: e.target.value })}
                   >
-                    <option value="">No manager assigned</option>
+                    <option value="">Direct Report (No Manager)</option>
                     {managers.map((manager) => (
                       <option key={manager.id} value={manager.id}>
                         {manager.name} ({manager.email})
@@ -419,32 +418,34 @@ const UserProvisioning = () => {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Roles</label>
-                  <div className="flex gap-4">
+                  <label className="form-label" style={{ marginBottom: '16px' }}>Access Roles</label>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                     {['Admin', 'Manager', 'Member'].map((role) => (
-                      <label key={role} className="checkbox-container">
+                      <label key={role} className="checkbox-container" style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer', padding: '12px', background: '#f8fafc', borderRadius: '10px', border: '1px solid var(--border)' }}>
                         <div
                           className={`checkbox ${formData.roles.includes(role) ? 'checked' : ''}`}
                           onClick={() => handleRoleChange(role)}
+                          style={{ width: '20px', height: '20px', borderRadius: '6px', border: '2px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.2s', background: formData.roles.includes(role) ? 'var(--primary)' : 'white' }}
                         >
                           {formData.roles.includes(role) && (
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="4">
                               <polyline points="20 6 9 17 4 12" />
                             </svg>
                           )}
                         </div>
-                        <span>{role}</span>
+                        <span style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{role}</span>
                       </label>
                     ))}
                   </div>
                 </div>
               </div>
-              <div className="modal-footer">
+              
+              <div className="drawer-footer">
                 <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary">
-                  {selectedUser ? 'Update User' : 'Create User'}
+                  {selectedUser ? 'Save Changes' : 'Create Account'}
                 </button>
               </div>
             </form>
@@ -452,40 +453,52 @@ const UserProvisioning = () => {
         </div>
       )}
 
-      {/* Bulk Import Modal */}
+      {/* Bulk Import Drawer */}
       {showBulkModal && (
-        <div className="modal-overlay" onClick={() => setShowBulkModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '500px' }}>
-            <div className="modal-header">
-              <h3 className="modal-title">Bulk Import Users</h3>
+        <div className="premium-drawer-overlay" onClick={() => setShowBulkModal(false)}>
+          <div className="premium-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-header">
+              <h3>Bulk Import Users</h3>
               <button className="btn btn-icon" onClick={() => setShowBulkModal(false)}>
-                <X size={20} />
+                <X size={24} />
               </button>
             </div>
-            <div className="modal-body">
-              <div style={{ marginBottom: '20px', padding: '16px', backgroundColor: '#f1f5f9', borderRadius: '8px', borderLeft: '4px solid var(--primary)' }}>
-                <p style={{ fontWeight: 600, marginBottom: '8px', color: 'var(--text-primary)' }}>CSV Formatting Instructions:</p>
-                <ul style={{ fontSize: '13px', color: 'var(--text-secondary)', paddingLeft: '20px' }}>
-                  <li>Required columns: <b>name, email</b></li>
-                  <li>Optional columns: <b>parent_id, roles</b></li>
-                  <li>Roles should be comma-separated (e.g., "Manager, Member")</li>
-                  <li>If <b>password</b> is omitted, it defaults to <code>Tickmarks@123</code></li>
-                  <li>File size limit: <b>2MB</b></li>
+            
+            <div className="drawer-body">
+              <div style={{ marginBottom: '24px', padding: '20px', backgroundColor: 'rgba(13, 148, 136, 0.05)', borderRadius: '12px', border: '1px solid rgba(13, 148, 136, 0.1)' }}>
+                <p style={{ fontWeight: 700, marginBottom: '12px', color: 'var(--primary)', fontSize: '15px' }}>CSV Requirements</p>
+                <ul style={{ fontSize: '13px', color: 'var(--text-secondary)', paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <li><b>name, email</b> columns are <b>mandatory</b></li>
+                  <li>Use <b>parent_id</b> for reporting hierarchy (Optional)</li>
+                  <li>Comma-separated <b>roles</b> (e.g., "Manager, Member")</li>
+                  <li>Default password: <code>Tickmarks@123</code></li>
                 </ul>
               </div>
-              <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
-                New users will automatically receive a welcome email with their login credentials.
-              </p>
               
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '30px', border: '2px dashed var(--border)', borderRadius: '12px', textAlign: 'center' }}>
-                <Search size={40} style={{ color: 'var(--text-muted)', marginBottom: '16px' }} />
-                <p style={{ fontSize: '14px', marginBottom: '16px' }}>Click the button below to select a CSV file from your computer.</p>
-                <button 
-                  className="btn btn-primary" 
-                  onClick={() => document.getElementById('user-csv-import-hidden').click()}
-                >
-                  Choose CSV File
-                </button>
+              <div 
+                style={{ 
+                  display: 'flex', 
+                  flexDirection: 'column', 
+                  alignItems: 'center', 
+                  padding: '40px 20px', 
+                  border: '2px dashed var(--border)', 
+                  borderRadius: '16px', 
+                  textAlign: 'center',
+                  background: '#f8fafc',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s'
+                }}
+                onClick={() => document.getElementById('user-csv-import-hidden').click()}
+                onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--primary)'}
+                onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border)'}
+              >
+                <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: '20px' }}>
+                   <UserPlus size={32} style={{ color: 'var(--primary)' }} />
+                </div>
+                <h4 style={{ fontWeight: 700, marginBottom: '8px' }}>Upload CSV File</h4>
+                <p style={{ fontSize: '13px', color: 'var(--text-secondary)', maxWidth: '240px' }}>
+                  Click here or drag and drop your spreadsheet to onboard your team.
+                </p>
                 <input 
                   type="file" 
                   id="user-csv-import-hidden" 
@@ -495,9 +508,10 @@ const UserProvisioning = () => {
                 />
               </div>
             </div>
-            <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={() => setShowBulkModal(false)}>
-                Cancel
+            
+            <div className="drawer-footer">
+              <button className="btn btn-secondary" style={{ width: '100%' }} onClick={() => setShowBulkModal(false)}>
+                Close
               </button>
             </div>
           </div>
