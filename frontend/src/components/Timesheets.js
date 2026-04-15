@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { timeEntriesAPI, projectsAPI, usersAPI } from '../services/api';
-import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, List, AlertCircle, Edit2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, List, AlertCircle, Edit2, X } from 'lucide-react';
 
 const Timesheets = () => {
   const [currentDate, setCurrentDate] = useState(new Date());

@@ -448,8 +448,9 @@ const UserProvisioning = () => {
                 </button>
               </div>
             </form>
-          </div>
         </div>
+      )}
+
       {/* Bulk Import Modal */}
       {showBulkModal && (
         <div className="modal-overlay" onClick={() => setShowBulkModal(false)}>
