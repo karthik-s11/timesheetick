@@ -62,6 +62,7 @@ export const usersAPI = {
   updateRoles: (id, roles) => api.put(`/users/${id}/roles`, roles),
   getManagers: () => api.get('/users/managers/list'),
   resetPassword: (id, newPassword) => api.post(`/users/${id}/reset-password`, { new_password: newPassword }),
+  updateMyPassword: (data) => api.post('/users/me/password', data),
 };
 
 // Projects API

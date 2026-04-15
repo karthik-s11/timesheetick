@@ -124,12 +124,9 @@ async def create_user(
         email_verified=True,  # â† AUTO-VERIFIED (admin created them)
         verification_token=None  # â† No token needed
     )
+    user.parent_id = request.parent_id
     db.add(user)
     db.commit()
-    
-    # NO email sent - user is ready to login immediately
-    
-    return {"message": "User created with default password 'Tickmarks@123'"}
     db.refresh(user)
     
     # Assign roles
@@ -146,7 +143,53 @@ async def create_user(
             db.add(user_role)
     
     db.commit()
+    db.refresh(user)
+
+    from app.services.email_service import email_service
     
+    # Dispatch email to the new User
+    welcome_html = f"""
+    <html><body>
+        <h2>Welcome to Tickmarks TimeTracker, {user.name}!</h2>
+        <p>An administrator has successfully provisioned your account.</p>
+        <p>Your temporary login password is: <b style="font-size:18px;">{request.password or default_password}</b></p>
+        <p>Please log in and update your password immediately in the settings panel.</p>
+    </body></html>
+    """
+    try:
+        await email_service.send_email(
+            to_email=user.email,
+            subject="Welcome to Tickmarks TimeTracker - Account Provisioned",
+            html_content=welcome_html,
+            text_content=f"Welcome {user.name}. Your password is {request.password or default_password}"
+        )
+    except Exception as e:
+        print(f"Failed to send email to user: {e}")
+
+    # Dispatch explicit CC notification to the Manager
+    if user.parent_id:
+        manager = db.query(User).filter(User.id == user.parent_id).first()
+        if manager:
+            manager_html = f"""
+            <html><body>
+                <div style="background: #f8fafc; padding: 30px; border-radius: 10px;">
+                    <h2>Team Member Provisioning Notice</h2>
+                    <p>Hello {manager.name},</p>
+                    <p>Please note that <b>{user.name} ({user.email})</b> has been officially provisioned in the system and assigned under your management.</p>
+                    <p>They are now ready to begin logging timesheets.</p>
+                </div>
+            </body></html>
+            """
+            try:
+                await email_service.send_email(
+                    to_email=manager.email,
+                    subject=f"New Team Member Assigned: {user.name}",
+                    html_content=manager_html,
+                    text_content=f"{user.name} has been assigned to you."
+                )
+            except Exception as e:
+                print(f"Failed to send email to manager: {e}")
+
     return {
         "status": "success",
         "statusCode": 201,
@@ -395,10 +438,22 @@ async def reset_user_password(
         "errors": []
     }
 
+from pydantic import BaseModel
+class PasswordUpdateRequest(BaseModel):
+    old_password: str
+    new_password: str
 
-
-
-
-
-
-
+@router.post("/me/password")
+async def update_my_password(
+    request: PasswordUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    from app.core.security import verify_password, hash_password
+    
+    if not verify_password(request.old_password, current_user.password_hash):
+        raise HTTPException(status_code=400, detail="Incorrect old password")
+        
+    current_user.password_hash = hash_password(request.new_password)
+    db.commit()
+    return {"status": "success", "message": "Password updated successfully"}

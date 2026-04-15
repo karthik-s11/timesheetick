@@ -1,273 +1,314 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import useAuthStore from '../stores/authStore';
-import {
-  LayoutDashboard,
-  Calendar,
-  CheckSquare,
-  FolderKanban,
-  BarChart3,
-  Users,
-  LogOut,
-  ChevronLeft,
-  ChevronRight,
-  Bell,
-  MessageSquare,
-} from 'lucide-react';
 import useNotificationStore from '../stores/notificationStore';
-import { useEffect } from 'react';
 import ErrorBoundary from './ErrorBoundary';
 
+// MUI Icons
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import SettingsIcon  from '@mui/icons-material/Settings';
+import NotificationsIcon from '@mui/icons-material/Notifications';
+import AccountCircleIcon from '@mui/icons-material/AccountCircle';
+import LogoutIcon from '@mui/icons-material/Logout';
+import DashboardIcon  from '@mui/icons-material/Dashboard';
+import AccessTimeIcon  from '@mui/icons-material/AccessTime';
+import GroupAddIcon from '@mui/icons-material/GroupAdd';
+import FolderIcon from '@mui/icons-material/Folder';
+import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
+import BarChartIcon from '@mui/icons-material/BarChart';
+import ToggleOnIcon from '@mui/icons-material/ToggleOn';
+import ToggleOffIcon from '@mui/icons-material/ToggleOff';
+import LockIcon from '@mui/icons-material/Lock';
+import RadioButtonCheckedIcon from '@mui/icons-material/RadioButtonChecked';
+import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
+import SupportAgentIcon from '@mui/icons-material/SupportAgent';
+import { usersAPI } from '../services/api';
+
 const Layout = ({ children }) => {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { user, logout, isAdmin, isManager } = useAuthStore();
-  const { notifications, unreadCount, fetchNotifications, markAsRead, markAllAsRead } = useNotificationStore();
-  const [collapsed, setCollapsed] = useState(false);
-  const [showNotifications, setShowNotifications] = useState(false);
-  const [showNotificationPane, setShowNotificationPane] = useState(false);
+    const navigate = useNavigate();
+    const location = useLocation();
+    
+    // Global Stores
+    const { user, logout, isAdmin, isManager } = useAuthStore();
+    const { notifications, unreadCount, fetchNotifications, markAsRead, markAllAsRead } = useNotificationStore();
 
-  useEffect(() => {
-    if (user) {
-      fetchNotifications();
-      const interval = setInterval(fetchNotifications, 30000);
-      return () => clearInterval(interval);
-    }
-  }, [user, fetchNotifications]);
+    // UI State
+    const [showProfileMenu, setShowProfileMenu] = useState(false);
+    const [isCollapsed, setIsCollapsed] = useState(false);
+    const [showSettings, setShowSettings] = useState(false);
+    const [showNotifications, setShowNotifications] = useState(false);
+    const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+    const [theme, setTheme] = useState('light');
+    const [settingsView, setSettingsView] = useState('main');
 
-  const navItems = [
-    { path: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-    { path: '/timesheets', icon: Calendar, label: 'Timesheets' },
-    ...(isAdmin() || isManager()
-      ? [{ path: '/approvals', icon: CheckSquare, label: 'Approvals' }]
-      : []),
-    { path: '/projects', icon: FolderKanban, label: 'Projects' },
-    { path: '/reports', icon: BarChart3, label: 'Reports' },
-    ...(isAdmin()
-      ? [{ path: '/users', icon: Users, label: 'User Provisioning' }]
-      : []),
-    { path: '/support', icon: MessageSquare, label: 'Support' },
-  ];
+    const [passwordData, setPasswordData] = useState({
+        oldPassword: '',
+        newPassword: '',
+        confirmPassword: ''
+    });
 
-  const handleLogout = () => {
-    logout();
-    navigate('/');
-  };
+    useEffect(() => {
+        if (user) {
+            fetchNotifications();
+            const interval = setInterval(fetchNotifications, 30000);
+            return () => clearInterval(interval);
+        }
+    }, [user, fetchNotifications]);
 
-  const getInitials = (name) => {
-    return name
-      ?.split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2) || 'U';
-  };
+    useEffect(() => {
+        if (!showSettings) setSettingsView('main');
+    }, [showSettings]);
 
-  const getRoleBadgeClass = (role) => {
-    switch (role) {
-      case 'Admin': return 'role-badge admin';
-      case 'Manager': return 'role-badge manager';
-      default: return 'role-badge member';
-    }
-  };
+    useEffect(() => {
+        document.body.className = theme === "dark" ? "dark-theme" : "light-theme";
+    }, [theme]);
 
-  return (
-    <div className="app-container">
-      <aside
-        className="sidebar"
-        style={{
-          width: collapsed ? '80px' : '260px',
-          transition: 'width 0.3s ease',
-          position: 'sticky',
-          top: 0,
-          height: '100vh',
-          overflowY: 'auto',
-          zIndex: 50
-        }}
-      >
-        <div className="sidebar-logo" style={{ padding: '20px', textAlign: 'center', position: 'relative' }}>
-          <img
-            src="/tickmarks-logo.png"
-            alt="Tickmarks Logo"
-            style={{
-              height: collapsed ? '24px' : '40px',
-              maxWidth: '100%',
-              transition: 'height 0.3s ease'
-            }}
-          />
-          {!collapsed && (
-            <div style={{ color: 'white', fontWeight: 'bold', marginTop: '8px', fontSize: '18px' }}>
-              Timesheet
-            </div>
-          )}
+    const handlePasswordUpdate = async (e) => {
+        e.preventDefault();
+        if (passwordData.newPassword !== passwordData.confirmPassword){
+            alert("New passwords do not match!");
+            return;
+        }
+        
+        try {
+            await usersAPI.updateMyPassword({
+                old_password: passwordData.oldPassword,
+                new_password: passwordData.newPassword
+            });
+            alert("Password successfully updated. Please use it next time you login.");
+            setSettingsView('main');
+            setPasswordData({oldPassword: '', newPassword:'', confirmPassword:''});
+        } catch (error) {
+            console.error(error);
+            alert("Failed to update password. Check if your current password is correct and your new password is at least 6 characters.");
+        }
+    };
 
-          {collapsed && (
-            <div style={{ color: 'white', fontWeight: 'bold', marginTop: '8px', fontSize: '12px' }}>
-              TM
-            </div>
-          )}
-        </div>
+    const handleLogout = () => {
+        logout();
+        navigate('/');
+    };
 
-        <nav className="sidebar-nav">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = location.pathname === item.path;
-            return (
-              <div
-                key={item.path}
-                className={`nav-item ${isActive ? 'active' : ''}`}
-                onClick={() => navigate(item.path)}
-                title={collapsed ? item.label : ''}
-              >
-                <Icon size={20} />
-                {!collapsed && <span>{item.label}</span>}
-              </div>
-            );
-          })}
-        </nav>
+    useEffect(() => {
+        const handleClickOutside = (e) => {
+            if (
+                !e.target.closest(".nav-icon") &&
+                !e.target.closest(".settings-dropdown") &&
+                !e.target.closest(".notif-dropdown") &&
+                !e.target.closest(".profile-trigger")
+            ) {
+                setShowSettings(false);
+                setShowNotifications(false);
+                setShowProfileMenu(false);
+            }
+        };
 
-        <div className="sidebar-footer">
-          <div className="user-info" style={{ flexDirection: collapsed ? 'column' : 'row', alignItems: 'center' }}>
-            <div className="user-avatar">{getInitials(user?.name)}</div>
-            {!collapsed && (
-              <div className="user-details">
-                <div className="user-name">{user?.name}</div>
-                <div className="user-role">
-                  {user?.roles?.map((r) => (
-                    <span key={r.id || r.value} className={getRoleBadgeClass(r.value)}>
-                      {r.value}
+        document.addEventListener("click", handleClickOutside);
+        return () => document.removeEventListener("click", handleClickOutside);
+    }, []);
+
+    // Dynamic Navigation System integrated with React Router
+    const navItems = [
+        { path: '/dashboard', icon: DashboardIcon, label: 'Dashboard' },
+        { path: '/timesheets', icon: AccessTimeIcon, label: 'Timesheet' },
+        ...(isAdmin() || isManager() ? [
+            { path: '/approvals', icon: AssignmentTurnedInIcon, label: 'Approvals' },
+            { path: '/projects', icon: FolderIcon, label: 'Projects' },
+            { path: '/reports', icon: BarChartIcon, label: 'Reports' }
+        ] : []),
+        ...(isAdmin() ? [
+            { path: '/users', icon: GroupAddIcon, label: 'User Provisioning' }
+        ] : []),
+        { path: '/support', icon: SupportAgentIcon, label: 'Support' }
+    ];
+
+    return(
+        <div className={`app-wrapper ${theme}`}>
+            <nav className="top-navbar">
+                <div className="left-navbar">
+                    <span className="logo-text">Tickmarks</span>
+                    <button 
+                        className="toggle-btn" 
+                        onClick={() => setIsCollapsed(!isCollapsed)}
+                    >
+                        {isCollapsed ? <ChevronRightIcon/> : <ChevronLeftIcon/>}
+                    </button>
+                </div>
+
+                <div className="nav-controls">
+                    <span 
+                        className="nav-icon"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setShowSettings(!showSettings);
+                            setShowNotifications(false);
+                            setShowProfileMenu(false);
+                        }}
+                    >
+                        <SettingsIcon/>
                     </span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-          {!collapsed && (
-            <button
-              className="btn btn-secondary"
-              style={{
-                width: '100%',
-                marginTop: '16px',
-                background: 'rgba(255,255,255,0.1)',
-                color: 'white',
-                borderColor: 'rgba(255,255,255,0.2)'
-              }}
-              onClick={handleLogout}
-            >
-              <LogOut size={18} />
-              Sign Out
-            </button>
-          )}
-        </div>
+                    
+                    {showSettings && (
+                        <div className="settings-dropdown" onClick={(e) => e.stopPropagation()}>
+                            {settingsView === 'main' &&(
+                                <>
+                                <div className="menu-item">
+                                    <span>Notifications</span>
+                                    <div onClick={(e) =>{ e.stopPropagation();
+                                    setNotificationsEnabled(!notificationsEnabled);
+                                    }} className="pointer">
+                                        {notificationsEnabled ? <ToggleOnIcon color="primary"/> : <ToggleOffIcon color="action"/>}
+                                    </div>
+                                </div>
+                                <div className="menu-item pointer" onClick={() => setSettingsView('theme')}>
+                                    <span>Theme</span>
+                                    <ChevronRightIcon fontSize="small"/>   
+                                </div>
+                                <div className="menu-item pointer" onClick={() => setSettingsView('security')}>
+                                    <span><LockIcon fontSize="small"/>Security</span>
+                                    <ChevronRightIcon fontSize="small"/>
+                                </div>
+                                </>
+                            )}
 
-        {showNotificationPane && !collapsed && (
-          <div style={{
-            padding: '16px 12px',
-            borderTop: '1px solid rgba(255,255,255,0.1)',
-            overflowY: 'auto',
-            flex: 1
-          }}>
-            <div style={{ fontSize: '12px', fontWeight: '600', textTransform: 'uppercase', marginBottom: '12px', color: 'rgba(255,255,255,0.7)' }}>
-              Notifications
+                            {settingsView === 'theme' && (
+                                <div className="sub-menu-container">
+                                    <div className="menu-header" onClick={() => setSettingsView('main')}>
+                                        <ChevronLeftIcon/> <span>Theme</span>
+                                    </div>
+                                    <div className="menu-item pointer" onClick={() => setTheme('light')}>
+                                        <span>Light</span>
+                                        {theme === 'light' ? <RadioButtonCheckedIcon color="primary" fontSize="small"/> 
+                                        : <RadioButtonUncheckedIcon fontSize="small"/>}
+                                    </div>
+                                    <div className="menu-item pointer" onClick={() => setTheme('dark')}>
+                                        <span>Dark</span>
+                                         {theme === 'dark' ? <RadioButtonCheckedIcon color="primary" fontSize="small"/> 
+                                        : <RadioButtonUncheckedIcon fontSize="small"/>}
+                                    </div>
+                                </div>
+                            )}
+                                                  
+                            {settingsView === 'security' && (
+                                <div className="sub-menu-container">
+                                    <div className="menu-header" onClick={() => setSettingsView('main')}>
+                                        <ChevronLeftIcon/> <span>Security</span>
+                                    </div>
+                                    <form className="security-form" onSubmit={handlePasswordUpdate}>
+                                        <input type="password" placeholder="Old password" value={passwordData.oldPassword} onChange={(e) => setPasswordData({...passwordData, oldPassword: e.target.value})} />
+                                        <input type="password" placeholder="New password" value={passwordData.newPassword} onChange={(e) => setPasswordData({...passwordData, newPassword:e.target.value})} />
+                                        <input type="password" placeholder="Confirm password" value={passwordData.confirmPassword} onChange={(e) => setPasswordData({...passwordData,confirmPassword:e.target.value})} />
+                                        <button type="submit" className="update-btn">Update password</button>
+                                    </form>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    <span 
+                        className="nav-icon"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setShowNotifications(prev => !prev);
+                            setShowSettings(false);
+                            setShowProfileMenu(false);
+                            if (!showNotifications && unreadCount > 0) markAllAsRead();
+                        }}
+                    >
+                        <NotificationsIcon/>
+                        {unreadCount > 0 && <span className="notification-badge-small">{unreadCount}</span>}
+                    </span>
+                    
+                    {showNotifications && (
+                        <div className="notif-dropdown" onClick={(e)=> e.stopPropagation()}>
+                            <div className="dropdown-header">
+                                <span>Notifications</span>
+                                {notifications.length > 0 && (
+                                    <button className="clear-btn" onClick={() => markAllAsRead()}>
+                                        Clear All
+                                    </button>
+                                )}
+                            </div>
+                            <div className="notif-list">
+                                {notifications.length > 0 ? (
+                                    notifications.map((n) => (
+                                        <div key={n.id} className="notif-item pointer" onClick={() => {
+                                            if (!n.is_read) markAsRead(n.id);
+                                            if (n.link) navigate(n.link);
+                                            setShowNotifications(false);
+                                        }}>
+                                            <p style={{ opacity: n.is_read ? 0.6 : 1 }}>{n.title}</p>
+                                            <ChevronRightIcon fontSize="small"/>
+                                        </div>
+                                    ))
+                                ) : (
+                                    <div className="empty-notif">No new notifications</div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                    
+                    <div 
+                        className="profile-trigger"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setShowProfileMenu(prev => !prev);
+                            setShowSettings(false);
+                            setShowNotifications(false);
+                        }}
+                    >
+                        <div className="avatar-circle">
+                            <AccountCircleIcon/>
+                        </div>
+
+                        {showProfileMenu && (
+                            <div className="Profile-dropdown">
+                                <ul>
+                                    <li>
+                                        <AccountCircleIcon/>
+                                        Profile
+                                    </li>
+                                    <li onClick={handleLogout} className="logout-item">
+                                        <LogoutIcon/>
+                                        Logout
+                                    </li>
+                                </ul>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </nav>
+
+            <div className="app-body">
+                <aside className={`sidebar-container ${isCollapsed ? 'collapsed' : ''}`}>
+                    <ul className="menu-list">
+                        {navItems.map((item) => {
+                            const Icon = item.icon;
+                            const isActive = location.pathname.startsWith(item.path);
+                            return (
+                                <li 
+                                    key={item.path}
+                                    className={isActive ? 'active' : ''}
+                                    onClick={() => navigate(item.path)}
+                                    title={isCollapsed ? item.label : ''}
+                                >
+                                    <Icon/>
+                                    {!isCollapsed && <span>{item.label}</span>}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </aside>
+
+                <main className="main-content">
+                    <ErrorBoundary fallback={<div className="error-text">Failed to load content chunk!</div>}>
+                        {children}
+                    </ErrorBoundary>
+                </main>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {notifications.length > 0 ? (
-                notifications.map(n => (
-                  <div 
-                    key={n.id}
-                    onClick={() => {
-                      if (!n.is_read) markAsRead(n.id);
-                      if (n.link) navigate(n.link);
-                    }}
-                    style={{
-                      padding: '10px',
-                      borderRadius: '6px',
-                      background: n.is_read ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.15)',
-                      cursor: 'pointer',
-                      border: n.is_read ? 'none' : '1px solid rgba(255,255,255,0.3)',
-                      transition: 'all 0.2s'
-                    }}
-                    className="notification-pane-item"
-                  >
-                    <div style={{ fontSize: '13px', fontWeight: '500', marginBottom: '4px', color: 'white' }}>
-                      {n.title}
-                    </div>
-                    <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.8)', marginBottom: '4px' }}>
-                      {n.message}
-                    </div>
-                    <div style={{ fontSize: '11px', color: 'rgba(255,255,255,0.6)' }}>
-                      {new Date(n.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div style={{ fontSize: '13px', color: 'rgba(255,255,255,0.6)', textAlign: 'center', padding: '20px 0' }}>
-                  No notifications
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        <button
-          className="btn-icon"
-          style={{
-            position: 'fixed',
-            right: 'calc(100% - 12px)',
-            top: '50vh',
-            transform: 'translateY(-50%)',
-            background: 'white',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-            borderRadius: '50%',
-            width: '28px',
-            height: '28px',
-            padding: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 101,
-            cursor: 'pointer',
-            border: 'none'
-          }}
-          onClick={() => setCollapsed(!collapsed)}
-          title={collapsed ? 'Expand menu' : 'Collapse menu'}
-        >
-          {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-        </button>
-      </aside>
-
-      <main className="main-content">
-        <header className="top-bar">
-          <div className="top-bar-spacer"></div>
-          <div className="top-bar-actions">
-            <ErrorBoundary fallback={<div className="error-text">!</div>}>
-              <div className="notification-wrapper">
-                <div 
-                  className="notification-bell-container dark"
-                  onClick={() => {
-                    setShowNotificationPane(!showNotificationPane);
-                    if (!showNotificationPane && unreadCount > 0) {
-                      markAllAsRead();
-                    }
-                  }}
-                  title="Notifications"
-                  style={{ cursor: 'pointer' }}
-                >
-                  <Bell size={20} />
-                  {unreadCount > 0 && (
-                    <span className="notification-badge">{unreadCount}</span>
-                  )}
-                </div>
-              </div>
-            </ErrorBoundary>
-          </div>
-        </header>
-        <div className="content-inner">
-          {children}
         </div>
-      </main>
-    </div>
-  );
+    );
 };
 
 export default Layout;

@@ -156,39 +156,86 @@ const UserProvisioning = () => {
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
-          <button
-            className="btn btn-secondary"
-            onClick={() => document.getElementById('user-csv-import').click()}
-          >
-            <Plus size={18} />
-            Bulk Import
-          </button>
-          <input
-            type="file"
-            id="user-csv-import"
-            hidden
-            accept=".csv"
-            onChange={async (e) => {
-              const file = e.target.files[0];
-              if (!file) return;
-              
-              if (window.confirm(`Are you sure you want to import users from ${file.name}? all passwords will be set to Tickmarks@123`)) {
-                try {
+          <div className="dropdown" style={{ position: 'relative', display: 'inline-block' }}>
+            <button
+              className="btn btn-secondary"
+              onClick={() => document.getElementById('user-csv-import').click()}
+              title="CSV Format: name, email, parent_id, roles (e.g. John Doe, john@example.com, '', Member)"
+            >
+              <Plus size={18} />
+              Bulk Import (CSV)
+            </button>
+            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px', position: 'absolute', right: 0, width: '250px', textAlign: 'right' }}>
+              Format: <b>name, email, parent_id, roles</b>.<br/>
+              <i>*If no password provided, it defaults to Tickmarks@123 & emails user automatically.</i>
+            </div>
+            <input
+              type="file"
+              id="user-csv-import"
+              hidden
+              accept=".csv"
+              onChange={async (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                
+                if (window.confirm(`Are you sure you want to import users from ${file.name}? Valid rows will be created and default passwords sent.`)) {
                   setLoading(true);
-                  const { importAPI } = await import('../services/api');
-                  const response = await importAPI.users(file);
-                  alert(response.data.message);
-                  fetchUsers();
-                } catch (error) {
-                  console.error('Import failed:', error);
-                  alert('Import failed: ' + (error.response?.data?.detail || 'Unknown error'));
-                } finally {
-                  setLoading(false);
-                  e.target.value = ''; // Reset
+                  
+                  import('papaparse').then((Papa) => {
+                    Papa.parse(file, {
+                      header: true,
+                      skipEmptyLines: true,
+                      complete: async function(results) {
+                        const data = results.data;
+                        let successCount = 0;
+                        let errorCount = 0;
+
+                        if (!data || data.length === 0) {
+                          alert("CSV is empty or invalid format.");
+                          setLoading(false);
+                          return;
+                        }
+
+                        // Validate headers
+                        const headers = Object.keys(data[0]).map(k => k.trim().toLowerCase());
+                        if (!headers.includes('name') || !headers.includes('email')) {
+                          alert("CSV must contain exactly: name, email, parent_id, roles");
+                          setLoading(false);
+                          return;
+                        }
+
+                        for (const row of data) {
+                          try {
+                            const payload = {
+                              name: row.name || row.Name,
+                              email: row.email || row.Email,
+                              password: row.password || row.Password || "", // Backend defaults to Tickmarks@123
+                              parent_id: row.parent_id || row.ManagerID ? parseInt(row.parent_id || row.ManagerID) : null,
+                              roles: row.roles ? row.roles.split(',').map(r => r.trim()) : ['Member']
+                            };
+                            await usersAPI.create(payload);
+                            successCount++;
+                          } catch (err) {
+                            console.error('Failed to create user:', row.email, err);
+                            errorCount++;
+                          }
+                        }
+
+                        alert(`Bulk Import Complete!\nSuccessfully created: ${successCount}\nFailed: ${errorCount}`);
+                        setLoading(false);
+                        fetchUsers();
+                      },
+                      error: function(err) {
+                        alert("Error parsing CSV: " + err.message);
+                        setLoading(false);
+                      }
+                    });
+                  });
                 }
-              }
-            }}
-          />
+                e.target.value = ''; // Reset
+              }}
+            />
+          </div>
           <button
             className="btn btn-primary"
             onClick={() => {
