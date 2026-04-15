@@ -207,7 +207,7 @@ const UserProvisioning = () => {
     }
 
     return (
-        <div>
+        <div className="page-wrapper">
             <header className="header">
                 <div className="header-title">
                     <h2>User Provisioning</h2>

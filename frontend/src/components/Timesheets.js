@@ -204,7 +204,7 @@ const Timesheets = () => {
     });
   };
   return (
-    <div className="page-container">
+    <div className="page-wrapper">
       <header className="header">
         <div className="header-title">
           <h2>Timesheets</h2>

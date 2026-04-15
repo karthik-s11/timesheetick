@@ -163,14 +163,18 @@ const Support = () => {
     }
 
     return (
-        <div className="page-content">
-            <header className="header" style={{ marginBottom: '24px', borderRadius: '12px' }}>
+        <div className="page-wrapper">
+            <header className="header" style={{ borderRadius: '0' }}>
                 <div className="header-title">
                     <h2>Support & Feedback</h2>
                     <p>Contact our team for any assistance or feedback</p>
                 </div>
             </header>
-            {renderForm()}
+            <div className="page-content">
+                <div style={{ paddingBottom: '40px' }}>
+                    {renderForm()}
+                </div>
+            </div>
         </div>
     );
 };

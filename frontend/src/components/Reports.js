@@ -89,7 +89,7 @@ const Reports = () => {
   }
 
   return (
-    <div>
+    <div className="page-wrapper">
       <header className="header">
         <div className="header-title">
           <h2>Reports</h2>
@@ -119,6 +119,8 @@ const Reports = () => {
           </button>
         </div>
       </header>
+
+      <div className="page-content">
 
       <div className="tab-group">
         <button
@@ -248,6 +250,7 @@ const Reports = () => {
           </div>
         )}
       </div>
+    </div>
     </div>
   );
 };

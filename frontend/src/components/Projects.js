@@ -266,7 +266,7 @@ const Projects = () => {
   };
 
   return (
-    <div className="page-container">
+    <div className="page-wrapper">
       <header className="header">
         <div className="header-title">
           <h2>Projects</h2>

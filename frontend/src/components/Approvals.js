@@ -65,7 +65,7 @@ const Approvals = () => {
   }
 
   return (
-    <div>
+    <div className="page-wrapper">
       <header className="header">
         <div className="header-title">
           <h2>Approvals</h2>
