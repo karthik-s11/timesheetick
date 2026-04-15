@@ -448,6 +448,7 @@ const UserProvisioning = () => {
                 </button>
               </div>
             </form>
+          </div>
         </div>
       )}
 

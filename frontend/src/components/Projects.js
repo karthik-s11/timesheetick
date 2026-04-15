@@ -485,6 +485,7 @@ const Projects = () => {
                 <button type="submit" className="btn btn-primary">Save Project</button>
               </div>
             </form>
+          </div>
         </div>
       )}
 
