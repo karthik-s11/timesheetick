@@ -29,7 +29,8 @@ class UserBase(BaseModel):
 
 
 class UserCreate(UserBase):
-    password: Optional[str] = None  # Make password optional
+    password: Optional[str] = None
+    username: Optional[str] = None
     parent_id: Optional[int] = None
     roles: List[str] = []
 
@@ -37,6 +38,7 @@ class UserCreate(UserBase):
 class UserUpdate(BaseModel):
     name: Optional[str] = None
     email: Optional[EmailStr] = None
+    username: Optional[str] = None
     status: Optional[bool] = None
     parent_id: Optional[int] = None
 
@@ -45,6 +47,7 @@ class UserResponse(BaseModel):
     id: int
     name: str
     email: str
+    username: Optional[str] = None
     status: bool
     parent_id: Optional[int]
     manager_name: Optional[str] = None
@@ -59,6 +62,7 @@ class UserProfileResponse(BaseModel):
     id: int
     name: str
     email: str
+    username: Optional[str] = None
     status: bool
     parent_id: Optional[int]
     manager_name: Optional[str] = None
@@ -71,7 +75,7 @@ class UserProfileResponse(BaseModel):
 
 # Auth Schemas
 class LoginRequest(BaseModel):
-    email: EmailStr
+    identifier: str  # accepts email or username
     password: str
 
 
@@ -142,6 +146,8 @@ class ProjectMemberAdd(BaseModel):
 
 
 class ProjectMemberResponse(BaseModel):
+    project_id: int
+    project_name: str
     user_id: int
     user_name: str
     user_email: str
@@ -153,7 +159,8 @@ class ProjectMemberResponse(BaseModel):
 
 # Time Entry Schemas
 class TimeEntryBase(BaseModel):
-    project_id: int
+    project_id: Optional[int] = None
+    activity_type: Optional[str] = None
     work_date: date
     hours: Decimal
     notes: Optional[str] = None
@@ -165,6 +172,7 @@ class TimeEntryCreate(TimeEntryBase):
 
 class TimeEntryUpdate(BaseModel):
     project_id: Optional[int] = None
+    activity_type: Optional[str] = None
     work_date: Optional[date] = None
     hours: Optional[Decimal] = None
     notes: Optional[str] = None
@@ -179,8 +187,9 @@ class TimeEntryResponse(BaseModel):
     id: int
     user_id: int
     user_name: str
-    project_id: int
+    project_id: Optional[int]
     project_name: str
+    activity_type: Optional[str] = None
     work_date: date
     hours: Decimal
     notes: Optional[str]

@@ -10,6 +10,7 @@ class User(Base):
     id = Column(BigInteger, primary_key=True, autoincrement=True)
     name = Column(String(255), nullable=False)
     email = Column(String(255), nullable=False, unique=True, index=True)
+    username = Column(String(100), nullable=True, unique=True, index=True)
     password_hash = Column(String(255), nullable=False)
     status = Column(Boolean, nullable=False, default=True)
     parent_id = Column(BigInteger, ForeignKey("users.id"), nullable=True)
@@ -92,7 +93,8 @@ class TimeEntry(Base):
 
     id = Column(BigInteger, primary_key=True, autoincrement=True)
     user_id = Column(BigInteger, ForeignKey("users.id"), nullable=False)
-    project_id = Column(BigInteger, ForeignKey("projects.id"), nullable=False)
+    project_id = Column(BigInteger, ForeignKey("projects.id"), nullable=True)
+    activity_type = Column(String(50), nullable=True)
     work_date = Column(Date, nullable=False)
     hours = Column(DECIMAL(5, 2), nullable=False)
     notes = Column(Text, nullable=True)

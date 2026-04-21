@@ -8,7 +8,7 @@ const Login = () => {
   const { login, verifyFirstLogin, loading, error, clearError } = useAuthStore();
   const [step, setStep] = useState('LOGIN'); // 'LOGIN' or 'OTP'
   const [formData, setFormData] = useState({
-    email: '',
+    identifier: '',
     password: '',
   });
   
@@ -35,7 +35,7 @@ const Login = () => {
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     clearError();
-    const result = await login(formData.email, formData.password);
+    const result = await login(formData.identifier, formData.password);
     
     if (result === 'otp_required') {
       setStep('OTP');
@@ -95,14 +95,15 @@ const Login = () => {
         {step === 'LOGIN' ? (
           <form className="login-form" onSubmit={handleLoginSubmit}>
             <div className="form-group">
-              <label className="form-label">Email Address</label>
+              <label className="form-label">Email or Username</label>
               <input
-                type="email"
+                type="text"
                 className="form-input"
-                placeholder="Enter your email"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                placeholder="Email address or username"
+                value={formData.identifier}
+                onChange={(e) => setFormData({ ...formData, identifier: e.target.value })}
                 required
+                autoComplete="username"
               />
             </div>
 

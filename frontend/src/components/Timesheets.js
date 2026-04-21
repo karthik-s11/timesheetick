@@ -1,6 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { timeEntriesAPI, projectsAPI, usersAPI } from '../services/api';
-import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, List, AlertCircle, Edit2, X, Clock, CheckCircle2, User } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, AlertCircle, X, Clock, CheckCircle2 } from 'lucide-react';
+
+const SPECIAL_ACTIVITY_OPTIONS = [
+  { value: 'IDLE_TIME', label: 'Idle Time' },
+  { value: 'TRAINING_TIME', label: 'Training Time' },
+  { value: 'MEETING_TIME', label: 'Meeting Time' },
+  { value: 'ADMIN_WORK', label: 'Admin Work' },
+];
+
+const emptyFormData = {
+  selection: '',
+  project_id: '',
+  activity_type: '',
+  hours: '',
+  notes: '',
+  user_id: '',
+};
 
 const Timesheets = () => {
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -9,39 +25,44 @@ const Timesheets = () => {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [selectedDate, setSelectedDate] = useState(null);
-  const [viewMode, setViewMode] = useState('calendar');
   const [editingEntry, setEditingEntry] = useState(null);
-  const [formData, setFormData] = useState({ project_id: '', hours: '', notes: '', user_id: '' });
+  const [formData, setFormData] = useState(emptyFormData);
   const [isAdmin, setIsAdmin] = useState(false);
   const [users, setUsers] = useState([]);
 
-  useEffect(() => { 
-    fetchProjects(); 
+  useEffect(() => {
+    fetchProjects();
     const setupAdmin = async () => {
       const userStr = localStorage.getItem('user');
-      if (userStr) {
-        try {
-          const userObj = JSON.parse(userStr);
-          const hasAdmin = userObj.roles?.some(r => r.name === 'Admin' || r.value === 'Admin');
-          setIsAdmin(hasAdmin);
-          if (hasAdmin) {
-            const resp = await usersAPI.list({ page: 1, size: 100 });
-            setUsers(resp?.data?.data?.users || resp.data?.users || []);
-          }
-        } catch (e) {
-          console.error(e);
+      if (!userStr) return;
+
+      try {
+        const userObj = JSON.parse(userStr);
+        const hasAdmin = userObj.roles?.some(r => r.name === 'Admin' || r.value === 'Admin');
+        setIsAdmin(hasAdmin);
+        if (hasAdmin) {
+          const resp = await usersAPI.list({ page: 1, size: 100 });
+          setUsers(resp?.data?.data?.users || resp?.data?.users || []);
         }
+      } catch (error) {
+        console.error(error);
       }
     };
+
     setupAdmin();
   }, []);
-  useEffect(() => { fetchEntries(); }, [currentDate]);
+
+  useEffect(() => {
+    fetchEntries();
+  }, [currentDate]);
 
   const fetchProjects = async () => {
     try {
       const response = await projectsAPI.list();
       setProjects(response?.data?.data?.projects || []);
-    } catch (error) { console.error(error); }
+    } catch (error) {
+      console.error(error);
+    }
   };
 
   const fetchEntries = async () => {
@@ -51,17 +72,26 @@ const Timesheets = () => {
       const month = currentDate.getMonth();
       const response = await timeEntriesAPI.list({
         start_date: new Date(year, month, 1).toISOString().split('T')[0],
-        end_date: new Date(year, month + 1, 0).toISOString().split('T')[0]
+        end_date: new Date(year, month + 1, 0).toISOString().split('T')[0],
       });
       setEntries(response?.data?.data?.entries || []);
-    } catch (error) { console.error(error); }
-    finally { setLoading(false); }
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resetModal = () => {
+    setShowModal(false);
+    setEditingEntry(null);
+    setFormData(emptyFormData);
   };
 
   const isDateInCurrentWeek = (date) => {
     if (!date) return false;
     const now = new Date();
-    const dayOfWeek = now.getDay(); // 0 is Sunday
+    const dayOfWeek = now.getDay();
     const diffToMonday = now.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1);
     const monday = new Date(now.setDate(diffToMonday));
     monday.setHours(0, 0, 0, 0);
@@ -74,84 +104,91 @@ const Timesheets = () => {
     return checkDate >= monday && checkDate <= sunday;
   };
 
+  const handleSelectionChange = (value) => {
+    if (!value) {
+      setFormData(prev => ({ ...prev, selection: '', project_id: '', activity_type: '' }));
+      return;
+    }
+
+    if (value.startsWith('project:')) {
+      setFormData(prev => ({
+        ...prev,
+        selection: value,
+        project_id: value.replace('project:', ''),
+        activity_type: '',
+      }));
+      return;
+    }
+
+    setFormData(prev => ({
+      ...prev,
+      selection: value,
+      project_id: '',
+      activity_type: value.replace('activity:', ''),
+    }));
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
-    if (editingEntry) {
-      // Editing existing entry (new hours)
-      try {
-        // Validate hours
-        const hoursValue = parseFloat(formData.hours);
-        console.log('Hours validation - formData.hours:', formData.hours, 'parsed:', hoursValue);
-        
-        if (isNaN(hoursValue)) {
-          alert('Please enter valid hours');
-          return;
-        }
-        if (hoursValue < 0 || hoursValue > 24) {
-          alert('Hours must be between 0 and 24');
-          return;
-        }
 
-        const updateData = { 
-          hours: hoursValue
-        };
-        
-        // Only send notes if it has a value (not empty string)
+    const hoursValue = parseFloat(formData.hours);
+    if (Number.isNaN(hoursValue) || hoursValue <= 0 || hoursValue > 24) {
+      alert('Hours must be between 0 and 24');
+      return;
+    }
+
+    try {
+      if (editingEntry) {
+        const updateData = { hours: hoursValue };
+
         if (formData.notes && formData.notes.trim()) {
           updateData.notes = formData.notes.trim();
         }
-        
-        console.log('Project comparison - formData.project_id:', formData.project_id, 'type:', typeof formData.project_id, 
-                   'editingEntry.project_id:', editingEntry.project_id, 'type:', typeof editingEntry.project_id);
-        
-        // Only include project_id if it's different from original
-        if (formData.project_id && parseInt(formData.project_id) !== editingEntry.project_id) {
-          updateData.project_id = parseInt(formData.project_id);
-          console.log('Including project_id in update');
-        }
-        
-        console.log('Final update payload:', JSON.stringify(updateData));
-        console.log('Updating entry:', editingEntry.id, 'with data:', updateData);
-        console.log('Entry details - ID:', editingEntry.id, 'Status:', editingEntry.status, 'User ID:', editingEntry.user_id);
-        const response = await timeEntriesAPI.update(editingEntry.id, updateData);
-        console.log('Update response:', response);
-        setShowModal(false);
-        setEditingEntry(null);
-        fetchEntries();
-        setFormData({ project_id: '', hours: '', notes: '' });
-        alert('Entry resubmitted successfully!');
-      } catch (error) {
-        console.error('Update error full:', error);
-        console.error('Error response:', error.response?.data);
-        console.error('Error config:', error.config);
-        const errorMsg = error.response?.data?.detail || error.response?.data?.message || error.message || "Save failed"; 
-        alert(errorMsg);
-      }
-    } else {
-      // Creating new entry
-      const existingHours = entries
-        .filter(e => e.work_date === selectedDate)
-        .reduce((sum, entry) => sum + parseFloat(entry.hours), 0);
 
-      const totalHours = existingHours + parseFloat(formData.hours);
-      
-      // Allow any entry to be saved; total hours requirement is checked at submission
-      if (isNaN(totalHours) || totalHours <= 0) {
-        alert("Please enter valid hours.");
+        if (formData.activity_type) {
+          updateData.activity_type = formData.activity_type;
+        } else if (formData.project_id && parseInt(formData.project_id, 10) !== editingEntry.project_id) {
+          updateData.project_id = parseInt(formData.project_id, 10);
+        }
+
+        await timeEntriesAPI.update(editingEntry.id, updateData);
+        resetModal();
+        fetchEntries();
+        alert('Entry resubmitted successfully!');
         return;
       }
 
-      try {
-        const payload = { ...formData, work_date: selectedDate };
-        if (!payload.user_id) delete payload.user_id;
-        else payload.user_id = parseInt(payload.user_id, 10);
-        
-        await timeEntriesAPI.create(payload);
-        setShowModal(false);
-        fetchEntries();
-        setFormData({ project_id: '', hours: '', notes: '', user_id: '' });
-      } catch (error) { alert("Save failed"); }
+      const existingHours = entries
+        .filter(entry => entry.work_date === selectedDate)
+        .reduce((sum, entry) => sum + parseFloat(entry.hours), 0);
+      const totalHours = existingHours + hoursValue;
+      if (Number.isNaN(totalHours) || totalHours <= 0) {
+        alert('Please enter valid hours.');
+        return;
+      }
+
+      const payload = {
+        work_date: selectedDate,
+        hours: hoursValue,
+        notes: formData.notes,
+      };
+
+      if (formData.user_id) {
+        payload.user_id = parseInt(formData.user_id, 10);
+      }
+      if (formData.project_id) {
+        payload.project_id = parseInt(formData.project_id, 10);
+      }
+      if (formData.activity_type) {
+        payload.activity_type = formData.activity_type;
+      }
+
+      await timeEntriesAPI.create(payload);
+      resetModal();
+      fetchEntries();
+    } catch (error) {
+      const errorMsg = error.response?.data?.message || error.message || 'Save failed';
+      alert(errorMsg);
     }
   };
 
@@ -161,48 +198,50 @@ const Timesheets = () => {
     const firstDay = new Date(year, month, 1).getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const days = [];
-    for (let i = 0; i < firstDay; i++) days.push(null);
-    for (let i = 1; i <= daysInMonth; i++) days.push(new Date(year, month, i));
+    for (let i = 0; i < firstDay; i += 1) days.push(null);
+    for (let i = 1; i <= daysInMonth; i += 1) days.push(new Date(year, month, i));
     return days;
   };
 
-  const getDailyTotal = (date) => {
-    return entries
-      .filter(e => e.work_date === date)
-      .reduce((sum, entry) => sum + parseFloat(entry.hours), 0);
-  };
+  const getDailyTotal = (date) => (
+    entries
+      .filter(entry => entry.work_date === date)
+      .reduce((sum, entry) => sum + parseFloat(entry.hours), 0)
+  );
 
-  const getProjectsForDate = (date) => {
-    return entries.filter(e => e.work_date === date);
-  };
+  const getEntriesForDate = (date) => entries.filter(entry => entry.work_date === date);
 
-  const getRejectedEntriesForDate = (date) => {
-    return entries.filter(e => e.work_date === date && e.status === 'REJECTED');
-  };
+  const getRejectedEntriesForDate = (date) => (
+    entries.filter(entry => entry.work_date === date && entry.status === 'REJECTED')
+  );
 
   const handleDateClick = (dateStr) => {
     setSelectedDate(dateStr);
     setEditingEntry(null);
-    setFormData({ project_id: '', hours: '', notes: '' });
+    setFormData(emptyFormData);
     setShowModal(true);
   };
 
   const handleEditRejectedEntry = (entry) => {
-    console.log('Loading rejected entry for editing:', entry);
     setEditingEntry(entry);
     setFormData({
+      selection: entry.activity_type ? `activity:${entry.activity_type}` : `project:${entry.project_id}`,
       project_id: entry.project_id ? entry.project_id.toString() : '',
+      activity_type: entry.activity_type || '',
       hours: entry.hours ? entry.hours.toString() : '',
       notes: entry.notes || '',
-      user_id: ''
-    });
-    console.log('Form data set to:', {
-      project_id: entry.project_id ? entry.project_id.toString() : '',
-      hours: entry.hours ? entry.hours.toString() : '',
-      notes: entry.notes || '',
-      user_id: ''
+      user_id: '',
     });
   };
+
+  if (loading) {
+    return (
+      <div className="loading-container">
+        <div className="spinner"></div>
+      </div>
+    );
+  }
+
   return (
     <div className="page-wrapper">
       <header className="header">
@@ -226,7 +265,7 @@ const Timesheets = () => {
       <div className="page-content">
         <div className="calendar-card">
           <div className="calendar-week-days">
-            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => <div key={d} className="week-day">{d}</div>)}
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => <div key={day} className="week-day">{day}</div>)}
           </div>
           <div className="calendar-grid">
             {getDaysInMonth().map((day, idx) => {
@@ -264,61 +303,55 @@ const Timesheets = () => {
         </div>
       </div>
 
-      {/* Add Entry Drawer */}
       {showModal && (
-        <div className="premium-drawer-overlay" onClick={() => { setShowModal(false); setEditingEntry(null); }}>
+        <div className="premium-drawer-overlay" onClick={resetModal}>
           <div className="premium-drawer" onClick={e => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>{editingEntry ? 'Edit Entry' : 'Log Time'}</h3>
-              <button 
-                className="btn btn-icon" 
-                onClick={() => { setShowModal(false); setEditingEntry(null); }}
-              >
+              <button className="btn btn-icon" onClick={resetModal}>
                 <X size={24} />
               </button>
             </div>
 
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
               <div className="drawer-body">
-                {/* Visual Summary Card */}
                 <div style={{ display: 'flex', background: '#f8fafc', border: '1px solid var(--border)', borderRadius: '12px', padding: '16px', marginBottom: '24px', alignItems: 'center' }}>
-                   <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'rgba(13, 148, 136, 0.1)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <Clock size={18}/>
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column' }}>
-                         <span style={{ fontSize: '11px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Daily Total</span>
-                         <span style={{ fontSize: '16px', fontWeight: 700 }}>{getDailyTotal(selectedDate).toFixed(1)}h</span>
-                      </div>
-                   </div>
-                   <div style={{ width: '1px', height: '30px', background: 'var(--border)', margin: '0 20px' }}></div>
-                   <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: getDailyTotal(selectedDate) >= 8 ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)', color: getDailyTotal(selectedDate) >= 8 ? 'var(--success)' : 'var(--warning)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <CheckCircle2 size={18} />
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column' }}>
-                         <span style={{ fontSize: '11px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Goal (8h)</span>
-                         <span style={{ fontSize: '16px', fontWeight: 700, color: getDailyTotal(selectedDate) >= 8 ? 'var(--success)' : 'var(--warning)' }}>
-                           {(getDailyTotal(selectedDate) / 8 * 100).toFixed(0)}%
-                         </span>
-                      </div>
-                   </div>
+                  <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'rgba(13, 148, 136, 0.1)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Clock size={18} />
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                      <span style={{ fontSize: '11px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Daily Total</span>
+                      <span style={{ fontSize: '16px', fontWeight: 700 }}>{getDailyTotal(selectedDate).toFixed(1)}h</span>
+                    </div>
+                  </div>
+                  <div style={{ width: '1px', height: '30px', background: 'var(--border)', margin: '0 20px' }}></div>
+                  <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: getDailyTotal(selectedDate) >= 8 ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)', color: getDailyTotal(selectedDate) >= 8 ? 'var(--success)' : 'var(--warning)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <CheckCircle2 size={18} />
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                      <span style={{ fontSize: '11px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Goal (8h)</span>
+                      <span style={{ fontSize: '16px', fontWeight: 700, color: getDailyTotal(selectedDate) >= 8 ? 'var(--success)' : 'var(--warning)' }}>
+                        {(getDailyTotal(selectedDate) / 8 * 100).toFixed(0)}%
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
-                {/* Rejected Warning */}
                 {getRejectedEntriesForDate(selectedDate).length > 0 && !editingEntry && (
                   <div style={{ background: '#fff5f5', border: '1px solid #feb2b2', borderRadius: '12px', padding: '16px', marginBottom: '24px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#c53030', marginBottom: '12px', fontWeight: 600 }}>
-                       <AlertCircle size={18} />
-                       <span>Action Required: Revisions Needed</span>
+                      <AlertCircle size={18} />
+                      <span>Action Required: Revisions Needed</span>
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                       {getRejectedEntriesForDate(selectedDate).map(re => (
-                         <div key={re.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'white', padding: '8px 12px', borderRadius: '8px', border: '1px solid #feb2b2' }}>
-                            <span style={{ fontSize: '13px', fontWeight: 500 }}>{re.project_name}</span>
-                            <button type="button" className="btn btn-sm btn-primary" onClick={() => handleEditRejectedEntry(re)}>Fix Now</button>
-                         </div>
-                       ))}
+                      {getRejectedEntriesForDate(selectedDate).map(entry => (
+                        <div key={entry.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'white', padding: '8px 12px', borderRadius: '8px', border: '1px solid #feb2b2' }}>
+                          <span style={{ fontSize: '13px', fontWeight: 500 }}>{entry.project_name}</span>
+                          <button type="button" className="btn btn-sm btn-primary" onClick={() => handleEditRejectedEntry(entry)}>Fix Now</button>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -334,50 +367,70 @@ const Timesheets = () => {
                   {isAdmin && !editingEntry && (
                     <div className="form-group">
                       <label className="form-label">On Behalf Of</label>
-                      <select className="form-select" value={formData.user_id} onChange={e => setFormData({ ...formData, user_id: e.target.value })} style={{ background: '#f1f5f9' }}>
+                      <select className="form-select" value={formData.user_id} onChange={e => setFormData(prev => ({ ...prev, user_id: e.target.value }))} style={{ background: '#f1f5f9' }}>
                         <option value="">Myself</option>
-                        {users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                        {users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
                       </select>
                     </div>
                   )}
-                  
+
                   <div style={{ display: 'flex', gap: '16px' }}>
                     <div className="form-group" style={{ flex: 2 }}>
-                       <label className="form-label">Project</label>
-                       <select className="form-select" value={formData.project_id} onChange={e => setFormData({ ...formData, project_id: e.target.value })} disabled={editingEntry} required>
-                         <option value="">Choose project...</option>
-                         {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                       </select>
+                      <label className="form-label">Project / Activity</label>
+                      <select
+                        className="form-select"
+                        value={formData.selection}
+                        onChange={e => handleSelectionChange(e.target.value)}
+                        disabled={editingEntry}
+                        required
+                      >
+                        <option value="">Choose project or activity...</option>
+                        <optgroup label="Projects">
+                          {projects.map(project => (
+                            <option key={`project-${project.id}`} value={`project:${project.id}`}>
+                              {project.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Activities">
+                          {SPECIAL_ACTIVITY_OPTIONS.map(option => (
+                            <option key={`activity-${option.value}`} value={`activity:${option.value}`}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
                     </div>
                     <div className="form-group" style={{ flex: 1 }}>
-                       <label className="form-label">Hours</label>
-                       <input type="number" step="0.5" className="form-input" placeholder="0.0" value={formData.hours} onChange={e => setFormData({ ...formData, hours: e.target.value })} required />
+                      <label className="form-label">Hours</label>
+                      <input type="number" step="0.5" className="form-input" placeholder="0.0" value={formData.hours} onChange={e => setFormData(prev => ({ ...prev, hours: e.target.value }))} required />
                     </div>
                   </div>
 
                   <div className="form-group">
                     <label className="form-label">Activity Notes</label>
-                    <textarea 
-                      className="form-input" 
-                      placeholder={editingEntry ? "Describe your corrections..." : "What did you work on today?"} 
-                      rows="5" 
-                      value={formData.notes} 
-                      onChange={e => setFormData({ ...formData, notes: e.target.value })} 
+                    <textarea
+                      className="form-input"
+                      placeholder={editingEntry ? 'Describe your corrections...' : 'What did you work on today?'}
+                      rows="5"
+                      value={formData.notes}
+                      onChange={e => setFormData(prev => ({ ...prev, notes: e.target.value }))}
                       required
                       style={{ resize: 'none' }}
                     />
                   </div>
                 </div>
 
-                {/* Sub-Summary: Other activities */}
-                {!editingEntry && getProjectsForDate(selectedDate).filter(e => e.status !== 'REJECTED').length > 0 && (
+                {!editingEntry && getEntriesForDate(selectedDate).filter(entry => entry.status !== 'REJECTED').length > 0 && (
                   <div style={{ marginTop: '32px' }}>
-                    <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '12px' }}>Logged Today ({getDailyTotal(selectedDate).toFixed(1)}h total)</div>
+                    <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '12px' }}>
+                      Logged Today ({getDailyTotal(selectedDate).toFixed(1)}h total)
+                    </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                      {getProjectsForDate(selectedDate).filter(e => e.status !== 'REJECTED').map(e => (
-                        <div key={e.id} style={{ background: '#f1f5f9', padding: '6px 12px', borderRadius: '20px', fontSize: '12px', border: '1px solid var(--border)', display: 'flex', gap: '8px' }}>
-                          <span style={{ fontWeight: 600 }}>{e.project_name}</span>
-                          <span style={{ color: 'var(--primary)' }}>{e.hours}h</span>
+                      {getEntriesForDate(selectedDate).filter(entry => entry.status !== 'REJECTED').map(entry => (
+                        <div key={entry.id} style={{ background: '#f1f5f9', padding: '6px 12px', borderRadius: '20px', fontSize: '12px', border: '1px solid var(--border)', display: 'flex', gap: '8px' }}>
+                          <span style={{ fontWeight: 600 }}>{entry.project_name}</span>
+                          <span style={{ color: 'var(--primary)' }}>{entry.hours}h</span>
                         </div>
                       ))}
                     </div>
@@ -386,7 +439,7 @@ const Timesheets = () => {
               </div>
 
               <div className="drawer-footer">
-                <button type="button" onClick={() => { setShowModal(false); setEditingEntry(null); }} className="btn btn-secondary">
+                <button type="button" onClick={resetModal} className="btn btn-secondary">
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary">

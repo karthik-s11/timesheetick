@@ -2,6 +2,7 @@ from datetime import date, datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
+from sqlalchemy import and_, or_
 from app.core.database import get_db
 from app.api.auth import get_current_user
 from app.models.models import User, Project, ProjectMember, TimeEntry, Notification
@@ -11,6 +12,15 @@ from app.schemas.schemas import (
 from app.services.email_service import email_service
 
 router = APIRouter()
+
+SPECIAL_ACTIVITY_LABELS = {
+    "IDLE_TIME": "Idle Time",
+    "TRAINING_TIME": "Training Time",
+    "MEETING_TIME": "Meeting Time",
+    "ADMIN_WORK": "Admin Work",
+}
+
+
 def check_admin(user: User) -> bool:
     return any(role.name == "Admin" for role in user.roles)
 
@@ -19,19 +29,63 @@ def check_manager(user: User) -> bool:
     return any(role.name == "Manager" for role in user.roles)
 
 
+def normalize_activity_type(activity_type: Optional[str]) -> Optional[str]:
+    if not activity_type:
+        return None
+    normalized = activity_type.strip().upper().replace(" ", "_")
+    if normalized not in SPECIAL_ACTIVITY_LABELS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Invalid activity type. Allowed values: "
+                + ", ".join(SPECIAL_ACTIVITY_LABELS.keys())
+            ),
+        )
+    return normalized
+
+
+def format_activity_label(activity_type: Optional[str]) -> Optional[str]:
+    if not activity_type:
+        return None
+    normalized = activity_type.strip().upper().replace(" ", "_")
+    return SPECIAL_ACTIVITY_LABELS.get(normalized, normalized.replace("_", " ").title())
+
+
+def get_entry_label(entry: TimeEntry, db: Session) -> tuple[Optional[int], str, Optional[str]]:
+    activity_type = entry.activity_type.strip().upper().replace(" ", "_") if entry.activity_type else None
+    if activity_type:
+        return None, format_activity_label(activity_type), activity_type
+
+    project = db.query(Project).filter(Project.id == entry.project_id).first()
+    return entry.project_id, project.name if project else "Unknown", None
+
+
+def get_activity_approver(entry: TimeEntry, db: Session) -> Optional[User]:
+    if entry.project_id:
+        project = db.query(Project).filter(Project.id == entry.project_id).first()
+        if project and project.manager_id:
+            return db.query(User).filter(User.id == project.manager_id).first()
+
+    owner = db.query(User).filter(User.id == entry.user_id).first()
+    if owner and owner.parent_id:
+        return db.query(User).filter(User.id == owner.parent_id).first()
+    return None
+
+
 def build_entry_response(entry: TimeEntry, db: Session) -> dict:
     user = db.query(User).filter(User.id == entry.user_id).first()
-    project = db.query(Project).filter(Project.id == entry.project_id).first()
     approver = None
     if entry.approved_by_id:
         approver = db.query(User).filter(User.id == entry.approved_by_id).first()
+    project_id, project_name, activity_type = get_entry_label(entry, db)
     
     return {
         "id": entry.id,
         "user_id": entry.user_id,
         "user_name": user.name if user else "Unknown",
-        "project_id": entry.project_id,
-        "project_name": project.name if project else "Unknown",
+        "project_id": project_id,
+        "project_name": project_name,
+        "activity_type": activity_type,
         "work_date": entry.work_date.isoformat(),
         "hours": float(entry.hours),
         "notes": entry.notes,
@@ -116,30 +170,46 @@ async def create_time_entry(
             )
         target_user_id = request.user_id
 
-    # Check if user is member of the project
-    member = db.query(ProjectMember).filter(
-        ProjectMember.project_id == request.project_id,
-        ProjectMember.user_id == target_user_id
-    ).first()
-    
-    if not member and not check_admin(current_user):
+    normalized_activity_type = normalize_activity_type(request.activity_type)
+    if not request.project_id and not normalized_activity_type:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You are not assigned to this project"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Either project_id or activity_type is required"
         )
+    if request.project_id and normalized_activity_type:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide either project_id or activity_type, not both"
+        )
+
+    if request.project_id:
+        member = db.query(ProjectMember).filter(
+            ProjectMember.project_id == request.project_id,
+            ProjectMember.user_id == target_user_id
+        ).first()
+        
+        if not member and not check_admin(current_user):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You are not assigned to this project"
+            )
     
     # Check for duplicate entry
-    existing = db.query(TimeEntry).filter(
+    duplicate_query = db.query(TimeEntry).filter(
         TimeEntry.user_id == target_user_id,
-        TimeEntry.project_id == request.project_id,
         TimeEntry.work_date == request.work_date
-    ).first()
+    )
+    if request.project_id:
+        duplicate_query = duplicate_query.filter(TimeEntry.project_id == request.project_id)
+    else:
+        duplicate_query = duplicate_query.filter(TimeEntry.activity_type == normalized_activity_type)
+    existing = duplicate_query.first()
     
     if existing:
         return {
             "status": "error",
             "statusCode": 400,
-            "message": "Time entry already exists for this date and project",
+            "message": "Time entry already exists for this date and selection",
             "data": None,
             "errors": ["Duplicate entry"]
         }
@@ -152,6 +222,7 @@ async def create_time_entry(
     entry = TimeEntry(
         user_id=target_user_id,
         project_id=request.project_id,
+        activity_type=normalized_activity_type,
         work_date=request.work_date,
         hours=request.hours,
         notes=request.notes,
@@ -165,20 +236,18 @@ async def create_time_entry(
 
     # Project Manager Submission Alert ONLY if PENDING
     if status_val == "PENDING":
-        project = db.query(Project).get(entry.project_id)
-        if project and project.manager_id:
-            pm = db.query(User).get(project.manager_id)
-            if pm:
-                try:
-                    await email_service.send_timesheet_submission_notification(
-                        manager_email=pm.email,
-                        manager_name=pm.name,
-                        employee_name=current_user.name,
-                        project_name=project.name,
-                        total_hours=float(entry.hours)
-                    )
-                except Exception as e:
-                    print(f"Failed to send submission email: {e}")
+        approver = get_activity_approver(entry, db)
+        if approver:
+            try:
+                await email_service.send_timesheet_submission_notification(
+                    manager_email=approver.email,
+                    manager_name=approver.name,
+                    employee_name=current_user.name,
+                    project_name=build_entry_response(entry, db)["project_name"],
+                    total_hours=float(entry.hours)
+                )
+            except Exception as e:
+                print(f"Failed to send submission email: {e}")
     
     return {
         "status": "success",
@@ -233,8 +302,8 @@ async def update_time_entry(
                 detail="Time entry not found"
             )
         
-        # Only owner can update
-        if entry.user_id != current_user.id:
+        # Owners can update their own entries; admins can update any entry.
+        if entry.user_id != current_user.id and not check_admin(current_user):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access denied"
@@ -265,6 +334,20 @@ async def update_time_entry(
                     detail=f"Invalid hours value: {str(e)}"
                 )
         
+        if request.project_id is not None or request.activity_type is not None:
+            normalized_activity_type = normalize_activity_type(request.activity_type)
+            if request.project_id and normalized_activity_type:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Provide either project_id or activity_type, not both"
+                )
+
+            if request.project_id is None and normalized_activity_type is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Either project_id or activity_type is required"
+                )
+
         if request.project_id is not None:
             # Verify project exists
             project = db.query(Project).filter(Project.id == request.project_id).first()
@@ -273,7 +356,22 @@ async def update_time_entry(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Invalid project ID"
                 )
+
+            if not check_admin(current_user):
+                member = db.query(ProjectMember).filter(
+                    ProjectMember.project_id == request.project_id,
+                    ProjectMember.user_id == entry.user_id
+                ).first()
+                if not member:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="You are not assigned to this project"
+                    )
             entry.project_id = request.project_id
+            entry.activity_type = None
+        elif request.activity_type is not None:
+            entry.project_id = None
+            entry.activity_type = normalize_activity_type(request.activity_type)
         
         if request.work_date is not None:
             entry.work_date = request.work_date
@@ -362,20 +460,22 @@ async def approve_time_entry(
             detail="Time entry not found"
         )
     
-    # Get project to check if user is manager
-    project = db.query(Project).filter(Project.id == entry.project_id).first()
-    if not project:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found"
-        )
-    
-    # Check if user can approve (admin or project manager)
-    if not check_admin(current_user) and project.manager_id != current_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only admin or project manager can approve entries"
-        )
+    project = db.query(Project).filter(Project.id == entry.project_id).first() if entry.project_id else None
+    owner = db.query(User).filter(User.id == entry.user_id).first()
+
+    if project:
+        if not check_admin(current_user) and project.manager_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only admin or project manager can approve entries"
+            )
+    else:
+        owner_manager_id = owner.parent_id if owner else None
+        if not check_admin(current_user) and owner_manager_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only admin or the employee's manager can approve activity entries"
+            )
     
     if entry.status != "PENDING":
         raise HTTPException(
@@ -409,14 +509,10 @@ async def approve_time_entry(
                 status=entry.status,
                 entry_id=entry.id,
                 hours=float(entry.hours),
-                project_name=project.name
+                project_name=build_entry_response(entry, db)["project_name"]
             )
         except Exception as e:
             print(f"Failed to send status notification email: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid status. Must be APPROVED or REJECTED"
-        )
     
     db.commit()
     db.refresh(entry)
@@ -510,7 +606,7 @@ async def resubmit_time_entry(
 
 @router.get("/pending/approvals")
 async def get_pending_approvals(
-    status: str = Query("PENDING"),
+    entry_status: str = Query("PENDING", alias="status"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -529,7 +625,7 @@ async def get_pending_approvals(
     project_ids = [p.id for p in managed_projects]
     
     # Filter by status (unless 'ALL' is requested)
-    status_filter = [status] if status != "ALL" else ["PENDING", "APPROVED", "REJECTED"]
+    status_filter = [entry_status] if entry_status != "ALL" else ["PENDING", "APPROVED", "REJECTED"]
     
     if check_admin(current_user):
         # Admin can see all entries matching status
@@ -537,10 +633,18 @@ async def get_pending_approvals(
             TimeEntry.status.in_(status_filter)
         ).all()
     else:
-        # Manager can only see entries for their projects matching status
+        team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
+        team_member_ids = [member_id for (member_id,) in team_member_ids]
+
         entries = db.query(TimeEntry).filter(
             TimeEntry.status.in_(status_filter),
-            TimeEntry.project_id.in_(project_ids)
+            or_(
+                TimeEntry.project_id.in_(project_ids),
+                and_(
+                    TimeEntry.activity_type.isnot(None),
+                    TimeEntry.user_id.in_(team_member_ids or [-1])
+                )
+            )
         ).all()
     
     return {

@@ -1,13 +1,14 @@
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from app.api import auth, users, projects, time_entries, reports, notifications
-from app.core.database import engine, Base
+
+from app.api import auth, notifications, projects, reports, time_entries, users
+from app.core.database import Base, engine
+from app.core.responses import api_response, error_response
 
 app = FastAPI(title="TimeTracker API")
 
-# CORS configuration - specific origins to prevent browser blocking
 origins = [
     "https://timesheetick.vercel.app",
     "https://ticksheet-app.netlify.app",
@@ -27,19 +28,58 @@ app.add_middleware(
     max_age=600,
 )
 
-# Custom handler to force 422 errors into your specific format
+
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request, exc: RequestValidationError):
+    validation_errors = []
+    for err in exc.errors():
+        location = " -> ".join(str(part) for part in err.get("loc", []))
+        message = err.get("msg", "Invalid input")
+        validation_errors.append(f"{location}: {message}" if location else message)
+
     return JSONResponse(
         status_code=422,
-        content={
-            "status": "error",
-            "statusCode": 422,
-            "message": "Validation Error",
-            "data": None,
-            "errors": exc.errors()
-        },
+        content=api_response(
+            status="error",
+            status_code=422,
+            message="Validation Error",
+            data=None,
+            errors=validation_errors,
+        ),
     )
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request, exc: HTTPException):
+    detail = exc.detail
+    if isinstance(detail, list):
+        errors = detail
+        message = str(detail[0]) if detail else "Request failed"
+    else:
+        message = str(detail)
+        errors = [message]
+
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=error_response(
+            message,
+            status_code=exc.status_code,
+            errors=errors,
+        ),
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request, exc: Exception):
+    return JSONResponse(
+        status_code=500,
+        content=error_response(
+            "Internal server error",
+            status_code=500,
+            errors=[str(exc)],
+        ),
+    )
+
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(users.router, prefix="/api/users", tags=["Users"])
@@ -48,70 +88,94 @@ app.include_router(time_entries.router, prefix="/api/time-entries", tags=["Time 
 app.include_router(reports.router, prefix="/api/reports", tags=["Reports"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["Notifications"])
 
+
 @app.on_event("startup")
 async def startup_event():
-    """Initialize database on startup (non-blocking)"""
     try:
-        print("🚀 Starting TimeTracker API...")
-        print(f"📊 Environment: {__import__('app.core.config', fromlist=['settings']).settings.ENVIRONMENT}")
-        
+        print("Starting TimeTracker API...")
+        print(
+            f"Environment: "
+            f"{__import__('app.core.config', fromlist=['settings']).settings.ENVIRONMENT}"
+        )
+
         if engine:
-            # Create all tables defined in models
             Base.metadata.create_all(bind=engine)
-            print("✓ Database tables initialized")
-            
-            # Ensure critical columns exist (for migrations)
-            from sqlalchemy import text, inspect
-            
+            print("Database tables initialized")
+
+            from sqlalchemy import inspect, text
+
             with engine.begin() as connection:
-                # Check if columns exist before adding them
                 inspector = inspect(engine)
-                columns = [col['name'] for col in inspector.get_columns('users')]
-                
-                if 'password_reset_token' not in columns:
+                user_columns = [col["name"] for col in inspector.get_columns("users")]
+
+                if "password_reset_token" not in user_columns:
                     try:
-                        connection.execute(text(
-                            "ALTER TABLE users ADD COLUMN password_reset_token VARCHAR(255)"
-                        ))
-                        print("✓ Added password_reset_token column")
-                    except Exception as e:
-                        print(f"⚠ password_reset_token column: {str(e)}")
-                
-                if 'password_reset_token_expires' not in columns:
+                        connection.execute(
+                            text("ALTER TABLE users ADD COLUMN password_reset_token VARCHAR(255)")
+                        )
+                        print("Added password_reset_token column")
+                    except Exception as exc:
+                        print(f"password_reset_token column: {exc}")
+
+                if "password_reset_token_expires" not in user_columns:
                     try:
-                        connection.execute(text(
-                            "ALTER TABLE users ADD COLUMN password_reset_token_expires TIMESTAMP"
-                        ))
-                        print("✓ Added password_reset_token_expires column")
-                    except Exception as e:
-                        print(f"⚠ password_reset_token_expires column: {str(e)}")
+                        connection.execute(
+                            text(
+                                "ALTER TABLE users ADD COLUMN password_reset_token_expires TIMESTAMP"
+                            )
+                        )
+                        print("Added password_reset_token_expires column")
+                    except Exception as exc:
+                        print(f"password_reset_token_expires column: {exc}")
+
+                time_entry_columns = [
+                    col["name"] for col in inspector.get_columns("time_entries")
+                ]
+
+                if "activity_type" not in time_entry_columns:
+                    try:
+                        connection.execute(
+                            text("ALTER TABLE time_entries ADD COLUMN activity_type VARCHAR(50)")
+                        )
+                        print("Added activity_type column")
+                    except Exception as exc:
+                        print(f"activity_type column: {exc}")
+
+                try:
+                    connection.execute(
+                        text("ALTER TABLE time_entries ALTER COLUMN project_id DROP NOT NULL")
+                    )
+                    print("Updated time_entries.project_id to allow null values")
+                except Exception as exc:
+                    print(f"project_id nullable update: {exc}")
         else:
-            print("⚠ Skipping database initialization - engine not available")
-        
-        print("✓ API startup completed successfully")
-    except Exception as e:
-        print(f"✗ Database initialization error during startup: {str(e)}")
-        # Don't crash the app, just log the error
+            print("Skipping database initialization - engine not available")
+
+        print("API startup completed successfully")
+    except Exception as exc:
+        print(f"Database initialization error during startup: {exc}")
         import traceback
+
         traceback.print_exc()
+
 
 @app.on_event("shutdown")
 async def shutdown_event():
-    """Cleanup on shutdown"""
-    print("🛑 Shutting down TimeTracker API...")
+    print("Shutting down TimeTracker API...")
+
 
 @app.get("/")
 def read_root():
     return {"status": "online", "message": "TimeTracker API"}
 
-# Health check endpoint
+
 @app.get("/health")
 def health_check():
-    from app.core.database import engine
-    db_status = "healthy" if engine else "not_configured"
+    from app.core.database import engine as db_engine
+
+    db_status = "healthy" if db_engine else "not_configured"
     return {
         "status": "healthy",
         "message": "API is running",
-        "database": db_status
+        "database": db_status,
     }
-

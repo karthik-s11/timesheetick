@@ -16,6 +16,7 @@ import Reports from './components/Reports';
 import UserProvisioning from './components/UserProvisioning';
 import Layout from './components/Layout';
 import Support from './components/Support';
+import Profile from './components/Profile';
 import ErrorBoundary from './components/ErrorBoundary';
 
 const pageVariants = {
@@ -78,6 +79,7 @@ const AnimatedRoutes = ({ isAuthenticated }) => {
                     <Route path="/projects" element={<ErrorBoundary><AnimatedPage><Projects /></AnimatedPage></ErrorBoundary>} />
                     <Route path="/reports" element={<ErrorBoundary><AnimatedPage><Reports /></AnimatedPage></ErrorBoundary>} />
                     <Route path="/users" element={<ErrorBoundary><AnimatedPage><UserProvisioning /></AnimatedPage></ErrorBoundary>} />
+                    <Route path="/profile" element={<ErrorBoundary><AnimatedPage><Profile /></AnimatedPage></ErrorBoundary>} />
                   </Routes>
                 </AnimatePresence>
               </Layout>

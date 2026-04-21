@@ -7,6 +7,7 @@ from app.core.database import get_db
 from app.api.auth import get_current_user
 from app.models.models import User, Project, ProjectMember, TimeEntry
 from decimal import Decimal
+from app.api.time_entries import SPECIAL_ACTIVITY_LABELS
 
 router = APIRouter()
 def check_admin(user: User) -> bool:
@@ -15,6 +16,29 @@ def check_admin(user: User) -> bool:
 
 def check_manager(user: User) -> bool:
     return any(role.name == "Manager" for role in user.roles)
+
+
+def get_entry_report_identity(entry: TimeEntry, db: Session) -> dict:
+    if entry.activity_type:
+        activity_type = entry.activity_type.strip().upper()
+        return {
+            "project_id": None,
+            "project_name": SPECIAL_ACTIVITY_LABELS.get(activity_type, activity_type.replace("_", " ").title()),
+            "client": "Internal",
+            "reporting_area": "Non Project",
+            "group_key": f"activity:{activity_type}",
+            "activity_type": activity_type,
+        }
+
+    project = db.query(Project).filter(Project.id == entry.project_id).first()
+    return {
+        "project_id": entry.project_id,
+        "project_name": project.name if project else "Unknown",
+        "client": project.client if project else "Unknown",
+        "reporting_area": project.reporting_area if project else None,
+        "group_key": f"project:{entry.project_id}",
+        "activity_type": None,
+    }
 
 
 @router.get("/summary")
@@ -71,28 +95,30 @@ async def get_report_summary(
     # Group by project
     project_summary = {}
     for entry in entries:
-        if entry.project_id not in project_summary:
-            project = db.query(Project).filter(Project.id == entry.project_id).first()
-            project_summary[entry.project_id] = {
-                "project_id": entry.project_id,
-                "project_name": project.name if project else "Unknown",
-                "client": project.client if project else "Unknown",
-                "reporting_area": project.reporting_area if project else None,
+        identity = get_entry_report_identity(entry, db)
+        group_key = identity["group_key"]
+        if group_key not in project_summary:
+            project_summary[group_key] = {
+                "project_id": identity["project_id"],
+                "project_name": identity["project_name"],
+                "client": identity["client"],
+                "reporting_area": identity["reporting_area"],
+                "activity_type": identity["activity_type"],
                 "total_hours": Decimal(0),
                 "user_hours": {}
             }
         
-        project_summary[entry.project_id]["total_hours"] += entry.hours
+        project_summary[group_key]["total_hours"] += entry.hours
         
-        if entry.user_id not in project_summary[entry.project_id]["user_hours"]:
+        if entry.user_id not in project_summary[group_key]["user_hours"]:
             user = db.query(User).filter(User.id == entry.user_id).first()
-            project_summary[entry.project_id]["user_hours"][entry.user_id] = {
+            project_summary[group_key]["user_hours"][entry.user_id] = {
                 "user_id": entry.user_id,
                 "user_name": user.name if user else "Unknown",
                 "hours": Decimal(0)
             }
         
-        project_summary[entry.project_id]["user_hours"][entry.user_id]["hours"] += entry.hours
+        project_summary[group_key]["user_hours"][entry.user_id]["hours"] += entry.hours
     
     # Convert user_hours to list
     result = []
@@ -177,13 +203,14 @@ async def get_daily_report(
         daily_summary[date_str]["total_hours"] += entry.hours
         
         user = db.query(User).filter(User.id == entry.user_id).first()
-        project = db.query(Project).filter(Project.id == entry.project_id).first()
+        identity = get_entry_report_identity(entry, db)
         approver = db.query(User).filter(User.id == entry.approved_by_id).first() if entry.approved_by_id else None
         
         daily_summary[date_str]["entries"].append({
             "id": entry.id,
             "user_name": user.name if user else "Unknown",
-            "project_name": project.name if project else "Unknown",
+            "project_name": identity["project_name"],
+            "activity_type": identity["activity_type"],
             "hours": float(entry.hours),
             "status": entry.status,
             "notes": entry.notes,
@@ -252,7 +279,14 @@ async def get_report_by_area(
     # Group by reporting area
     area_summary = {}
     for entry in entries:
-        area = project_areas.get(entry.project_id, "Other")
+        if entry.activity_type:
+            identity = get_entry_report_identity(entry, db)
+            area = identity["reporting_area"]
+            group_key = identity["group_key"]
+        else:
+            area = project_areas.get(entry.project_id, "Other")
+            identity = get_entry_report_identity(entry, db)
+            group_key = identity["group_key"]
         if area is None:
             area = "Other"
         
@@ -265,15 +299,15 @@ async def get_report_by_area(
         
         area_summary[area]["total_hours"] += entry.hours
         
-        if entry.project_id not in area_summary[area]["projects"]:
-            project = db.query(Project).filter(Project.id == entry.project_id).first()
-            area_summary[area]["projects"][entry.project_id] = {
-                "project_id": entry.project_id,
-                "project_name": project.name if project else "Unknown",
+        if group_key not in area_summary[area]["projects"]:
+            area_summary[area]["projects"][group_key] = {
+                "project_id": identity["project_id"],
+                "project_name": identity["project_name"],
+                "activity_type": identity["activity_type"],
                 "hours": Decimal(0)
             }
         
-        area_summary[area]["projects"][entry.project_id]["hours"] += entry.hours
+        area_summary[area]["projects"][group_key]["hours"] += entry.hours
     
     # Convert projects to list
     result = []
@@ -335,15 +369,17 @@ async def get_user_report(
     # Group by project
     project_hours = {}
     for entry in entries:
-        if entry.project_id not in project_hours:
-            project = db.query(Project).filter(Project.id == entry.project_id).first()
-            project_hours[entry.project_id] = {
-                "project_id": entry.project_id,
-                "project_name": project.name if project else "Unknown",
-                "client": project.client if project else "Unknown",
+        identity = get_entry_report_identity(entry, db)
+        group_key = identity["group_key"]
+        if group_key not in project_hours:
+            project_hours[group_key] = {
+                "project_id": identity["project_id"],
+                "project_name": identity["project_name"],
+                "activity_type": identity["activity_type"],
+                "client": identity["client"],
                 "hours": Decimal(0)
             }
-        project_hours[entry.project_id]["hours"] += entry.hours
+        project_hours[group_key]["hours"] += entry.hours
     
     return {
         "status": "success",

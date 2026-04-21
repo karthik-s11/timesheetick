@@ -1,0 +1,15 @@
+name,email,username,parent_id,roles
+Arjun Sharma,arjun.sharma@company.com,GTH-001,,Admin
+Priya Nair,priya.nair@company.com,GTH-002,GTH-001,Manager
+Rohit Mehta,rohit.mehta@company.com,GTH-003,GTH-001,Manager
+Sneha Iyer,sneha.iyer@company.com,GTH-004,GTH-001,Manager
+Karthik Rajan,karthik.rajan@company.com,GTH-005,GTH-002,Member
+Ananya Pillai,ananya.pillai@company.com,GTH-006,GTH-002,Member
+Deepak Verma,deepak.verma@company.com,GTH-007,GTH-002,Member
+Kavitha Reddy,kavitha.reddy@company.com,GTH-008,GTH-003,Member
+Suresh Babu,suresh.babu@company.com,GTH-009,GTH-003,Member
+Lakshmi Menon,lakshmi.menon@company.com,GTH-010,GTH-003,Member
+Vivek Srinivas,vivek.srinivas@company.com,GTH-011,GTH-004,Member
+Radhika Krishnan,radhika.krishnan@company.com,GTH-012,GTH-004,Member
+Arun Kumar,arun.kumar@company.com,GTH-013,GTH-004,Member
+Meena Venkat,meena.venkat@company.com,GTH-014,GTH-004,Member

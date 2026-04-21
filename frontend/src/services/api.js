@@ -38,8 +38,8 @@ api.interceptors.response.use(
 // Auth API
 export const authAPI = {
   // Corrected path and data mapping
-  login: async (email, password) => {
-    const response = await api.post('/auth/login', { email, password });
+  login: async (identifier, password) => {
+    const response = await api.post('/auth/login', { identifier, password });
     return response; 
   },
   register: (data) => api.post('/auth/register', data),
@@ -63,6 +63,8 @@ export const usersAPI = {
   getManagers: () => api.get('/users/managers/list'),
   resetPassword: (id, newPassword) => api.post(`/users/${id}/reset-password`, { new_password: newPassword }),
   updateMyPassword: (data) => api.post('/users/me/password', data),
+  getMyProfile: () => api.get('/users/me'),
+  updateMyUsername: (username) => api.patch(`/users/me/username?username=${encodeURIComponent(username)}`),
 };
 
 // Projects API

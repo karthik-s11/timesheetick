@@ -262,7 +262,7 @@ const Layout = ({ children }) => {
                         {showProfileMenu && (
                             <div className="Profile-dropdown">
                                 <ul>
-                                    <li>
+                                    <li onClick={() => { navigate('/profile'); setShowProfileMenu(false); }} style={{ cursor: 'pointer' }}>
                                         <AccountCircleIcon/>
                                         Profile
                                     </li>

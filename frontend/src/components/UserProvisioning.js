@@ -361,7 +361,7 @@ const UserProvisioning = () => {
               </button>
             </div>
             
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
               <div className="drawer-body">
                 <div className="form-group">
                   <label className="form-label">Full Name</label>
@@ -384,6 +384,17 @@ const UserProvisioning = () => {
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     required
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Username <span style={{ color: 'var(--text-secondary)', fontWeight: 400, fontSize: '12px' }}>(auto-generated if blank)</span></label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="e.g. GTH-001 or john.doe"
+                    value={formData.username || ''}
+                    onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                   />
                 </div>
 

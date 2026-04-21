@@ -7,6 +7,7 @@ from app.models.models import User, Role, UserRole, Notification
 from app.schemas.schemas import (
     UserCreate, UserUpdate, UserResponse, APIResponse, RoleValueResponse
 )
+from app.core.responses import success_response
 
 router = APIRouter()
 def check_admin_or_manager(user: User) -> bool:
@@ -30,6 +31,7 @@ def build_user_response(user: User, db: Session) -> dict:
         "id": user.id,
         "name": user.name,
         "email": user.email,
+        "username": user.username,
         "status": user.status,
         "parent_id": user.parent_id,
         "manager_name": manager_name,
@@ -50,6 +52,23 @@ async def get_current_user_info(
         "data": build_user_response(current_user, db),
         "errors": []
     }
+
+
+@router.patch("/me/username")
+async def update_my_username(
+    username: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    new_username = username.strip().lower().replace(' ', '')
+    existing = db.query(User).filter(User.username == new_username).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Username already taken")
+    
+    current_user.username = new_username
+    db.commit()
+    db.refresh(current_user)
+    return success_response("Username updated")
 
 
 @router.get("")
@@ -129,6 +148,20 @@ async def create_user(
     db.add(user)
     db.commit()
     db.refresh(user)
+
+    # Auto-generate username: first 4 chars of email prefix + user ID
+    if hasattr(request, 'username') and request.username:
+        # Use provided username if given (e.g., from Greythr CSV)
+        provided = request.username.strip().lower().replace(' ', '')
+        # Check uniqueness
+        existing_uname = db.query(User).filter(User.username == provided, User.id != user.id).first()
+        user.username = provided if not existing_uname else f"{provided}{user.id}"
+    else:
+        email_prefix = request.email.split('@')[0][:4].lower()
+        user.username = f"{email_prefix}{user.id}"
+    db.commit()
+    db.refresh(user)
+
     
     # Assign roles
     for role_name in request.roles:
@@ -457,4 +490,4 @@ async def update_my_password(
         
     current_user.password_hash = hash_password(request.new_password)
     db.commit()
-    return {"status": "success", "message": "Password updated successfully"}
+    return success_response("Password updated successfully")

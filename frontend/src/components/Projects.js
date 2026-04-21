@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { projectsAPI, usersAPI } from '../services/api';
+import { projectsAPI, usersAPI, importAPI } from '../services/api';
 import useAuthStore from '../stores/authStore';
 import { Plus, Edit2, Trash2, X, Search, FolderPlus } from 'lucide-react';
 
@@ -34,57 +34,26 @@ const Projects = () => {
 
     setLoading(true);
     setShowBulkModal(false);
+    try {
+      const response = await importAPI.projects(file);
+      const payload = response?.data?.data || {};
+      const successCount = payload.success_count || 0;
+      const failureCount = payload.failure_count || 0;
+      const importErrors = response?.data?.errors || [];
 
-    import('papaparse').then((Papa) => {
-      Papa.parse(file, {
-        header: true,
-        skipEmptyLines: true,
-        complete: async function(results) {
-          const data = results.data;
-          let successCount = 0;
-          let errorCount = 0;
+      let message = `Bulk Import Complete!\nSuccessfully created: ${successCount}\nFailed: ${failureCount}`;
+      if (importErrors.length > 0) {
+        message += `\n\nSample errors:\n${importErrors.slice(0, 5).join('\n')}`;
+      }
 
-          if (!data || data.length === 0) {
-            alert("CSV is empty or invalid format.");
-            setLoading(false);
-            return;
-          }
-
-          const headers = Object.keys(data[0]).map(k => k.trim().toLowerCase());
-          if (!headers.includes('name')) {
-            alert("CSV must contain at least a 'name' column.");
-            setLoading(false);
-            return;
-          }
-
-          for (const row of data) {
-            try {
-              const payload = {
-                name: (row.name || row.Name || "").trim(),
-                client: (row.client || row.Client || "").trim(),
-                reporting_area: (row.reporting_area || row.ReportingArea || "").trim(),
-                manager_id: row.manager_id ? parseInt(row.manager_id) : (isAdmin ? null : user?.id)
-              };
-              if (!payload.name) continue;
-              await projectsAPI.create(payload);
-              successCount++;
-            } catch (err) {
-              console.error('Failed to create project:', row.name, err);
-              errorCount++;
-            }
-          }
-
-          alert(`Bulk Import Complete!\nSuccessfully created: ${successCount}\nFailed: ${errorCount}`);
-          setLoading(false);
-          fetchProjects();
-        },
-        error: function(err) {
-          alert("Error parsing CSV: " + err.message);
-          setLoading(false);
-        }
-      });
-    });
-    e.target.value = '';
+      alert(message);
+      fetchProjects();
+    } catch (error) {
+      const errorMessage = error.response?.data?.message || error.message || 'Project import failed';
+      alert(errorMessage);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const fetchProjects = async () => {
@@ -546,8 +515,8 @@ const Projects = () => {
                 <p style={{ fontWeight: 700, marginBottom: '12px', color: 'var(--secondary)', fontSize: '15px' }}>CSV Requirements</p>
                 <ul style={{ fontSize: '13px', color: 'var(--text-secondary)', paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <li><b>name</b> column is <b>mandatory</b></li>
-                  <li>Optional: <b>client, reporting_area, manager_id</b></li>
-                  <li>Default manager: <b>Current User</b> (if omitted)</li>
+                  <li>Optional: <b>client, reporting_area, manager_id, manager_email, manager_username, manager_name, status</b></li>
+                  <li>Default values: <b>client = Internal</b>, <b>manager = Current User</b></li>
                   <li>File size limit: <b>2MB</b></li>
                 </ul>
               </div>

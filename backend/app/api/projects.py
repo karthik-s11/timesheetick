@@ -6,6 +6,7 @@ from app.api.auth import get_current_user
 from app.models.models import User, Role, Project, ProjectMember, TimeEntry
 from app.schemas.schemas import ProjectCreate, ProjectUpdate, ProjectMemberAdd
 from app.services.email_service import email_service
+from app.core.responses import api_response, success_response
 
 router = APIRouter()
 def check_admin(user: User) -> bool:
@@ -37,6 +38,54 @@ def build_project_response(project: Project, db: Session) -> dict:
         "reporting_area": project.reporting_area,
         "created_at": project.created_at.isoformat()
     }
+
+
+def normalize_csv_row(row: dict) -> dict:
+    normalized = {}
+    for key, value in row.items():
+        if key is None:
+            continue
+        normalized_key = key.strip().lower().replace(" ", "_")
+        normalized[normalized_key] = value.strip() if isinstance(value, str) else value
+    return normalized
+
+
+def resolve_project_manager_id(row: dict, current_user: User, db: Session) -> int:
+    manager_id_raw = row.get("manager_id")
+    manager_email = row.get("manager_email")
+    manager_username = row.get("manager_username")
+    manager_name = row.get("manager_name")
+
+    if manager_id_raw:
+        try:
+            manager_id = int(manager_id_raw)
+        except ValueError as exc:
+            raise ValueError(f"Invalid manager_id '{manager_id_raw}'") from exc
+
+        manager = db.query(User).filter(User.id == manager_id).first()
+        if not manager:
+            raise ValueError(f"Manager not found for manager_id '{manager_id_raw}'")
+        return manager.id
+
+    if manager_email:
+        manager = db.query(User).filter(User.email == manager_email).first()
+        if not manager:
+            raise ValueError(f"Manager not found for manager_email '{manager_email}'")
+        return manager.id
+
+    if manager_username:
+        manager = db.query(User).filter(User.username == manager_username).first()
+        if not manager:
+            raise ValueError(f"Manager not found for manager_username '{manager_username}'")
+        return manager.id
+
+    if manager_name:
+        manager = db.query(User).filter(User.name == manager_name).first()
+        if not manager:
+            raise ValueError(f"Manager not found for manager_name '{manager_name}'")
+        return manager.id
+
+    return current_user.id
 
 
 @router.get("")
@@ -256,19 +305,15 @@ async def list_project_members(
         user = db.query(User).filter(User.id == m.user_id).first()
         if user:
             result.append({
+                "project_id": project.id,
+                "project_name": project.name,
                 "user_id": user.id,
                 "user_name": user.name,
                 "user_email": user.email,
                 "bill_rate": float(m.bill_rate) if m.bill_rate else None
             })
-    
-    return {
-        "status": "success",
-        "statusCode": 200,
-        "message": "Project members retrieved successfully",
-        "data": result,
-        "errors": []
-    }
+
+    return success_response("Project members retrieved successfully", result)
 
 
 @router.post("/{project_id}/members")
@@ -403,8 +448,29 @@ async def import_projects(
     
     try:
         content = await file.read()
-        decoded = content.decode('utf-8')
+        decoded = content.decode("utf-8-sig")
         reader = csv.DictReader(io.StringIO(decoded))
+
+        if not reader.fieldnames:
+            raise HTTPException(
+                status_code=400,
+                detail="CSV file is empty or missing a header row",
+            )
+
+        normalized_headers = {
+            header.strip().lower().replace(" ", "_")
+            for header in reader.fieldnames
+            if header
+        }
+        if "name" not in normalized_headers:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Invalid CSV format. Required header: name. "
+                    "Supported optional headers: client, reporting_area, "
+                    "manager_id, manager_email, manager_username, manager_name, status"
+                ),
+            )
         
         success_count = 0
         failure_count = 0
@@ -412,57 +478,82 @@ async def import_projects(
         
         for row in reader:
             try:
-                name = row.get('name', '').strip()
-                client = row.get('client', '').strip()
-                manager_email = row.get('manager_email', '').strip()
-                reporting_area = row.get('reporting_area', '').strip()
+                normalized_row = normalize_csv_row(row)
+                name = normalized_row.get("name", "")
+                client = normalized_row.get("client", "") or "Internal"
+                reporting_area = normalized_row.get("reporting_area", "")
                 
-                if not name or not client:
+                if not name:
                     failure_count += 1
-                    errors.append(f"Row {reader.line_num}: Missing name or client")
+                    errors.append(f"Row {reader.line_num}: Missing required field 'name'")
                     continue
-                
-                # Find manager
-                manager_id = None
-                if manager_email:
-                    manager = db.query(User).filter(User.email == manager_email).first()
-                    if manager:
-                        manager_id = manager.id
+
+                manager_id = resolve_project_manager_id(normalized_row, current_user, db)
+
+                status_raw = str(normalized_row.get("status", "true")).strip().lower()
+                project_status = status_raw not in {"false", "0", "inactive", "no"}
+
+                existing_project = db.query(Project).filter(
+                    Project.name == name,
+                    Project.client == client,
+                ).first()
+                if existing_project:
+                    failure_count += 1
+                    errors.append(
+                        f"Row {reader.line_num}: Project '{name}' already exists for client '{client}'"
+                    )
+                    continue
                 
                 project = Project(
                     name=name,
                     client=client,
+                    status=project_status,
                     manager_id=manager_id,
                     reporting_area=reporting_area
                 )
                 db.add(project)
                 db.flush()
                 
-                if manager_id:
-                    member = ProjectMember(
-                        project_id=project.id,
-                        user_id=manager_id
-                    )
-                    db.add(member)
+                member = ProjectMember(
+                    project_id=project.id,
+                    user_id=manager_id
+                )
+                db.add(member)
                 
                 db.commit()
                 success_count += 1
                 
+            except ValueError as e:
+                db.rollback()
+                failure_count += 1
+                errors.append(f"Row {reader.line_num}: {str(e)}")
             except Exception as e:
                 db.rollback()
                 failure_count += 1
                 errors.append(f"Row {reader.line_num}: {str(e)}")
                 
-        return {
-            "status": "success",
-            "statusCode": 200,
-            "message": f"Import finished: {success_count} success, {failure_count} failures",
-            "data": {
+        return api_response(
+            status="success",
+            status_code=200,
+            message=f"Import finished: {success_count} success, {failure_count} failures",
+            data={
+                "accepted_headers": [
+                    "name",
+                    "client",
+                    "reporting_area",
+                    "manager_id",
+                    "manager_email",
+                    "manager_username",
+                    "manager_name",
+                    "status",
+                ],
                 "success_count": success_count,
                 "failure_count": failure_count,
-                "errors": errors[:10]
+                "errors": errors[:10],
             },
-            "errors": errors if failure_count > 0 else []
-        }
+            errors=errors if failure_count > 0 else [],
+        )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Failed to process CSV: {str(e)}")

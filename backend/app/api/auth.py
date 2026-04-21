@@ -12,6 +12,7 @@ from app.schemas.schemas import (
     TokenResponse, APIResponse, FirstLoginOTPRequest
 )
 from app.services.email_service import email_service
+from app.core.responses import success_response
 import secrets
 
 router = APIRouter()
@@ -63,6 +64,7 @@ def get_user_profile(user: User, db: Session) -> dict:
         "id": user.id,
         "name": user.name,
         "email": user.email,
+        "username": user.username,
         "status": user.status,
         "parent_id": user.parent_id,
         "manager_name": manager_name,
@@ -74,15 +76,20 @@ def get_user_profile(user: User, db: Session) -> dict:
 @router.post("/login", response_model=LoginResponse)
 async def login(request: LoginRequest, db: Session = Depends(get_db)):
     try:
-        user = db.query(User).filter(User.email == request.email).first()
+        # Support login via email OR username
+        identifier = request.identifier.strip()
+        if "@" in identifier:
+            user = db.query(User).filter(User.email == identifier).first()
+        else:
+            user = db.query(User).filter(User.username == identifier).first()
         
         if not user or not verify_password(request.password, user.password_hash):
             return LoginResponse(
                 status="error",
                 statusCode=401,
-                message="Invalid email or password",
+                message="Invalid credentials",
                 data=None,
-                errors=["Invalid email or password"]
+                errors=["Invalid email/username or password"]
             )
         
         if not user.status:
@@ -277,7 +284,7 @@ async def verify_email(token: str, db: Session = Depends(get_db)):
         name=user.name
     )
     
-    return {"message": "Email verified successfully"}
+    return success_response("Email verified successfully")
 
 
 @router.post("/resend-verification")
@@ -430,10 +437,7 @@ async def reset_password(request: dict, db: Session = Depends(get_db)):
     except Exception as e:
         print(f"Failed to send password changed email: {str(e)}")
     
-    return {
-        "status": "success",
-        "message": "Password has been reset successfully"
-    }
+    return success_response("Password has been reset successfully")
 
 
 
