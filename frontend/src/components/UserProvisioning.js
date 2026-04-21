@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { usersAPI } from '../services/api';
+import { usersAPI, importAPI } from '../services/api';
 import useAuthStore from '../stores/authStore';
 import {
   Plus,
@@ -117,58 +117,26 @@ const UserProvisioning = () => {
         
         setLoading(true);
         setShowBulkModal(false);
-        
-        import('papaparse').then((Papa) => {
-            Papa.parse(file, {
-                header: true,
-                skipEmptyLines: true,
-                complete: async function(results) {
-                    const data = results.data;
-                    let successCount = 0;
-                    let errorCount = 0;
+        try {
+            const response = await importAPI.users(file);
+            const payload = response?.data?.data || {};
+            const successCount = payload.success_count || 0;
+            const failureCount = payload.failure_count || 0;
+            const importErrors = response?.data?.errors || [];
 
-                    if (!data || data.length === 0) {
-                        alert("CSV is empty or invalid format.");
-                        setLoading(false);
-                        return;
-                    }
+            let message = `Bulk Import Complete!\nSuccessfully created: ${successCount}\nFailed: ${failureCount}`;
+            if (importErrors.length > 0) {
+                message += `\n\nSample errors:\n${importErrors.slice(0, 5).join('\n')}`;
+            }
 
-                    // Validate headers
-                    const headers = Object.keys(data[0]).map(k => k.trim().toLowerCase());
-                    if (!headers.includes('name') || !headers.includes('email')) {
-                        alert("CSV must contain columns: name, email, parent_id, roles");
-                        setLoading(false);
-                        return;
-                    }
-
-                    for (const row of data) {
-                        try {
-                            const payload = {
-                                name: (row.name || row.Name || "").trim(),
-                                email: (row.email || row.Email || "").trim(),
-                                password: "", // Force default Tickmarks@123 in backend
-                                parent_id: row.parent_id || row.ManagerID ? parseInt(row.parent_id || row.ManagerID) : null,
-                                roles: row.roles ? row.roles.split(',').map(r => r.trim()) : ['Member']
-                            };
-                            if (!payload.name || !payload.email) continue;
-                            await usersAPI.create(payload);
-                            successCount++;
-                        } catch (err) {
-                            console.error('Failed to create user:', row.email, err);
-                            errorCount++;
-                        }
-                    }
-
-                    alert(`Bulk Import Complete!\nSuccessfully created: ${successCount}\nFailed: ${errorCount}`);
-                    setLoading(false);
-                    fetchUsers();
-                },
-                error: function(err) {
-                    alert("Error parsing CSV: " + err.message);
-                    setLoading(false);
-                }
-            });
-        });
+            alert(message);
+            fetchUsers();
+        } catch (error) {
+            const errorMessage = error.response?.data?.message || error.message || 'User import failed';
+            alert(errorMessage);
+        } finally {
+            setLoading(false);
+        }
     };
 
     const handleRoleChange = (role) => {
@@ -480,9 +448,9 @@ const UserProvisioning = () => {
                 <p style={{ fontWeight: 700, marginBottom: '12px', color: 'var(--primary)', fontSize: '15px' }}>CSV Requirements</p>
                 <ul style={{ fontSize: '13px', color: 'var(--text-secondary)', paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <li><b>name, email</b> columns are <b>mandatory</b></li>
-                  <li>Use <b>parent_id</b> for reporting hierarchy (Optional)</li>
-                  <li>Comma-separated <b>roles</b> (e.g., "Manager, Member")</li>
-                  <li>Default password: <code>Tickmarks@123</code></li>
+                  <li>Optional: <b>username, parent_id, manager_id, roles, password</b></li>
+                  <li>Use comma-separated <b>roles</b> like <code>Manager, Member</code></li>
+                  <li>Default password: <code>Tickmarks@123</code> when omitted</li>
                 </ul>
               </div>
               

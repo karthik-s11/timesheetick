@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query, File, UploadFile
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.api.auth import get_current_user
@@ -7,7 +7,10 @@ from app.models.models import User, Role, UserRole, Notification
 from app.schemas.schemas import (
     UserCreate, UserUpdate, UserResponse, APIResponse, RoleValueResponse
 )
-from app.core.responses import success_response
+from app.core.responses import api_response, success_response
+from app.services.email_service import email_service
+import csv
+import io
 
 router = APIRouter()
 def check_admin_or_manager(user: User) -> bool:
@@ -21,6 +24,126 @@ def check_admin(user: User) -> bool:
 def generate_default_username(email: str, user_id: int) -> str:
     email_prefix = email.split("@")[0][:4].lower()
     return f"{email_prefix}{user_id}"
+
+
+def normalize_csv_row(row: dict) -> dict:
+    normalized = {}
+    for key, value in row.items():
+        if key is None:
+            continue
+        normalized_key = key.strip().lower().replace(" ", "_")
+        normalized[normalized_key] = value.strip() if isinstance(value, str) else value
+    return normalized
+
+
+async def send_user_provisioning_emails(
+    user: User,
+    manager: Optional[User],
+    raw_password: str,
+) -> None:
+    welcome_html = f"""
+    <html><body>
+        <h2>Welcome to Tickmarks TimeTracker, {user.name}!</h2>
+        <p>An administrator has successfully provisioned your account.</p>
+        <p>Your username is: <b style="font-size:18px;">{user.username}</b></p>
+        <p>Your temporary login password is: <b style="font-size:18px;">{raw_password}</b></p>
+        <p>You can log in using either your email address or your username.</p>
+        <p>Please log in and update your password immediately in the settings panel.</p>
+    </body></html>
+    """
+    try:
+        await email_service.send_email(
+            to_email=user.email,
+            subject="Welcome to Tickmarks TimeTracker - Account Provisioned",
+            html_content=welcome_html,
+            text_content=(
+                f"Welcome {user.name}. "
+                f"Your username is {user.username}. "
+                f"Your password is {raw_password}. "
+                f"You can log in using either your email address or your username."
+            )
+        )
+    except Exception as e:
+        print(f"Failed to send email to user: {e}")
+
+    if manager:
+        manager_html = f"""
+        <html><body>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 10px;">
+                <h2>Team Member Provisioning Notice</h2>
+                <p>Hello {manager.name},</p>
+                <p>Please note that <b>{user.name} ({user.email})</b> has been officially provisioned in the system and assigned under your management.</p>
+                <p>They are now ready to begin logging timesheets.</p>
+            </div>
+        </body></html>
+        """
+        try:
+            await email_service.send_email(
+                to_email=manager.email,
+                subject=f"New Team Member Assigned: {user.name}",
+                html_content=manager_html,
+                text_content=f"{user.name} has been assigned to you."
+            )
+        except Exception as e:
+            print(f"Failed to send email to manager: {e}")
+
+
+async def provision_user(
+    request: UserCreate,
+    db: Session,
+) -> tuple[User, str]:
+    existing = db.query(User).filter(User.email == request.email).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email already registered"
+        )
+
+    from app.core.security import hash_password
+
+    default_password = "Tickmarks@123"
+    raw_password = request.password or default_password
+
+    user = User(
+        name=request.name,
+        email=request.email,
+        password_hash=hash_password(raw_password),
+        status=True,
+        email_verified=True,
+        requires_password_change=True,
+        verification_token=None
+    )
+    user.parent_id = request.parent_id
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    if hasattr(request, 'username') and request.username:
+        provided = request.username.strip().lower().replace(' ', '')
+        existing_uname = db.query(User).filter(User.username == provided, User.id != user.id).first()
+        user.username = provided if not existing_uname else f"{provided}{user.id}"
+    else:
+        user.username = generate_default_username(request.email, user.id)
+    db.commit()
+    db.refresh(user)
+
+    for role_name in request.roles:
+        role = db.query(Role).filter(Role.name == role_name).first()
+        if role:
+            db.add(UserRole(user_id=user.id, role_id=role.id))
+
+    if not request.roles:
+        member_role = db.query(Role).filter(Role.name == "Member").first()
+        if member_role:
+            db.add(UserRole(user_id=user.id, role_id=member_role.id))
+
+    db.commit()
+    db.refresh(user)
+
+    manager = db.query(User).filter(User.id == user.parent_id).first() if user.parent_id else None
+    await send_user_provisioning_emails(user, manager, raw_password)
+
+    return user, raw_password
 
 
 def build_user_response(user: User, db: Session) -> dict:
@@ -124,116 +247,7 @@ async def create_user(
             detail="Admin access required"
         )
     
-    # Check email exists
-    existing = db.query(User).filter(User.email == request.email).first()
-    if existing:
-        return {
-            "status": "error",
-            "statusCode": 400,
-            "message": "Email already registered",
-            "data": None,
-            "errors": ["Email already registered"]
-        }
-    
-    from app.core.security import hash_password
-    
-    # Use default password if not provided
-    default_password = "Tickmarks@123"
-    
-    user = User(
-        name=request.name,
-        email=request.email,
-        password_hash=hash_password(request.password or "Tickmarks@123"),
-        status=True,
-        email_verified=True,
-        requires_password_change=True,
-        verification_token=None
-    )
-    user.parent_id = request.parent_id
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-
-    # Auto-generate username: first 4 chars of email prefix + user ID
-    if hasattr(request, 'username') and request.username:
-        # Use provided username if given (e.g., from Greythr CSV)
-        provided = request.username.strip().lower().replace(' ', '')
-        # Check uniqueness
-        existing_uname = db.query(User).filter(User.username == provided, User.id != user.id).first()
-        user.username = provided if not existing_uname else f"{provided}{user.id}"
-    else:
-        user.username = generate_default_username(request.email, user.id)
-    db.commit()
-    db.refresh(user)
-
-    
-    # Assign roles
-    for role_name in request.roles:
-        role = db.query(Role).filter(Role.name == role_name).first()
-        if role:
-            user_role = UserRole(user_id=user.id, role_id=role.id)
-            db.add(user_role)
-    
-    if not request.roles:
-        member_role = db.query(Role).filter(Role.name == "Member").first()
-        if member_role:
-            user_role = UserRole(user_id=user.id, role_id=member_role.id)
-            db.add(user_role)
-    
-    db.commit()
-    db.refresh(user)
-
-    from app.services.email_service import email_service
-    
-    # Dispatch email to the new User
-    welcome_html = f"""
-    <html><body>
-        <h2>Welcome to Tickmarks TimeTracker, {user.name}!</h2>
-        <p>An administrator has successfully provisioned your account.</p>
-        <p>Your username is: <b style="font-size:18px;">{user.username}</b></p>
-        <p>Your temporary login password is: <b style="font-size:18px;">{request.password or default_password}</b></p>
-        <p>You can log in using either your email address or your username.</p>
-        <p>Please log in and update your password immediately in the settings panel.</p>
-    </body></html>
-    """
-    try:
-        await email_service.send_email(
-            to_email=user.email,
-            subject="Welcome to Tickmarks TimeTracker - Account Provisioned",
-            html_content=welcome_html,
-            text_content=(
-                f"Welcome {user.name}. "
-                f"Your username is {user.username}. "
-                f"Your password is {request.password or default_password}. "
-                f"You can log in using either your email address or your username."
-            )
-        )
-    except Exception as e:
-        print(f"Failed to send email to user: {e}")
-
-    # Dispatch explicit CC notification to the Manager
-    if user.parent_id:
-        manager = db.query(User).filter(User.id == user.parent_id).first()
-        if manager:
-            manager_html = f"""
-            <html><body>
-                <div style="background: #f8fafc; padding: 30px; border-radius: 10px;">
-                    <h2>Team Member Provisioning Notice</h2>
-                    <p>Hello {manager.name},</p>
-                    <p>Please note that <b>{user.name} ({user.email})</b> has been officially provisioned in the system and assigned under your management.</p>
-                    <p>They are now ready to begin logging timesheets.</p>
-                </div>
-            </body></html>
-            """
-            try:
-                await email_service.send_email(
-                    to_email=manager.email,
-                    subject=f"New Team Member Assigned: {user.name}",
-                    html_content=manager_html,
-                    text_content=f"{user.name} has been assigned to you."
-                )
-            except Exception as e:
-                print(f"Failed to send email to manager: {e}")
+    user, _ = await provision_user(request, db)
 
     return {
         "status": "success",
@@ -242,6 +256,117 @@ async def create_user(
         "data": build_user_response(user, db),
         "errors": []
     }
+
+
+@router.post("/import")
+async def import_users(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if not check_admin(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin access required"
+        )
+
+    try:
+        content = await file.read()
+        decoded = content.decode("utf-8-sig")
+        reader = csv.DictReader(io.StringIO(decoded))
+
+        if not reader.fieldnames:
+            raise HTTPException(
+                status_code=400,
+                detail="CSV file is empty or missing a header row",
+            )
+
+        normalized_headers = {
+            header.strip().lower().replace(" ", "_")
+            for header in reader.fieldnames
+            if header
+        }
+        required_headers = {"name", "email"}
+        if not required_headers.issubset(normalized_headers):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Invalid CSV format. Required headers: name, email. "
+                    "Supported optional headers: username, parent_id, manager_id, roles, password"
+                ),
+            )
+
+        success_count = 0
+        failure_count = 0
+        errors = []
+
+        for row in reader:
+            try:
+                normalized_row = normalize_csv_row(row)
+                name = normalized_row.get("name", "")
+                email = normalized_row.get("email", "")
+                username = normalized_row.get("username", "")
+                parent_id_raw = normalized_row.get("parent_id") or normalized_row.get("manager_id")
+                roles_raw = normalized_row.get("roles", "")
+                password = normalized_row.get("password", "")
+
+                if not name or not email:
+                    failure_count += 1
+                    errors.append(f"Row {reader.line_num}: Missing required fields 'name' or 'email'")
+                    continue
+
+                parent_id = None
+                if parent_id_raw:
+                    try:
+                        parent_id = int(parent_id_raw)
+                    except ValueError as exc:
+                        raise ValueError(f"Invalid parent_id '{parent_id_raw}'") from exc
+
+                roles = [role.strip() for role in roles_raw.split(",") if role.strip()] if roles_raw else ["Member"]
+
+                request_model = UserCreate(
+                    name=name,
+                    email=email,
+                    username=username or None,
+                    password=password or None,
+                    parent_id=parent_id,
+                    roles=roles,
+                )
+                await provision_user(request_model, db)
+                success_count += 1
+            except HTTPException as exc:
+                db.rollback()
+                failure_count += 1
+                errors.append(f"Row {reader.line_num}: {exc.detail}")
+            except Exception as exc:
+                db.rollback()
+                failure_count += 1
+                errors.append(f"Row {reader.line_num}: {str(exc)}")
+
+        return api_response(
+            status="success",
+            status_code=200,
+            message=f"Import finished: {success_count} success, {failure_count} failures",
+            data={
+                "accepted_headers": [
+                    "name",
+                    "email",
+                    "username",
+                    "parent_id",
+                    "manager_id",
+                    "roles",
+                    "password",
+                ],
+                "success_count": success_count,
+                "failure_count": failure_count,
+                "errors": errors[:10],
+            },
+            errors=errors if failure_count > 0 else [],
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to process CSV: {str(exc)}")
 
 
 @router.get("/{user_id}")
