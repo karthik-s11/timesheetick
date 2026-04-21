@@ -18,6 +18,11 @@ def check_admin(user: User) -> bool:
     return any(role.name == "Admin" for role in user.roles)
 
 
+def generate_default_username(email: str, user_id: int) -> str:
+    email_prefix = email.split("@")[0][:4].lower()
+    return f"{email_prefix}{user_id}"
+
+
 def build_user_response(user: User, db: Session) -> dict:
     manager_name = None
     if user.parent_id:
@@ -157,8 +162,7 @@ async def create_user(
         existing_uname = db.query(User).filter(User.username == provided, User.id != user.id).first()
         user.username = provided if not existing_uname else f"{provided}{user.id}"
     else:
-        email_prefix = request.email.split('@')[0][:4].lower()
-        user.username = f"{email_prefix}{user.id}"
+        user.username = generate_default_username(request.email, user.id)
     db.commit()
     db.refresh(user)
 
@@ -186,7 +190,9 @@ async def create_user(
     <html><body>
         <h2>Welcome to Tickmarks TimeTracker, {user.name}!</h2>
         <p>An administrator has successfully provisioned your account.</p>
+        <p>Your username is: <b style="font-size:18px;">{user.username}</b></p>
         <p>Your temporary login password is: <b style="font-size:18px;">{request.password or default_password}</b></p>
+        <p>You can log in using either your email address or your username.</p>
         <p>Please log in and update your password immediately in the settings panel.</p>
     </body></html>
     """
@@ -195,7 +201,12 @@ async def create_user(
             to_email=user.email,
             subject="Welcome to Tickmarks TimeTracker - Account Provisioned",
             html_content=welcome_html,
-            text_content=f"Welcome {user.name}. Your password is {request.password or default_password}"
+            text_content=(
+                f"Welcome {user.name}. "
+                f"Your username is {user.username}. "
+                f"Your password is {request.password or default_password}. "
+                f"You can log in using either your email address or your username."
+            )
         )
     except Exception as e:
         print(f"Failed to send email to user: {e}")

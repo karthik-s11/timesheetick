@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from app.api import auth, notifications, projects, reports, time_entries, users
 from app.core.database import Base, engine
 from app.core.responses import api_response, error_response
+from app.api.users import generate_default_username
 
 app = FastAPI(title="TimeTracker API")
 
@@ -127,6 +128,49 @@ async def startup_event():
                         print("Added password_reset_token_expires column")
                     except Exception as exc:
                         print(f"password_reset_token_expires column: {exc}")
+
+                if "username" not in user_columns:
+                    try:
+                        connection.execute(
+                            text("ALTER TABLE users ADD COLUMN username VARCHAR(100)")
+                        )
+                        print("Added username column")
+                    except Exception as exc:
+                        print(f"username column: {exc}")
+
+                try:
+                    connection.execute(
+                        text(
+                            "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username "
+                            "ON users (username)"
+                        )
+                    )
+                    print("Ensured ix_users_username exists")
+                except Exception as exc:
+                    print(f"username index: {exc}")
+
+                try:
+                    existing_users = connection.execute(
+                        text(
+                            "SELECT id, email FROM users "
+                            "WHERE username IS NULL OR TRIM(username) = '' "
+                            "ORDER BY id"
+                        )
+                    ).fetchall()
+                    for user_id, email in existing_users:
+                        generated_username = generate_default_username(email, user_id)
+                        connection.execute(
+                            text(
+                                "UPDATE users "
+                                "SET username = :username "
+                                "WHERE id = :user_id"
+                            ),
+                            {"username": generated_username, "user_id": user_id},
+                        )
+                    if existing_users:
+                        print(f"Backfilled usernames for {len(existing_users)} users")
+                except Exception as exc:
+                    print(f"username backfill: {exc}")
 
                 time_entry_columns = [
                     col["name"] for col in inspector.get_columns("time_entries")
