@@ -1,6 +1,9 @@
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict
 from jose import jwt
+import aiosmtplib
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 from app.core.config import settings
 
 
@@ -143,7 +146,7 @@ class EmailService:
 
     async def send_weekly_reminder_email(self, email: str, name: str, pending_count: int) -> bool:
         """Send automated weekly reminder to managers about pending timesheets."""
-        approvals_url = f"{{self.frontend_url}}/approvals"
+        approvals_url = f"{self.frontend_url}/approvals"
         
         html_content = f"""
         <html>
@@ -251,15 +254,6 @@ class EmailService:
         </html>
         """
         
-        return await self.send_email(
-            to_email=manager_email,
-            subject=f"Timesheet Approvals Action Required ({week_start} - {week_end})",
-            html_content=html_content
-        )
-        
-        return await self.send_email(
-            to_email=manager_email,
-            subject=f"Weekly Time Entries Pending Approval ({week_start} - {week_end})",
             html_content=html_content
         )
 
