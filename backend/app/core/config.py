@@ -8,11 +8,13 @@ class Settings(BaseSettings):
     
     # JWT Settings
     JWT_SECRET_KEY: str = "7f3b89e2c1d4a0f6b8e2d4c1a0f6b8e2"
+    ACTION_SECRET_KEY: str = "magic-action-secret-key-999" # For Magic Links
     ALGORITHM: str = "HS256"
     JWT_ALG: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     
     FRONTEND_URL: str = "https://timesheetick.vercel.app"
+    BACKEND_URL: str = "http://localhost:8000" # Updated via env in production
     
     # SMTP
     SMTP_HOST: str = "smtp.gmail.com"

@@ -84,7 +84,8 @@ const Layout = ({ children }) => {
             setPasswordData({oldPassword: '', newPassword:'', confirmPassword:''});
         } catch (error) {
             console.error(error);
-            alert("Failed to update password. Check if your current password is correct and your new password is at least 6 characters.");
+            const errorMsg = error.response?.data?.detail || "Failed to update password. Check if your current password is correct and your new password is at least 6 characters.";
+            alert(errorMsg);
         }
     };
 

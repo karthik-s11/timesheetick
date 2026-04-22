@@ -16,6 +16,7 @@ const emptyFormData = {
   hours: '',
   notes: '',
   user_id: '',
+  late_entry_reason: '',
 };
 
 const Timesheets = () => {
@@ -171,6 +172,7 @@ const Timesheets = () => {
         work_date: selectedDate,
         hours: hoursValue,
         notes: formData.notes,
+        late_entry_reason: formData.late_entry_reason,
       };
 
       if (formData.user_id) {
@@ -231,6 +233,7 @@ const Timesheets = () => {
       hours: entry.hours ? entry.hours.toString() : '',
       notes: entry.notes || '',
       user_id: '',
+      late_entry_reason: entry.late_entry_reason || '',
     });
   };
 
@@ -313,7 +316,7 @@ const Timesheets = () => {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
               <div className="drawer-body">
                 <div style={{ display: 'flex', background: '#f8fafc', border: '1px solid var(--border)', borderRadius: '12px', padding: '16px', marginBottom: '24px', alignItems: 'center' }}>
                   <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -427,13 +430,28 @@ const Timesheets = () => {
                     <textarea
                       className="form-input"
                       placeholder={editingEntry ? 'Describe your corrections...' : 'What did you work on today?'}
-                      rows="5"
+                      rows="3"
                       value={formData.notes}
                       onChange={e => setFormData(prev => ({ ...prev, notes: e.target.value }))}
                       required
                       style={{ resize: 'none' }}
                     />
                   </div>
+
+                  {(!isDateInCurrentWeek(selectedDate) || (isAdmin && formData.user_id)) && (
+                    <div className="form-group" style={{ marginTop: '16px' }}>
+                      <label className="form-label" style={{ color: 'var(--warning)', fontWeight: 700 }}>Late Entry Reason / Admin Note</label>
+                      <textarea
+                        className="form-input"
+                        placeholder="Please provide a reason for this late or administrative entry..."
+                        rows="2"
+                        value={formData.late_entry_reason}
+                        onChange={e => setFormData(prev => ({ ...prev, late_entry_reason: e.target.value }))}
+                        required
+                        style={{ resize: 'none', border: '1px solid var(--warning)', background: 'rgba(245, 158, 11, 0.02)' }}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {!editingEntry && getEntriesForDate(selectedDate).filter(entry => entry.status !== 'REJECTED').length > 0 && (

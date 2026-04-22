@@ -95,6 +95,7 @@ def build_entry_response(entry: TimeEntry, db: Session) -> dict:
         "approval_date": entry.approval_date.isoformat() if entry.approval_date else None,
         "rejection_reason": entry.rejection_reason,
         "resubmission_notes": entry.resubmission_notes,
+        "late_entry_reason": entry.late_entry_reason,
         "created_at": entry.created_at.isoformat()
     }
 
@@ -226,6 +227,7 @@ async def create_time_entry(
         work_date=request.work_date,
         hours=request.hours,
         notes=request.notes,
+        late_entry_reason=request.late_entry_reason,
         status=status_val,
         approved_by_id=approved_by_id,
         approval_date=approval_date
@@ -379,6 +381,8 @@ async def update_time_entry(
             entry.hours = request.hours
         if request.notes is not None:
             entry.notes = request.notes
+        if request.late_entry_reason is not None:
+            entry.late_entry_reason = request.late_entry_reason
         
         # If this is a resubmission, reset status to PENDING
         if is_resubmitting:
@@ -409,6 +413,8 @@ async def update_time_entry(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error updating time entry: {str(e)}"
         )
+
+
 @router.delete("/{entry_id}")
 async def delete_time_entry(
     entry_id: int,
@@ -514,13 +520,9 @@ async def approve_time_entry(
         except Exception as e:
             print(f"Failed to send status notification email: {e}")
     
-    db.commit()
-    db.refresh(entry)
-    
-    # Send notification email and create in-app notification
+    # Create In-App Notification
     user = db.query(User).filter(User.id == entry.user_id).first()
     if user:
-        # Create In-App Notification
         notification_title = "Time Entry Approved" if entry.status == "APPROVED" else "Time Entry Rejected"
         notification_message = f"Your time entry for {entry.work_date} has been {entry.status.lower()}."
         if entry.rejection_reason:
@@ -536,15 +538,6 @@ async def approve_time_entry(
         db.add(new_notification)
         db.commit()
 
-        # Send Email
-        await email_service.send_approval_notification(
-            employee_email=user.email,
-            employee_name=user.name,
-            entry_details=build_entry_response(entry, db),
-            status=entry.status,
-            rejection_reason=entry.rejection_reason
-        )
-    
     return {
         "status": "success",
         "statusCode": 200,
@@ -654,9 +647,3 @@ async def get_pending_approvals(
         "data": [build_entry_response(e, db) for e in entries],
         "errors": []
     }
-
-
-
-
-
-

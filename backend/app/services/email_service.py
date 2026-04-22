@@ -1,9 +1,5 @@
-import asyncio
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
-from typing import Optional
-import aiosmtplib
-from datetime import datetime
+from datetime import datetime, timedelta
+from jose import jwt
 from app.core.config import settings
 
 
@@ -15,6 +11,16 @@ class EmailService:
         self.password = settings.SMTP_PASSWORD
         self.from_email = settings.SMTP_FROM
         self.frontend_url = settings.FRONTEND_URL
+        self.backend_url = settings.BACKEND_URL
+        self.action_secret = settings.ACTION_SECRET_KEY
+        self.algorithm = settings.ALGORITHM
+
+    def _generate_action_token(self, payload: dict, expires_in_hours: int = 48) -> str:
+        """Generate a signed JWT token for email actions."""
+        to_encode = payload.copy()
+        expire = datetime.utcnow() + timedelta(hours=expires_in_hours)
+        to_encode.update({"exp": expire})
+        return jwt.encode(to_encode, self.action_secret, algorithm=self.algorithm)
 
     async def send_email(
         self,
@@ -169,24 +175,37 @@ class EmailService:
         self,
         manager_email: str,
         manager_name: str,
+        manager_id: int,
         pending_entries: list,
         week_start: str,
         week_end: str
     ) -> bool:
-        """Send weekly pending time entries report to manager."""
+        """Send weekly pending time entries report to manager with magic action buttons."""
         
         entries_html = ""
         total_hours = 0
         
         for entry in pending_entries:
+            eid = entry.get('id')
             total_hours += float(entry.get('hours', 0))
+            
+            # Generate tokens for this specific entry
+            approve_token = self._generate_action_token({"action": "APPROVE_ENTRY", "id": eid, "manager_id": manager_id})
+            reject_token = self._generate_action_token({"action": "REJECT_ENTRY", "id": eid, "manager_id": manager_id})
+            
+            approve_url = f"{self.backend_url}/api/actions/approve?token={approve_token}"
+            reject_url = f"{self.backend_url}/api/actions/reject?token={reject_token}"
+
             entries_html += f"""
             <tr>
                 <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">{entry.get('user_name', 'N/A')}</td>
                 <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">{entry.get('project_name', 'N/A')}</td>
                 <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">{entry.get('work_date', 'N/A')}</td>
                 <td style="padding: 12px; border-bottom: 1px solid #e2e8f0; text-align: center;">{entry.get('hours', 0)}</td>
-                <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">{entry.get('notes', '')}</td>
+                <td style="padding: 12px; border-bottom: 1px solid #e2e8f0; text-align: center; white-space: nowrap;">
+                    <a href="{approve_url}" style="color: #10b981; font-weight: bold; text-decoration: none; margin-right: 10px;">Approve</a>
+                    <a href="{reject_url}" style="color: #ef4444; font-weight: bold; text-decoration: none;">Reject</a>
+                </td>
             </tr>
             """
         
@@ -194,43 +213,48 @@ class EmailService:
         
         html_content = f"""
         <html>
-        <body style="font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px;">
-            <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
-                <h1 style="color: white; margin: 0;">Weekly Time Entries Report</h1>
-                <p style="color: rgba(255,255,255,0.9); margin-top: 10px;">{week_start} to {week_end}</p>
+        <body style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; background-color: #f1f5f9;">
+            <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 40px 30px; text-align: center; border-radius: 16px 16px 0 0; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
+                <h1 style="color: white; margin: 0; font-size: 28px;">Weekly Timesheet Summary</h1>
+                <p style="color: rgba(255,255,255,0.9); margin-top: 10px; font-size: 16px;">{week_start} to {week_end}</p>
             </div>
-            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
-                <p style="font-size: 16px; color: #334155;">Hello {manager_name},</p>
-                <p style="font-size: 16px; color: #334155;">You have <strong>{len(pending_entries)} time entries</strong> totaling <strong>{total_hours:.2f} hours</strong> pending approval for the past week:</p>
+            <div style="background: white; padding: 30px; border-radius: 0 0 16px 16px; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);">
+                <p style="font-size: 18px; color: #1e293b; margin-top: 0;">Hello {manager_name},</p>
+                <p style="font-size: 16px; color: #475569;">You have <strong>{len(pending_entries)} entries</strong> totaling <strong>{total_hours:.2f} hours</strong> awaiting your action. You can click "Approve" or "Reject" directly below for each entry.</p>
                 
-                <table style="width: 100%; border-collapse: collapse; margin: 20px 0; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-                    <thead>
-                        <tr style="background: #0d9488;">
-                            <th style="padding: 12px; color: white; text-align: left;">Employee</th>
-                            <th style="padding: 12px; color: white; text-align: left;">Project</th>
-                            <th style="padding: 12px; color: white; text-align: left;">Date</th>
-                            <th style="padding: 12px; color: white; text-align: center;">Hours</th>
-                            <th style="padding: 12px; color: white; text-align: left;">Notes</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {entries_html}
-                    </tbody>
-                </table>
-                
-                <div style="text-align: center; margin: 30px 0;">
-                    <a href="{approvals_url}" style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); color: white; padding: 15px 40px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Review & Approve Time Entries</a>
+                <div style="overflow-x: auto; margin: 25px 0;">
+                    <table style="width: 100%; border-collapse: collapse; background: #ffffff;">
+                        <thead>
+                            <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0;">
+                                <th style="padding: 14px 12px; color: #64748b; text-align: left; font-size: 13px; text-transform: uppercase;">Employee</th>
+                                <th style="padding: 14px 12px; color: #64748b; text-align: left; font-size: 13px; text-transform: uppercase;">Project</th>
+                                <th style="padding: 14px 12px; color: #64748b; text-align: left; font-size: 13px; text-transform: uppercase;">Date</th>
+                                <th style="padding: 14px 12px; color: #64748b; text-align: center; font-size: 13px; text-transform: uppercase;">Hrs</th>
+                                <th style="padding: 14px 12px; color: #64748b; text-align: center; font-size: 13px; text-transform: uppercase;">Quick Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {entries_html}
+                        </tbody>
+                    </table>
                 </div>
                 
-                <p style="font-size: 14px; color: #64748b; margin-top: 20px;">Please review and approve or reject these entries at your earliest convenience.</p>
+                <div style="text-align: center; margin-top: 30px;">
+                    <a href="{approvals_url}" style="background: #1e293b; color: white; padding: 14px 30px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Open Full Approvals Portal</a>
+                </div>
             </div>
-            <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
-                <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
-                <p>This is an automated message from the TimeTracker system.</p>
+            <div style="text-align: center; padding: 30px; color: #94a3b8; font-size: 13px;">
+                <p>&copy; {datetime.now().year} Tickmarks TimeTracker. Secure Magic Links expire in 48 hours.</p>
             </div>
         </body>
         </html>
         """
+        
+        return await self.send_email(
+            to_email=manager_email,
+            subject=f"Timesheet Approvals Action Required ({week_start} - {week_end})",
+            html_content=html_content
+        )
         
         return await self.send_email(
             to_email=manager_email,
@@ -628,6 +652,33 @@ class EmailService:
             subject=f"Tickmarks Support: [{category}] from {name}",
             html_content=html_content
         )
+
+    async def send_daily_submission_reminder(self, email: str, name: str, user_id: int) -> bool:
+        """Send daily reminder to employees to submit their timesheet with a magic link."""
+        token = self._generate_action_token({"action": "MAGIC_SUBMIT", "id": user_id}, expires_in_hours=24)
+        magic_url = f"{self.backend_url}/api/actions/submit?token={token}"
+        
+        html_content = f"""
+        <html>
+        <body style="font-family: 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: #0f172a; padding: 40px; text-align: center; border-radius: 16px 16px 0 0;">
+                <h1 style="color: white; margin: 0; font-size: 24px;">Daily Time Tracker Reminder</h1>
+            </div>
+            <div style="background: #ffffff; padding: 40px; border-radius: 0 0 16px 16px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); border: 1px solid #e2e8f0;">
+                <p style="font-size: 18px; color: #1e293b;">Hi {name},</p>
+                <p style="font-size: 16px; color: #475569; line-height: 1.6;">Don't forget to track your hours for today! Keeping your timesheet up-to-date ensures accurate project reporting and timely payroll processing.</p>
+                
+                <div style="text-align: center; margin: 40px 0;">
+                    <a href="{magic_url}" style="background: #0d9488; color: white; padding: 16px 40px; text-decoration: none; border-radius: 12px; font-weight: bold; font-size: 16px; display: inline-block; box-shadow: 0 4px 6px rgba(13, 148, 136, 0.2);">Log Time Now</a>
+                    <p style="font-size: 13px; color: #94a3b8; margin-top: 15px;">(One-click secure login link - valid for 24 hours)</p>
+                </div>
+                
+                <p style="font-size: 14px; color: #64748b;">If you've already logged your time for today, you can safely ignore this email.</p>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(to_email=email, subject="Quick Reminder: Track your time today!", html_content=html_content)
 
 email_service = EmailService()
 

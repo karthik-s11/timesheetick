@@ -3,7 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import auth, notifications, projects, reports, time_entries, users
+from app.api import auth, notifications, projects, reports, time_entries, users, actions
 from app.core.database import Base, engine
 from app.core.responses import api_response, error_response
 from app.api.users import generate_default_username
@@ -88,6 +88,7 @@ app.include_router(projects.router, prefix="/api/projects", tags=["Projects"])
 app.include_router(time_entries.router, prefix="/api/time-entries", tags=["Time Entries"])
 app.include_router(reports.router, prefix="/api/reports", tags=["Reports"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["Notifications"])
+app.include_router(actions.router, prefix="/api/actions", tags=["Magic Links"])
 
 
 @app.on_event("startup")
@@ -137,6 +138,25 @@ async def startup_event():
                         print("Added username column")
                     except Exception as exc:
                         print(f"username column: {exc}")
+
+                if "deleted_at" not in user_columns:
+                    try:
+                        connection.execute(
+                            text("ALTER TABLE users ADD COLUMN deleted_at TIMESTAMP")
+                        )
+                        print("Added deleted_at column to users")
+                    except Exception as exc:
+                        print(f"deleted_at column (users): {exc}")
+
+                project_columns = [col["name"] for col in inspector.get_columns("projects")]
+                if "deleted_at" not in project_columns:
+                    try:
+                        connection.execute(
+                            text("ALTER TABLE projects ADD COLUMN deleted_at TIMESTAMP")
+                        )
+                        print("Added deleted_at column to projects")
+                    except Exception as exc:
+                        print(f"deleted_at column (projects): {exc}")
 
                 try:
                     connection.execute(

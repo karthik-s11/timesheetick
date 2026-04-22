@@ -22,6 +22,7 @@ class User(Base):
     requires_password_change = Column(Boolean, nullable=False, default=False)
     otp_code = Column(String(6), nullable=True)
     otp_expires_at = Column(DateTime, nullable=True)
+    deleted_at = Column(DateTime, nullable=True) # For 30-day retention
 
     # Relationships
     manager = relationship("User", remote_side=[id], backref="subordinates")
@@ -67,6 +68,7 @@ class Project(Base):
     manager_id = Column(BigInteger, ForeignKey("users.id"), nullable=False)
     reporting_area = Column(String(255), nullable=True)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    deleted_at = Column(DateTime, nullable=True) # For 30-day retention
 
     # Relationships
     manager = relationship("User", back_populates="managed_projects")
@@ -104,6 +106,7 @@ class TimeEntry(Base):
     rejection_reason = Column(Text, nullable=True)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     resubmission_notes = Column(Text, nullable=True)
+    late_entry_reason = Column(Text, nullable=True) # For Admin/Late entries
 
     # Relationships
     user = relationship("User", foreign_keys=[user_id], back_populates="time_entries")
@@ -136,6 +139,3 @@ class Notification(Base):
 
     def __repr__(self):
         return f"<Notification(id={self.id}, user_id={self.user_id}, title='{self.title}')>"
-
-
-

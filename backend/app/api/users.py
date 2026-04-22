@@ -455,6 +455,7 @@ async def update_user(
 @router.delete("/{user_id}")
 async def delete_user(
     user_id: int,
+    hard_delete: bool = Query(False),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -471,14 +472,28 @@ async def delete_user(
             detail="User not found"
         )
     
-    # Soft delete
-    user.status = False
+    if hard_delete:
+        # Check if user is a manager of any active projects before marking for deletion
+        is_manager = db.query(Project).filter(Project.manager_id == user_id, Project.status == True).first()
+        if is_manager:
+              raise HTTPException(
+                status_code=400,
+                detail=f"User is a manager of project '{is_manager.name}'. Reassign the project before deleting."
+            )
+        user.status = False
+        user.deleted_at = datetime.utcnow()
+        message = "User marked for permanent deletion (30-day retention starts now)"
+    else:
+        user.status = False
+        user.deleted_at = None # Ensure it's not marked for deletion
+        message = "User deactivated successfully"
+    
     db.commit()
     
     return {
         "status": "success",
         "statusCode": 200,
-        "message": "User deactivated successfully",
+        "message": message,
         "data": None,
         "errors": []
     }

@@ -162,6 +162,7 @@ class TimeEntryBase(BaseModel):
     work_date: date
     hours: Decimal = Field(..., ge=0.5, le=24.0)
     notes: Optional[str] = None
+    late_entry_reason: Optional[str] = None
 
     @validator('hours')
     def validate_hours_increment(cls, v):
@@ -180,6 +181,7 @@ class TimeEntryUpdate(BaseModel):
     work_date: Optional[date] = None
     hours: Optional[Decimal] = Field(None, ge=0.5, le=24.0)
     notes: Optional[str] = None
+    late_entry_reason: Optional[str] = None
 
     @validator('hours')
     def validate_hours_increment(cls, v):
@@ -210,6 +212,7 @@ class TimeEntryResponse(BaseModel):
     approval_date: Optional[datetime]
     rejection_reason: Optional[str]
     resubmission_notes: Optional[str]
+    late_entry_reason: Optional[str] = None
     created_at: datetime
 
     class Config:

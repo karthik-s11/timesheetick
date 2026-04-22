@@ -153,6 +153,15 @@ async def create_project(
     )
     db.add(member)
     db.commit()
+
+    # Send notification email to manager
+    manager = db.query(User).filter(User.id == request.manager_id).first()
+    if manager:
+        await email_service.send_project_assignment_notification(
+            employee_email=manager.email,
+            employee_name=manager.name,
+            project_name=project.name
+        )
     
     return {
         "status": "success",
@@ -224,7 +233,18 @@ async def update_project(
     if request.status is not None:
         project.status = request.status
     if request.manager_id is not None:
+        old_manager_id = project.manager_id
         project.manager_id = request.manager_id
+        
+        # If manager changed, notify the new manager
+        if old_manager_id != request.manager_id:
+            manager = db.query(User).filter(User.id == request.manager_id).first()
+            if manager:
+                await email_service.send_project_assignment_notification(
+                    employee_email=manager.email,
+                    employee_name=manager.name,
+                    project_name=project.name
+                )
     if request.reporting_area is not None:
         project.reporting_area = request.reporting_area
     
@@ -519,8 +539,17 @@ async def import_projects(
                     user_id=manager_id
                 )
                 db.add(member)
-                
                 db.commit()
+
+                # Send notification email to manager
+                manager = db.query(User).filter(User.id == manager_id).first()
+                if manager:
+                    await email_service.send_project_assignment_notification(
+                        employee_email=manager.email,
+                        employee_name=manager.name,
+                        project_name=project.name
+                    )
+
                 success_count += 1
                 
             except ValueError as e:
