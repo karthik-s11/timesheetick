@@ -205,6 +205,15 @@ async def startup_event():
                     except Exception as exc:
                         print(f"activity_type column: {exc}")
 
+                if "late_entry_reason" not in time_entry_columns:
+                    try:
+                        connection.execute(
+                            text("ALTER TABLE time_entries ADD COLUMN late_entry_reason TEXT")
+                        )
+                        print("Added late_entry_reason column")
+                    except Exception as exc:
+                        print(f"late_entry_reason column: {exc}")
+
                 try:
                     connection.execute(
                         text("ALTER TABLE time_entries ALTER COLUMN project_id DROP NOT NULL")
