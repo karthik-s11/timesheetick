@@ -132,8 +132,8 @@ const Timesheets = () => {
     e.preventDefault();
 
     const hoursValue = parseFloat(formData.hours);
-    if (Number.isNaN(hoursValue) || hoursValue <= 0 || hoursValue > 24) {
-      alert('Hours must be between 0 and 24');
+    if (Number.isNaN(hoursValue) || hoursValue < 0.5 || hoursValue > 24 || (hoursValue % 0.5 !== 0)) {
+      alert('Hours must be between 0.5 and 24, in 0.5 hour increments (e.g., 0.5, 1.0, 1.5).');
       return;
     }
 
@@ -403,7 +403,22 @@ const Timesheets = () => {
                     </div>
                     <div className="form-group" style={{ flex: 1 }}>
                       <label className="form-label">Hours</label>
-                      <input type="number" step="0.5" className="form-input" placeholder="0.0" value={formData.hours} onChange={e => setFormData(prev => ({ ...prev, hours: e.target.value }))} required />
+                      <input 
+                        type="number" 
+                        step="0.5" 
+                        min="0.5" 
+                        max="24" 
+                        className="form-input" 
+                        placeholder="0.0" 
+                        value={formData.hours} 
+                        onChange={e => setFormData(prev => ({ ...prev, hours: e.target.value }))} 
+                        onKeyDown={(e) => {
+                          if (['-', '+', 'e', 'E'].includes(e.key)) {
+                            e.preventDefault();
+                          }
+                        }}
+                        required 
+                      />
                     </div>
                   </div>
 

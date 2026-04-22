@@ -49,12 +49,40 @@ body {
 .top-navbar {
     height: 64px;
     flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    z-index: 1000;
+}
+
+.left-navbar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.mobile-menu-btn {
+    display: none;
+    background: none;
+    border: none;
+    color: var(--text-primary);
+    cursor: pointer;
+    padding: 8px;
+    border-radius: 8px;
+}
+
+.mobile-menu-btn:hover {
+    background: var(--background);
 }
 
 .app-body {
   flex: 1;
   display: flex;
   overflow: hidden;
+  position: relative;
 }
 
 .main-content {
@@ -91,14 +119,26 @@ body {
     color: white;
     display: flex;
     flex-direction: column;
-    height: calc(100vh - 64px); /* Subtract navbar height */
+    height: 100%;
     position: relative;
     z-index: 50;
-    transition: width 0.3s ease;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .sidebar-container.collapsed {
     width: 70px;
+}
+
+.sidebar-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(4px);
+    z-index: 40;
+    animation: fadeIn 0.3s ease;
 }
 
 .menu-list {
@@ -359,7 +399,11 @@ body {
 
 /* Tables */
 .table-container {
+  width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 8px;
+  background: var(--surface);
 }
 
 .table {
@@ -782,10 +826,27 @@ body {
 
 /* Responsive */
 @media (max-width: 768px) {
-  .sidebar {
-    display: none;
+  .mobile-menu-btn {
+    display: block;
   }
-  
+
+  .sidebar-container {
+    position: absolute;
+    left: -260px;
+    top: 0;
+    bottom: 0;
+    z-index: 100;
+    box-shadow: 10px 0 30px rgba(0, 0, 0, 0.1);
+  }
+
+  .sidebar-container.mobile-visible {
+    left: 0;
+  }
+
+  .sidebar-toggle-handle {
+    display: none !important;
+  }
+
   .stats-grid {
     grid-template-columns: 1fr;
   }
@@ -794,7 +855,46 @@ body {
     flex-direction: column;
     gap: 16px;
     align-items: flex-start;
+    padding: 16px;
   }
+
+  .page-content {
+      padding: 16px;
+  }
+
+  /* Compact Calendar for Mobile */
+  .calendar-day {
+      min-height: 70px !important;
+      padding: 4px !important;
+  }
+
+  .day-number {
+      font-size: 12px;
+  }
+
+  .total-pill {
+      font-size: 10px !important;
+      padding: 2px 4px !important;
+  }
+}
+
+@media (max-width: 600px) {
+    .premium-drawer {
+        max-width: 100% !important;
+        border-left: none !important;
+    }
+
+    .drawer-header, .drawer-body, .drawer-footer {
+        padding: 16px 20px !important;
+    }
+
+    .btn {
+        padding: 12px 24px; /* Larger touch targets */
+    }
+
+    .form-input, .form-select {
+        padding: 14px 16px; /* Larger touch targets */
+    }
 }
 
 /* Loading Spinner */

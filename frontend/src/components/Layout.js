@@ -23,6 +23,7 @@ import LockIcon from '@mui/icons-material/Lock';
 import RadioButtonCheckedIcon from '@mui/icons-material/RadioButtonChecked';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
+import MenuIcon from '@mui/icons-material/Menu';
 import { usersAPI } from '../services/api';
 
 const Layout = ({ children }) => {
@@ -39,6 +40,7 @@ const Layout = ({ children }) => {
     // UI State
     const [showProfileMenu, setShowProfileMenu] = useState(false);
     const [isCollapsed, setIsCollapsed] = useState(false);
+    const [showMobileSidebar, setShowMobileSidebar] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const [showNotifications, setShowNotifications] = useState(false);
     const [settingsView, setSettingsView] = useState('main');
@@ -92,6 +94,11 @@ const Layout = ({ children }) => {
     };
 
     useEffect(() => {
+        // Close mobile sidebar on route change
+        setShowMobileSidebar(false);
+    }, [location.pathname]);
+
+    useEffect(() => {
         const handleClickOutside = (e) => {
             if (
                 !e.target.closest(".nav-icon") &&
@@ -128,6 +135,9 @@ const Layout = ({ children }) => {
         <div className={`app-wrapper ${theme}`}>
             <nav className="top-navbar">
                 <div className="left-navbar">
+                    <button className="mobile-menu-btn" onClick={() => setShowMobileSidebar(true)}>
+                        <MenuIcon />
+                    </button>
                     <div className="logo-container" onClick={() => navigate('/dashboard')} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
                         <img src="/tickmarks-logo.png" alt="Tickmarks" style={{ height: '32px' }} />
                     </div>
@@ -278,7 +288,8 @@ const Layout = ({ children }) => {
             </nav>
 
             <div className="app-body">
-                <aside className={`sidebar-container ${isCollapsed ? 'collapsed' : ''}`}>
+                {showMobileSidebar && <div className="sidebar-overlay" onClick={() => setShowMobileSidebar(false)} />}
+                <aside className={`sidebar-container ${isCollapsed ? 'collapsed' : ''} ${showMobileSidebar ? 'mobile-visible' : ''}`}>
                     <button 
                         className="sidebar-toggle-handle" 
                         onClick={() => setIsCollapsed(!isCollapsed)}

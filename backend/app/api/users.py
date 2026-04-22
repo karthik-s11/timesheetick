@@ -624,6 +624,9 @@ async def update_my_password(
     if not verify_password(request.old_password, current_user.password_hash):
         raise HTTPException(status_code=400, detail="Incorrect old password")
         
+    if request.old_password == request.new_password:
+        raise HTTPException(status_code=400, detail="New password cannot be the same as the old password")
+        
     current_user.password_hash = hash_password(request.new_password)
     db.commit()
     return success_response("Password updated successfully")

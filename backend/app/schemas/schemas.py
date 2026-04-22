@@ -1,6 +1,6 @@
 from datetime import datetime, date
 from typing import Optional, List
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field, validator
 from decimal import Decimal
 
 
@@ -160,8 +160,14 @@ class TimeEntryBase(BaseModel):
     project_id: Optional[int] = None
     activity_type: Optional[str] = None
     work_date: date
-    hours: Decimal
+    hours: Decimal = Field(..., ge=0.5, le=24.0)
     notes: Optional[str] = None
+
+    @validator('hours')
+    def validate_hours_increment(cls, v):
+        if v % Decimal('0.5') != 0:
+            raise ValueError('Hours must be in increments of 0.5')
+        return v
 
 
 class TimeEntryCreate(TimeEntryBase):
@@ -172,8 +178,15 @@ class TimeEntryUpdate(BaseModel):
     project_id: Optional[int] = None
     activity_type: Optional[str] = None
     work_date: Optional[date] = None
-    hours: Optional[Decimal] = None
+    hours: Optional[Decimal] = Field(None, ge=0.5, le=24.0)
     notes: Optional[str] = None
+
+    @validator('hours')
+    def validate_hours_increment(cls, v):
+        if v is not None:
+            if v % Decimal('0.5') != 0:
+                raise ValueError('Hours must be in increments of 0.5')
+        return v
     
     class Config:
         json_encoders = {
@@ -209,9 +222,16 @@ class TimeEntryApproval(BaseModel):
 
 
 class TimeEntryResubmit(BaseModel):
-    hours: Optional[Decimal] = None
+    hours: Optional[Decimal] = Field(None, ge=0.5, le=24.0)
     notes: Optional[str] = None
     resubmission_notes: Optional[str] = None
+
+    @validator('hours')
+    def validate_hours_increment(cls, v):
+        if v is not None:
+            if v % Decimal('0.5') != 0:
+                raise ValueError('Hours must be in increments of 0.5')
+        return v
 
 
 # Report Schemas
