@@ -254,6 +254,9 @@ class EmailService:
         </html>
         """
         
+        return await self.send_email(
+            to_email=manager_email,
+            subject=f"Timesheet Approvals Action Required ({week_start} - {week_end})",
             html_content=html_content
         )
 
