@@ -93,12 +93,18 @@ async def login(request: LoginRequest, db: Session = Depends(get_db)):
             )
         
         if not user.status:
+            # Check if email is verified. If verified but status is False, it means pending admin approval.
+            if user.email_verified:
+                message = "Your account is pending administrator activation. Please contact support."
+            else:
+                message = "Please verify your email address before logging in."
+                
             return LoginResponse(
                 status="error",
                 statusCode=403,
-                message="Account is deactivated",
+                message=message,
                 data=None,
-                errors=["Account is deactivated"]
+                errors=[message]
             )
         
         if not user.email_verified:
@@ -214,32 +220,24 @@ async def register(request: RegisterRequest, db: Session = Depends(get_db)):
             errors=["Email already registered"]
         )
     
-    # Create user with fixed indentation
+    # Create user as DEACTIVATED (status=False) until Admin review
     user = User(
         name=request.name,
         email=request.email,
         password_hash=hash_password(request.password),
-        status=True,
-        email_verified=False,  # SOC2 Compliance: must click email link
+        status=False, # ← Pending Admin Approval
+        email_verified=False,
         verification_token=secrets.token_urlsafe(32)
     )
     db.add(user)
     db.commit()
     db.refresh(user)
     
-    # Assign roles
-    if request.roles:
-        for role_name in request.roles:
-            role = db.query(Role).filter(Role.name == role_name).first()
-            if role:
-                user_role = UserRole(user_id=user.id, role_id=role.id)
-                db.add(user_role)
-    else:
-        # Default role is Member
-        member_role = db.query(Role).filter(Role.name == "Member").first()
-        if member_role:
-            user_role = UserRole(user_id=user.id, role_id=member_role.id)
-            db.add(user_role)
+    # Default role is ALWAYS 'Member' for self-registration
+    member_role = db.query(Role).filter(Role.name == "Member").first()
+    if member_role:
+        user_role = UserRole(user_id=user.id, role_id=member_role.id)
+        db.add(user_role)
     
     db.commit()
     
@@ -406,7 +404,7 @@ async def reset_password(request: dict, db: Session = Depends(get_db)):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Password must be at least 8 characters, with 1 uppercase, 1 number, and 1 special character."
         )
-
+    
     # Policy: Cannot match default password
     if new_password == "Tickmarks@123":
         raise HTTPException(
@@ -438,11 +436,3 @@ async def reset_password(request: dict, db: Session = Depends(get_db)):
         print(f"Failed to send password changed email: {str(e)}")
     
     return success_response("Password has been reset successfully")
-
-
-
-
-
-
-
-

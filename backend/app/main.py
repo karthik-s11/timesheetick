@@ -208,12 +208,12 @@ async def shutdown_event():
     print("Shutting down TimeTracker API...")
 
 
-@app.get("/")
+@app.get("/", include_in_schema=False)
 def read_root():
     return {"status": "online", "message": "TimeTracker API"}
 
 
-@app.get("/health")
+@app.get("/health", include_in_schema=False)
 def health_check():
     from app.core.database import engine as db_engine
 

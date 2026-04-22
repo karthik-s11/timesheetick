@@ -83,8 +83,6 @@ class RegisterRequest(BaseModel):
     name: str
     email: EmailStr
     password: str
-    parent_id: Optional[int] = None
-    roles: List[str] = []
 
 
 class FirstLoginOTPRequest(BaseModel):
@@ -289,6 +287,3 @@ class FeedbackCreate(BaseModel):
     email: EmailStr
     category: str
     message: str
-
-
-
