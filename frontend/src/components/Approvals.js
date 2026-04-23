@@ -133,7 +133,6 @@ const Approvals = () => {
           <h2>Approvals</h2>
           <p>Review and approve time entries</p>
         </div>
-        </div>
         <div className="header-actions" style={{ gap: '12px' }}>
           <div className="search-box">
              <Search size={18} className="search-icon" />
