@@ -19,6 +19,12 @@ class EmailService:
         self.action_secret = settings.ACTION_SECRET_KEY
         self.algorithm = settings.ALGORITHM
 
+    def get_frontend_url(self, override: Optional[str] = None) -> str:
+        """Get the frontend URL, optionally overridden by a dynamic origin (e.g., localhost:3000)."""
+        if override:
+            return override.rstrip('/')
+        return self.frontend_url
+
     def _generate_action_token(self, payload: dict, expires_in_hours: int = 48) -> str:
         """Generate a signed JWT token for email actions."""
         to_encode = payload.copy()
@@ -69,9 +75,10 @@ class EmailService:
             traceback.print_exc()
             return False
 
-    async def send_verification_email(self, email: str, name: str, token: str) -> bool:
+    async def send_verification_email(self, email: str, name: str, token: str, base_url: Optional[str] = None) -> bool:
         """Send email verification link."""
-        verification_url = f"{self.frontend_url}/verify-email?token={token}"
+        f_url = self.get_frontend_url(base_url)
+        verification_url = f"{f_url}/verify-email?token={token}"
         
         html_content = f"""
         <html>
@@ -214,6 +221,16 @@ class EmailService:
             """
         
         approvals_url = f"{self.frontend_url}/approvals"
+        
+        approve_all_html = ""
+        if manager_id:
+            bulk_token = self._generate_action_token({"action": "BULK_APPROVE", "manager_id": manager_id})
+            bulk_url = f"{self.backend_url}/api/actions/bulk-approve?token={bulk_token}"
+            approve_all_html = f"""
+            <div style="text-align: center; margin: 10px 0 30px 0;">
+                <a href="{bulk_url}" style="color: #0d9488; font-weight: bold; text-decoration: underline; font-size: 14px;">Approve All Summary Entries Above</a>
+            </div>
+            """
         
         html_content = f"""
         <html>
@@ -405,31 +422,32 @@ class EmailService:
         )
 
 
-    async def send_admin_welcome_email(self, email: str, name: str, temporary_password: str) -> bool:
-        """Send welcome email to users created by an administrator."""
-        login_url = f"{self.frontend_url}"
+    async def send_admin_welcome_email(self, email: str, name: str, temporary_password: str, username: str, token: str, base_url: Optional[str] = None) -> bool:
+        """Send welcome email to users created by an administrator with a verification link."""
+        f_url = self.get_frontend_url(base_url)
+        verification_url = f"{f_url}/verify-email?token={token}"
         
         html_content = f"""
         <html>
         <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
             <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
-                <h1 style="color: white; margin: 0;">Welcome to Tickmarks TimeTracker</h1>
+                <h1 style="color: white; margin: 0;">Account Created</h1>
             </div>
             <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
                 <p style="font-size: 16px; color: #334155;">Hello {name},</p>
-                <p style="font-size: 16px; color: #334155;">An account has been created for you on the Tickmarks TimeTracker portal. You can now log in using the credentials below:</p>
+                <p style="font-size: 16px; color: #334155;">An administrator has created an account for you on the Tickmarks TimeTracker portal. Please verify your email address to activate your account.</p>
                 
                 <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
-                    <p style="margin: 5px 0; color: #64748b;"><strong>Portal URL:</strong> <a href="{login_url}" style="color: #0d9488;">{login_url}</a></p>
-                    <p style="margin: 5px 0; color: #64748b;"><strong>Username:</strong> {email}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Username:</strong> {username}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Email:</strong> {email}</p>
                     <p style="margin: 5px 0; color: #64748b;"><strong>Temporary Password:</strong> <code style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-weight: bold;">{temporary_password}</code></p>
                 </div>
                 
-                <p style="font-size: 14px; color: #64748b; margin-top: 20px;"><strong>Security Note:</strong> You will be prompted to verify your identity with an OTP and change this password upon your first login.</p>
-                
                 <div style="text-align: center; margin: 30px 0;">
-                    <a href="{login_url}" style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); color: white; padding: 15px 40px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Log In Now</a>
+                    <a href="{verification_url}" style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); color: white; padding: 15px 40px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Verify Email & Activate Account</a>
                 </div>
+                
+                <p style="font-size: 14px; color: #64748b;">After verification, you will receive instructions on how to log in and set your permanent password.</p>
             </div>
             <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
                 <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
@@ -437,6 +455,75 @@ class EmailService:
         </body>
         </html>
         """
+        
+        text_content = f"""
+        Account Created - Tickmarks TimeTracker
+        
+        Hello {name},
+        
+        An admin has created an account for you with the following credentials:
+        Username: {username}
+        Email: {email}
+        Temporary Password: {temporary_password}
+        
+        Please verify your email by clicking link below:
+        {verification_url}
+        """
+        
+        return await self.send_email(
+            to_email=email,
+            subject="Account Created: Please Verify Your Email",
+            html_content=html_content,
+            text_content=text_content
+        )
+
+    async def send_post_verification_instructions(self, email: str, name: str) -> bool:
+        """Send follow-up instructions after a user verifies their admin-created account."""
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: #10b981; padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Email Verified!</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {name},</p>
+                <p style="font-size: 16px; color: #334155;">Thank you for verifying your email. Your account is now active.</p>
+                
+                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
+                    <p style="margin: 0; color: #475569;"><strong>Next Step:</strong> You can now log in to the portal using your temporary password. Upon your first login, a security OTP will be sent to your email to allow you to set your new permanent password.</p>
+                </div>
+                
+                <div style="text-align: center; margin: 30px 0;">
+                    <a href="{self.frontend_url}" style="background: #10b981; color: white; padding: 15px 40px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Go to Login Portal</a>
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(to_email=email, subject="Your Account is Ready - Tickmarks TimeTracker", html_content=html_content)
+
+    async def send_email_log_confirmation(self, email: str, name: str, entry_details: dict) -> bool:
+        """Confirm that a time entry has been logged via the email automation."""
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: #0d9488; padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Time Entry Logged</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {name},</p>
+                <p style="font-size: 16px; color: #334155;">Your time entry has been successfully logged and sent to your manager for approval.</p>
+                
+                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
+                    <p style="margin: 5px 0;"><strong>Project:</strong> {entry_details.get('project')}</p>
+                    <p style="margin: 5px 0;"><strong>Hours:</strong> {entry_details.get('hours')}h</p>
+                    <p style="margin: 5px 0;"><strong>Notes:</strong> {entry_details.get('notes')}</p>
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(to_email=email, subject="Time Entry Logged Successfully", html_content=html_content)
         
         text_content = f"""
         Welcome to Tickmarks TimeTracker
@@ -488,8 +575,42 @@ class EmailService:
             html_content=html_content
         )
 
-    async def send_timesheet_submission_notification(self, manager_email: str, manager_name: str, employee_name: str, project_name: str, total_hours: float) -> bool:
-        """Alert the project manager when a timesheet is submitted."""
+    async def send_timesheet_submission_notification(self, manager_email: str, manager_name: str, employee_name: str, project_name: str, total_hours: float, entry_id: Optional[int] = None, notes: Optional[str] = None, manager_id: Optional[int] = None) -> bool:
+        """Alert the project manager when a timesheet is submitted with quick action links."""
+        
+        magic_links_html = ""
+        text_magic_links = ""
+        
+        if entry_id and manager_id:
+            approve_token = self._generate_action_token({"action": "APPROVE_ENTRY", "id": entry_id, "manager_id": manager_id})
+            reject_token = self._generate_action_token({"action": "REJECT_ENTRY", "id": entry_id, "manager_id": manager_id})
+            
+            approve_url = f"{self.backend_url}/api/actions/approve?token={approve_token}"
+            reject_url = f"{self.backend_url}/api/actions/reject?token={reject_token}"
+            
+            magic_links_html = f"""
+            <div style="text-align: center; margin: 30px 0;">
+                <a href="{approve_url}" style="background: #10b981; color: white; padding: 12px 25px; text-decoration: none; border-radius: 6px; font-weight: bold; margin-right: 10px; display: inline-block;">Approve Entry</a>
+                <a href="{reject_url}" style="background: #ef4444; color: white; padding: 12px 25px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Reject Entry</a>
+            </div>
+            <p style="text-align: center; font-size: 11px; color: #94a3b8; margin-top: 10px;">(Magic links expire in 48 hours. No login required.)</p>
+            """
+            text_magic_links = f"\nApprove: {approve_url}\nReject: {reject_url}\n"
+        else:
+            magic_links_html = f"""
+            <div style="text-align: center; margin: 30px 0;">
+                <a href="{self.frontend_url}/approvals" style="background: #0d9488; color: white; padding: 12px 30px; text-decoration: none; border-radius: 6px; font-weight: bold;">Review Entry</a>
+            </div>
+            """
+        
+        notes_html = ""
+        if notes:
+            notes_html = f"""
+            <div style="background: #f1f5f9; padding: 15px; border-left: 4px solid #cbd5e1; margin-bottom: 20px;">
+                <p style="margin: 0; font-size: 14px; color: #475569; font-style: italic;">"{notes}"</p>
+            </div>
+            """
+
         html_content = f"""
         <html>
         <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
@@ -500,14 +621,14 @@ class EmailService:
                 <p style="font-size: 16px; color: #334155;">Hello {manager_name},</p>
                 <p style="font-size: 16px; color: #334155;"><strong>{employee_name}</strong> has submitted a new timesheet entry for your project <strong>{project_name}</strong>.</p>
                 
+                {notes_html}
+                
                 <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
                     <p style="margin: 5px 0; color: #64748b;"><strong>Project:</strong> {project_name}</p>
                     <p style="margin: 5px 0; color: #64748b;"><strong>Hours:</strong> {total_hours}h</p>
                 </div>
                 
-                <div style="text-align: center; margin: 30px 0;">
-                    <a href="{self.frontend_url}/approvals" style="background: #0d9488; color: white; padding: 12px 30px; text-decoration: none; border-radius: 6px; font-weight: bold;">Review Entry</a>
-                </div>
+                {magic_links_html}
             </div>
             <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
                 <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
@@ -515,10 +636,26 @@ class EmailService:
         </body>
         </html>
         """
+        
+        text_content = f"""
+        Hello {manager_name},
+        
+        {employee_name} has submitted a new timesheet entry for your project {project_name}.
+        
+        Project: {project_name}
+        Hours: {total_hours}h
+        Notes: {notes if notes else 'N/A'}
+        
+        {text_magic_links}
+        
+        Review full details at: {self.frontend_url}/approvals
+        """
+
         return await self.send_email(
             to_email=manager_email,
             subject=f"New Timesheet Entry: {employee_name} - {project_name}",
-            html_content=html_content
+            html_content=html_content,
+            text_content=text_content
         )
 
     async def send_timesheet_status_notification(self, employee_email: str, employee_name: str, status: str, entry_id: int, hours: float, project_name: str) -> bool:

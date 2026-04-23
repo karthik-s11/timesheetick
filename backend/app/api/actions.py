@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from jose import jwt, JWTError
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.models import TimeEntry, User
+from app.models.models import TimeEntry, User, Project
 from datetime import datetime
 import logging
 
@@ -120,3 +120,81 @@ async def magic_login_submit(token: str = Query(...), db: Session = Depends(get_
     # For now, we'll redirect to the frontend with a simple query param that the frontend can use to auto-fill or log in
     # However, for pure security, it's better to redirect to a special 'magic-login' route on frontend.
     return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>🚀</div><h1>Magic Link Verified</h1><p>Redirecting you to your timesheet...</p><script>setTimeout(() => {{ window.location.href = '{settings.FRONTEND_URL}/timesheets?magic_token={token}'; }}, 1500);</script></div>")
+
+
+@router.get("/bulk-approve")
+async def bulk_approve(token: str = Query(...), db: Session = Depends(get_db)):
+    payload = decode_action_token(token)
+    if not payload or payload.get("action") != "BULK_APPROVE":
+        return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon error'>⚠️</div><h1>Invalid Link</h1><p>This link is expired or invalid.</p></div>", status_code=400)
+    
+    manager_id = payload.get("manager_id")
+    
+    pending_entries = db.query(TimeEntry).join(Project).filter(
+        Project.manager_id == manager_id,
+        TimeEntry.status == "PENDING"
+    ).all()
+    
+    if not pending_entries:
+        return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>✅</div><h1>No Pending Entries</h1><p>All items have already been processed.</p></div>")
+
+    count = 0
+    now = datetime.utcnow()
+    for entry in pending_entries:
+        entry.status = "APPROVED"
+        entry.approved_by_id = manager_id
+        entry.approval_date = now
+        count += 1
+    
+    db.commit()
+    
+    return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>✨</div><h1>Bulk Approval Successful</h1><p>Successfully approved <b>{count}</b> time entries for your projects.</p><a href='{settings.FRONTEND_URL}' class='btn'>Back to Portal</a></div>")
+
+
+@router.post("/email-log")
+async def email_log_entry(request: Request, db: Session = Depends(get_db)):
+    auth_header = request.headers.get("Authorization")
+    if auth_header != f"Bearer {settings.SERVICE_SECRET}":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    
+    try:
+        data = await request.json()
+        email = data.get("email")
+        project_name = data.get("project")
+        hours = float(data.get("hours", 0))
+        notes = data.get("notes", "Submitted via Email")
+        
+        user = db.query(User).filter(User.email.ilike(email)).first()
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        
+        project = db.query(Project).filter(Project.name.ilike(f"%{project_name}%")).filter(Project.deleted_at == None).first()
+        
+        entry = TimeEntry(
+            user_id=user.id,
+            project_id=project.id if project else None,
+            activity_type=None if project else "IDLE_TIME",
+            work_date=datetime.utcnow().date(),
+            hours=hours,
+            notes=notes,
+            status="PENDING"
+        )
+        db.add(entry)
+        db.commit()
+        db.refresh(entry)
+        
+        from app.services.email_service import email_service
+        await email_service.send_email_log_confirmation(
+            email=user.email,
+            name=user.name,
+            entry_details={
+                "project": project.name if project else "General Activity", 
+                "hours": hours, 
+                "notes": notes
+            }
+        )
+        
+        return {"status": "success", "entry_id": entry.id}
+    except Exception as e:
+        print(f"Error in email-log: {e}")
+        raise HTTPException(status_code=500, detail=str(e))

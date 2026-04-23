@@ -79,9 +79,9 @@ async def login(request: LoginRequest, db: Session = Depends(get_db)):
         # Support login via email OR username
         identifier = request.identifier.strip()
         if "@" in identifier:
-            user = db.query(User).filter(User.email == identifier).first()
+            user = db.query(User).filter(User.email.ilike(identifier)).first()
         else:
-            user = db.query(User).filter(User.username == identifier).first()
+            user = db.query(User).filter(User.username.ilike(identifier)).first()
         
         if not user or not verify_password(request.password, user.password_hash):
             return LoginResponse(
@@ -275,12 +275,18 @@ async def verify_email(token: str, db: Session = Depends(get_db)):
     user.verification_token = None
     db.commit()
     
-    # Send success email
+    # Send follow-up email
     from app.services.email_service import email_service
-    await email_service.send_verification_success_notification(
-        email=user.email,
-        name=user.name
-    )
+    if user.requires_password_change:
+        await email_service.send_post_verification_instructions(
+            email=user.email,
+            name=user.name
+        )
+    else:
+        await email_service.send_verification_success_notification(
+            email=user.email,
+            name=user.name
+        )
     
     return success_response("Email verified successfully")
 

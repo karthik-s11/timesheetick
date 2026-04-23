@@ -246,7 +246,10 @@ async def create_time_entry(
                     manager_name=approver.name,
                     employee_name=current_user.name,
                     project_name=build_entry_response(entry, db)["project_name"],
-                    total_hours=float(entry.hours)
+                    total_hours=float(entry.hours),
+                    entry_id=entry.id,
+                    notes=entry.notes,
+                    manager_id=approver.id
                 )
             except Exception as e:
                 print(f"Failed to send submission email: {e}")
@@ -587,6 +590,23 @@ async def resubmit_time_entry(
     
     db.commit()
     db.refresh(entry)
+    
+    # Project Manager Resubmission Alert
+    approver = get_activity_approver(entry, db)
+    if approver:
+        try:
+            await email_service.send_timesheet_submission_notification(
+                manager_email=approver.email,
+                manager_name=approver.name,
+                employee_name=current_user.name,
+                project_name=build_entry_response(entry, db)["project_name"],
+                total_hours=float(entry.hours),
+                entry_id=entry.id,
+                notes=entry.notes,
+                manager_id=approver.id
+            )
+        except Exception as e:
+            print(f"Failed to send resubmission email: {e}")
     
     return {
         "status": "success",

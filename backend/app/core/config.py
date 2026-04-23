@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     JWT_ALG: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    SERVICE_SECRET: str = "0K&A^ey7-W7kZ|U^3KBR$TrTabNY7UwZST!#sjMqUtuz4I%F.rp*#4$Vm^RjP%c}" # For External Integrations
     
     FRONTEND_URL: str = "https://timesheetick.vercel.app"
     BACKEND_URL: str = "http://localhost:8000" # Updated via env in production

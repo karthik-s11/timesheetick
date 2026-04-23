@@ -1,5 +1,6 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Query, File, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, status, Query, File, UploadFile, Request
+import secrets
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.api.auth import get_current_user
@@ -37,34 +38,19 @@ def normalize_csv_row(row: dict) -> dict:
 
 
 async def send_user_provisioning_emails(
-    user: User,
-    manager: Optional[User],
-    raw_password: str,
-) -> None:
-    welcome_html = f"""
-    <html><body>
-        <h2>Welcome to Tickmarks TimeTracker, {user.name}!</h2>
-        <p>An administrator has successfully provisioned your account.</p>
-        <p>Your username is: <b style="font-size:18px;">{user.username}</b></p>
-        <p>Your temporary login password is: <b style="font-size:18px;">{raw_password}</b></p>
-        <p>You can log in using either your email address or your username.</p>
-        <p>Please log in and update your password immediately in the settings panel.</p>
-    </body></html>
-    """
+async def send_user_provisioning_emails(user: User, manager: User, raw_password: str, base_url: Optional[str] = None):
+    """Notify the user of their credentials and optionally alert their manager."""
     try:
-        await email_service.send_email(
-            to_email=user.email,
-            subject="Welcome to Tickmarks TimeTracker - Account Provisioned",
-            html_content=welcome_html,
-            text_content=(
-                f"Welcome {user.name}. "
-                f"Your username is {user.username}. "
-                f"Your password is {raw_password}. "
-                f"You can log in using either your email address or your username."
-            )
+        await email_service.send_admin_welcome_email(
+            email=user.email,
+            name=user.name,
+            temporary_password=raw_password,
+            username=user.username,
+            token=user.verification_token,
+            base_url=base_url
         )
     except Exception as e:
-        print(f"Failed to send email to user: {e}")
+        print(f"Failed to send welcome email to user: {e}")
 
     if manager:
         manager_html = f"""
@@ -91,8 +77,9 @@ async def send_user_provisioning_emails(
 async def provision_user(
     request: UserCreate,
     db: Session,
+    base_url: Optional[str] = None
 ) -> tuple[User, str]:
-    existing = db.query(User).filter(User.email == request.email).first()
+    existing = db.query(User).filter(User.email.ilike(request.email)).first()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -109,9 +96,9 @@ async def provision_user(
         email=request.email,
         password_hash=hash_password(raw_password),
         status=True,
-        email_verified=True,
+        email_verified=False, # Now requires verification
         requires_password_change=True,
-        verification_token=None
+        verification_token=secrets.token_urlsafe(32)
     )
     user.parent_id = request.parent_id
     db.add(user)
@@ -141,7 +128,7 @@ async def provision_user(
     db.refresh(user)
 
     manager = db.query(User).filter(User.id == user.parent_id).first() if user.parent_id else None
-    await send_user_provisioning_emails(user, manager, raw_password)
+    await send_user_provisioning_emails(user, manager, raw_password, base_url)
 
     return user, raw_password
 
@@ -238,6 +225,7 @@ async def list_users(
 @router.post("")
 async def create_user(
     request: UserCreate,
+    http_request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -247,7 +235,8 @@ async def create_user(
             detail="Admin access required"
         )
     
-    user, _ = await provision_user(request, db)
+    origin = http_request.headers.get("origin")
+    user, _ = await provision_user(request, db, origin)
 
     return {
         "status": "success",
