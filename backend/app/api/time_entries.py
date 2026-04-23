@@ -737,6 +737,7 @@ async def bulk_approve_filtered(
 @router.get("/pending/approvals")
 async def get_pending_approvals(
     entry_status: str = Query("PENDING", alias="status"),
+    search: Optional[str] = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -747,27 +748,19 @@ async def get_pending_approvals(
             detail="Manager access required"
         )
     
-    # Get projects where user is manager
-    managed_projects = db.query(Project).filter(
-        Project.manager_id == current_user.id
-    ).all()
-    
-    project_ids = [p.id for p in managed_projects]
-    
     # Filter by status (unless 'ALL' is requested)
     status_filter = [entry_status] if entry_status != "ALL" else ["PENDING", "APPROVED", "REJECTED"]
     
-    if check_admin(current_user):
-        # Admin can see all entries matching status
-        entries = db.query(TimeEntry).filter(
-            TimeEntry.status.in_(status_filter)
-        ).all()
-    else:
+    query = db.query(TimeEntry).filter(TimeEntry.status.in_(status_filter))
+    
+    if not check_admin(current_user):
+        managed_projects = db.query(Project).filter(Project.manager_id == current_user.id).all()
+        project_ids = [p.id for p in managed_projects]
+        
         team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
         team_member_ids = [member_id for (member_id,) in team_member_ids]
 
-        entries = db.query(TimeEntry).filter(
-            TimeEntry.status.in_(status_filter),
+        query = query.filter(
             or_(
                 TimeEntry.project_id.in_(project_ids),
                 and_(
@@ -775,7 +768,19 @@ async def get_pending_approvals(
                     TimeEntry.user_id.in_(team_member_ids or [-1])
                 )
             )
-        ).all()
+        )
+    
+    if search:
+        search_f = f"%{search}%"
+        # Join User and Project for searching
+        query = query.join(User, TimeEntry.user_id == User.id).outerjoin(Project, TimeEntry.project_id == Project.id)
+        query = query.filter(or_(
+            User.name.ilike(search_f),
+            Project.name.ilike(search_f),
+            TimeEntry.notes.ilike(search_f)
+        ))
+    
+    entries = query.all()
     
     return {
         "status": "success",

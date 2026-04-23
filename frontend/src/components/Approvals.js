@@ -10,22 +10,20 @@ const Approvals = () => {
   const [rejectionReason, setRejectionReason] = useState('');
   const [filter, setFilter] = useState('PENDING');
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeSearch, setActiveSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
   const [isBulkApproving, setIsBulkApproving] = useState(false);
 
   useEffect(() => { 
-    const timer = setTimeout(() => {
-      fetchPendingApprovals();
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [filter, searchQuery]);
+    fetchPendingApprovals();
+  }, [filter, activeSearch]);
 
   const fetchPendingApprovals = async () => {
     setLoading(true);
     try {
       const response = await timeEntriesAPI.getPendingApprovals({ 
         status: filter,
-        search: searchQuery
+        search: activeSearch
       });
       setPendingEntries(response.data.data || []);
       setSelectedIds([]); // Clear selection on refresh/filter change
@@ -92,7 +90,7 @@ const Approvals = () => {
 
     setIsBulkApproving(true);
     try {
-      await timeEntriesAPI.bulkApproveFiltered({ search: searchQuery });
+      await timeEntriesAPI.bulkApproveFiltered({ search: activeSearch });
       fetchPendingApprovals();
     } catch (error) {
       console.error('Bulk approval failed:', error);
@@ -114,6 +112,12 @@ const Approvals = () => {
     setSelectedIds(prev => 
       prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
     );
+  };
+
+  const handleSearchKeyPress = (e) => {
+    if (e.key === 'Enter') {
+      setActiveSearch(searchQuery);
+    }
   };
 
   const getStatusBadge = (status) => `badge badge-${status.toLowerCase()}`;
@@ -142,6 +146,7 @@ const Approvals = () => {
                className="form-input"
                value={searchQuery}
                onChange={(e) => setSearchQuery(e.target.value)}
+               onKeyDown={handleSearchKeyPress}
                style={{ paddingLeft: '40px', width: '300px', marginBottom: 0 }}
              />
           </div>
@@ -194,7 +199,9 @@ const Approvals = () => {
         ) : (
           <div className="card">
             <div className="card-header">
-              <h3 className="card-title">Pending Approvals ({pendingEntries.length})</h3>
+              <h3 className="card-title">
+                {filter === 'PENDING' ? 'Pending Approvals' : 'Approvals History'} ({pendingEntries.length})
+              </h3>
             </div>
             <div className="table-container">
               <table className="table">
@@ -205,6 +212,7 @@ const Approvals = () => {
                         type="checkbox" 
                         checked={selectedIds.length === pendingEntries.length && pendingEntries.length > 0} 
                         onChange={toggleSelectAll}
+                        disabled={filter !== 'PENDING' && filter !== 'ALL'}
                       />
                     </th>
                     <th>Employee</th>
@@ -223,6 +231,7 @@ const Approvals = () => {
                           type="checkbox" 
                           checked={selectedIds.includes(entry.id)} 
                           onChange={() => toggleSelectEntry(entry.id)}
+                          disabled={entry.status !== 'PENDING'}
                         />
                       </td>
                       <td>
@@ -238,22 +247,26 @@ const Approvals = () => {
                       <td>{entry.hours}h</td>
                       <td>{entry.notes || '-'}</td>
                       <td>
-                        <div className="flex gap-2">
-                          <button
-                            className="btn btn-sm btn-success"
-                            onClick={() => handleApprove(entry.id)}
-                            title="Approve"
-                          >
-                            <Check size={16} />
-                          </button>
-                          <button
-                            className="btn btn-sm btn-danger"
-                            onClick={() => { setSelectedEntry(entry); setShowRejectModal(true); }}
-                            title="Reject"
-                          >
-                            <X size={16} />
-                          </button>
-                        </div>
+                        {entry.status === 'PENDING' ? (
+                          <div className="flex gap-2">
+                            <button
+                              className="btn btn-sm btn-success"
+                              onClick={() => handleApprove(entry.id)}
+                              title="Approve"
+                            >
+                              <Check size={16} />
+                            </button>
+                            <button
+                              className="btn btn-sm btn-danger"
+                              onClick={() => { setSelectedEntry(entry); setShowRejectModal(true); }}
+                              title="Reject"
+                            >
+                              <X size={16} />
+                            </button>
+                          </div>
+                        ) : (
+                          <span className={getStatusBadge(entry.status)}>{entry.status}</span>
+                        )}
                       </td>
                     </tr>
                   ))}

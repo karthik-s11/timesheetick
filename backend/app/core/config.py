@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     SERVICE_SECRET: str = "0K&A^ey7-W7kZ|U^3KBR$TrTabNY7UwZST!#sjMqUtuz4I%F.rp*#4$Vm^RjP%c}" # For External Integrations
     
     FRONTEND_URL: str = "https://timesheetick.vercel.app"
-    BACKEND_URL: str = "http://localhost:8000" # Updated via env in production
+    BACKEND_URL: str = "https://timetracker-api-m8k7.onrender.com" # Default to Prod
     
     # SMTP
     SMTP_HOST: str = "smtp.gmail.com"

@@ -170,11 +170,28 @@ async def email_log_entry(request: Request, db: Session = Depends(get_db)):
         
         project = db.query(Project).filter(Project.name.ilike(f"%{project_name}%")).filter(Project.deleted_at == None).first()
         
+        date_str = data.get("date")
+        work_date = datetime.utcnow().date()
+        
+        if date_str:
+            try:
+                work_date = datetime.strptime(date_str.strip(), "%Y-%m-%d").date()
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Invalid date format. Use YYYY-MM-DD")
+        
+        # Enforce date window
+        today = datetime.utcnow().date()
+        diff = (today - work_date).days
+        if diff < 0:
+            raise HTTPException(status_code=400, detail="Cannot log time for future dates.")
+        if diff > 7:
+            raise HTTPException(status_code=400, detail="Cannot log time older than 7 days via email.")
+
         entry = TimeEntry(
             user_id=user.id,
             project_id=project.id if project else None,
             activity_type=None if project else "IDLE_TIME",
-            work_date=datetime.utcnow().date(),
+            work_date=work_date,
             hours=hours,
             notes=notes,
             status="PENDING"

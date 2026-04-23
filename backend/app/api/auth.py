@@ -164,7 +164,11 @@ import re
 
 @router.post("/verify-first-login", response_model=LoginResponse)
 async def verify_first_login(request: FirstLoginOTPRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == request.email).first()
+    identifier = request.identifier.strip()
+    if "@" in identifier:
+        user = db.query(User).filter(User.email.ilike(identifier)).first()
+    else:
+        user = db.query(User).filter(User.username.ilike(identifier)).first()
     if not user:
         return LoginResponse(status="error", statusCode=404, message="User not found", data=None, errors=["User not found"])
     

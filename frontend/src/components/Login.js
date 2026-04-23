@@ -59,7 +59,7 @@ const Login = () => {
       return;
     }
 
-    const success = await verifyFirstLogin(formData.email, otpData.otp, otpData.newPassword);
+    const success = await verifyFirstLogin(formData.identifier, otpData.otp, otpData.newPassword);
     if (success) {
       navigate('/dashboard');
     }

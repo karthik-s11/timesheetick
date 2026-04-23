@@ -58,7 +58,7 @@ const useAuthStore = create((set, get) => ({
   verifyFirstLogin: async (email, otp, newPassword) => {
     set({ loading: true, error: null });
     try {
-      const response = await authAPI.verifyFirstLogin({ email, otp, new_password: newPassword });
+      const response = await authAPI.verifyFirstLogin({ identifier: email, otp, new_password: newPassword });
       const { data } = response.data;
       
       if (response.data.status === 'error') {

@@ -86,7 +86,7 @@ class RegisterRequest(BaseModel):
 
 
 class FirstLoginOTPRequest(BaseModel):
-    email: EmailStr
+    identifier: str
     otp: str
     new_password: str
 
