@@ -7,8 +7,9 @@ from app.core.database import get_db
 from app.api.auth import get_current_user
 from app.models.models import User, Project, ProjectMember, TimeEntry, Notification
 from app.schemas.schemas import (
-    TimeEntryCreate, TimeEntryUpdate, TimeEntryApproval, TimeEntryResubmit
+    TimeEntryCreate, TimeEntryUpdate, TimeEntryApproval, TimeEntryResubmit, TimeEntryBulkApproval
 )
+import math
 from app.services.email_service import email_service
 
 router = APIRouter()
@@ -108,6 +109,7 @@ async def list_time_entries(
     end_date: Optional[date] = None,
     project_id: Optional[int] = None,
     status_filter: Optional[str] = None,
+    search: Optional[str] = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -136,6 +138,16 @@ async def list_time_entries(
         query = query.filter(TimeEntry.project_id == project_id)
     if status_filter:
         query = query.filter(TimeEntry.status == status_filter)
+    
+    if search:
+        search_f = f"%{search}%"
+        # We join User and Project for searching
+        query = query.join(User, TimeEntry.user_id == User.id).outerjoin(Project, TimeEntry.project_id == Project.id)
+        query = query.filter(or_(
+            User.name.ilike(search_f),
+            Project.name.ilike(search_f),
+            TimeEntry.notes.ilike(search_f)
+        ))
     
     total = query.count()
     entries = query.order_by(TimeEntry.work_date.desc()).offset(
@@ -615,6 +627,111 @@ async def resubmit_time_entry(
         "data": build_entry_response(entry, db),
         "errors": []
     }
+
+
+@router.post("/bulk-approve")
+async def bulk_approve_entries(
+    request: TimeEntryBulkApproval,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if not check_admin(current_user) and not check_manager(current_user):
+        raise HTTPException(status_code=403, detail="Manager access required")
+    
+    entries = db.query(TimeEntry).filter(TimeEntry.id.in_(request.entry_ids)).all()
+    
+    # Permissions check
+    authorized_entries = []
+    if check_admin(current_user):
+        authorized_entries = entries
+    else:
+        # Managers can only approve their team
+        team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
+        team_member_ids = [m[0] for m in team_member_ids]
+        authorized_entries = [e for e in entries if e.user_id in team_member_ids]
+
+    count = 0
+    now = datetime.utcnow()
+    for entry in authorized_entries:
+        if entry.status == "PENDING":
+            entry.status = "APPROVED"
+            entry.approved_by_id = current_user.id
+            entry.approval_date = now
+            count += 1
+            
+            # Send notification (simplified for bulk)
+            new_notification = Notification(
+                user_id=entry.user_id,
+                title="Time Entry Approved",
+                message=f"Your time entry for {entry.work_date} has been approved in bulk.",
+                type="APPROVED",
+                link=f"/timesheets"
+            )
+            db.add(new_notification)
+
+    db.commit()
+    
+    return {
+        "status": "success",
+        "message": f"Successfully approved {count} entries",
+        "count": count
+    }
+
+
+@router.post("/bulk-approve-filtered")
+async def bulk_approve_filtered(
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
+    project_id: Optional[int] = None,
+    search: Optional[str] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    # This uses the same logic as list_time_entries but only for PENDING
+    query = db.query(TimeEntry).filter(TimeEntry.status == "PENDING")
+    
+    if not check_admin(current_user):
+        if check_manager(current_user):
+             team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
+             team_member_ids = [m[0] for m in team_member_ids]
+             if team_member_ids:
+                 query = query.filter(TimeEntry.user_id.in_(team_member_ids))
+             else:
+                 return {"status": "success", "message": "No entries to approve", "count": 0}
+        else:
+            raise HTTPException(status_code=403, detail="Manager access required")
+
+    if start_date: query = query.filter(TimeEntry.work_date >= start_date)
+    if end_date: query = query.filter(TimeEntry.work_date <= end_date)
+    if project_id: query = query.filter(TimeEntry.project_id == project_id)
+    if search:
+        search_f = f"%{search}%"
+        query = query.join(User, TimeEntry.user_id == User.id).outerjoin(Project, TimeEntry.project_id == Project.id)
+        query = query.filter(or_(
+            User.name.ilike(search_f),
+            Project.name.ilike(search_f),
+            TimeEntry.notes.ilike(search_f)
+        ))
+
+    entries_to_approve = query.all()
+    count = 0
+    now = datetime.utcnow()
+    for entry in entries_to_approve:
+        entry.status = "APPROVED"
+        entry.approved_by_id = current_user.id
+        entry.approval_date = now
+        count += 1
+        
+        db.add(Notification(
+            user_id=entry.user_id,
+            title="Time Entry Approved",
+            message=f"Your time entry for {entry.work_date} has been approved.",
+            type="APPROVED",
+            link=f"/timesheets"
+        ))
+
+    db.commit()
+    return {"status": "success", "message": f"Approved {count} entries matching filters", "count": count}
 
 
 @router.get("/pending/approvals")

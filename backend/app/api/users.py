@@ -37,7 +37,6 @@ def normalize_csv_row(row: dict) -> dict:
     return normalized
 
 
-async def send_user_provisioning_emails(
 async def send_user_provisioning_emails(user: User, manager: User, raw_password: str, base_url: Optional[str] = None):
     """Notify the user of their credentials and optionally alert their manager."""
     try:

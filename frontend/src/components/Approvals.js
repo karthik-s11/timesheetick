@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { timeEntriesAPI } from '../services/api';
-import { Check, X, Eye, Filter } from 'lucide-react';
+import { Check, X, Eye, Filter, Search, CheckSquare, Trash2 } from 'lucide-react';
 
 const Approvals = () => {
   const [pendingEntries, setPendingEntries] = useState([]);
@@ -9,14 +9,26 @@ const Approvals = () => {
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
   const [filter, setFilter] = useState('PENDING');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [isBulkApproving, setIsBulkApproving] = useState(false);
 
-  useEffect(() => { fetchPendingApprovals(); }, [filter]);
+  useEffect(() => { 
+    const timer = setTimeout(() => {
+      fetchPendingApprovals();
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [filter, searchQuery]);
 
   const fetchPendingApprovals = async () => {
     setLoading(true);
     try {
-      const response = await timeEntriesAPI.getPendingApprovals({ status: filter });
+      const response = await timeEntriesAPI.getPendingApprovals({ 
+        status: filter,
+        search: searchQuery
+      });
       setPendingEntries(response.data.data || []);
+      setSelectedIds([]); // Clear selection on refresh/filter change
     } catch (error) {
       console.error('Error fetching pending approvals:', error);
     } finally {
@@ -54,6 +66,56 @@ const Approvals = () => {
     }
   };
 
+  const handleBulkApprove = async () => {
+    if (selectedIds.length === 0) return;
+    if (!window.confirm(`Are you sure you want to approve ${selectedIds.length} selected entries?`)) return;
+
+    setIsBulkApproving(true);
+    try {
+      await timeEntriesAPI.bulkApprove(selectedIds);
+      fetchPendingApprovals();
+    } catch (error) {
+      console.error('Bulk approval failed:', error);
+      alert('Failed to approve selected entries');
+    } finally {
+      setIsBulkApproving(false);
+    }
+  };
+
+  const handleApproveAllFiltered = async () => {
+    if (pendingEntries.length === 0) return;
+    const msg = filter === 'PENDING' 
+      ? `Are you sure you want to approve ALL search results matching your current search?`
+      : `This will approve all PENDING entries matching your current search. Proceed?`;
+      
+    if (!window.confirm(msg)) return;
+
+    setIsBulkApproving(true);
+    try {
+      await timeEntriesAPI.bulkApproveFiltered({ search: searchQuery });
+      fetchPendingApprovals();
+    } catch (error) {
+      console.error('Bulk approval failed:', error);
+      alert('Failed to approve entries');
+    } finally {
+      setIsBulkApproving(false);
+    }
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.length === pendingEntries.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(pendingEntries.map(e => e.id));
+    }
+  };
+
+  const toggleSelectEntry = (id) => {
+    setSelectedIds(prev => 
+      prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
+    );
+  };
+
   const getStatusBadge = (status) => `badge badge-${status.toLowerCase()}`;
 
   if (loading) {
@@ -71,18 +133,51 @@ const Approvals = () => {
           <h2>Approvals</h2>
           <p>Review and approve time entries</p>
         </div>
-        <div className="header-actions">
-          <select
-            className="form-select"
-            style={{ width: 'auto' }}
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="PENDING">Pending</option>
-            <option value="APPROVED">Approved</option>
-            <option value="REJECTED">Rejected</option>
-            <option value="ALL">All</option>
-          </select>
+        </div>
+        <div className="header-actions" style={{ gap: '12px' }}>
+          <div className="search-box">
+             <Search size={18} className="search-icon" />
+             <input
+               type="text"
+               placeholder="Search employee, project, notes..."
+               className="form-input"
+               value={searchQuery}
+               onChange={(e) => setSearchQuery(e.target.value)}
+               style={{ paddingLeft: '40px', width: '300px', marginBottom: 0 }}
+             />
+          </div>
+          <div className="flex gap-2">
+            {selectedIds.length > 0 && (
+              <button 
+                className="btn btn-success" 
+                onClick={handleBulkApprove}
+                disabled={isBulkApproving}
+              >
+                Approve Selected ({selectedIds.length})
+              </button>
+            )}
+            {filter === 'PENDING' && pendingEntries.length > 0 && (
+              <button 
+                className="btn btn-secondary" 
+                onClick={handleApproveAllFiltered}
+                disabled={isBulkApproving}
+                style={{ background: '#f1f5f9', color: '#0d9488', border: '1px solid #0d9488' }}
+              >
+                Approve All Results
+              </button>
+            )}
+            <select
+              className="form-select"
+              style={{ width: 'auto' }}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              <option value="PENDING">Pending</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="ALL">All</option>
+            </select>
+          </div>
         </div>
       </header>
 
@@ -106,6 +201,13 @@ const Approvals = () => {
               <table className="table">
                 <thead>
                   <tr>
+                    <th style={{ width: '40px' }}>
+                      <input 
+                        type="checkbox" 
+                        checked={selectedIds.length === pendingEntries.length && pendingEntries.length > 0} 
+                        onChange={toggleSelectAll}
+                      />
+                    </th>
                     <th>Employee</th>
                     <th>Project</th>
                     <th>Date</th>
@@ -116,7 +218,14 @@ const Approvals = () => {
                 </thead>
                 <tbody>
                   {pendingEntries.map((entry) => (
-                    <tr key={entry.id}>
+                    <tr key={entry.id} className={selectedIds.includes(entry.id) ? 'row-selected' : ''}>
+                      <td>
+                        <input 
+                          type="checkbox" 
+                          checked={selectedIds.includes(entry.id)} 
+                          onChange={() => toggleSelectEntry(entry.id)}
+                        />
+                      </td>
                       <td>
                         <div className="flex items-center gap-2">
                           <div className="avatar avatar-sm">
