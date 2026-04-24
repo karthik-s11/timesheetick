@@ -124,7 +124,6 @@ class TimeEntry(Base):
     comments = relationship("TimeEntryComment", back_populates="time_entry", cascade="all, delete-orphan")
 
     __table_args__ = (
-        UniqueConstraint("user_id", "project_id", "work_date", name="uq_time_entries_user_project_date"),
         CheckConstraint("hours >= 0 AND hours <= 24", name="check_hours_range"),
     )
 

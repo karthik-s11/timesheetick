@@ -257,22 +257,7 @@ async def create_time_entry(
             detail="This date is locked. Weekly entries must be submitted within the grace period (by Tuesday of the following week)."
         )
     
-    # Check for duplicate entry
-    duplicate_query = db.query(TimeEntry).filter(
-        TimeEntry.user_id == target_user_id,
-        TimeEntry.work_date == request.work_date
-    )
-    if request.project_id:
-        duplicate_query = duplicate_query.filter(TimeEntry.project_id == request.project_id)
-    else:
-        duplicate_query = duplicate_query.filter(TimeEntry.activity_type == normalized_activity_type)
-    existing = duplicate_query.first()
-    
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Time entry already exists for this date and selection"
-        )
+    # Policy allowed multiple entries for same project/date
     
     is_admin_creation = (target_user_id != current_user.id) and check_admin(current_user)
     status_val = "APPROVED" if is_admin_creation else "PENDING"
@@ -463,10 +448,16 @@ async def update_time_entry(
                     ProjectMember.project_id == request.project_id,
                     ProjectMember.user_id == entry.user_id
                 ).first()
-                if not member:
+                
+                is_manager = db.query(ProjectManager).filter(
+                    ProjectManager.project_id == request.project_id,
+                    ProjectManager.user_id == entry.user_id
+                ).first()
+
+                if not member and not is_manager:
                     raise HTTPException(
                         status_code=status.HTTP_403_FORBIDDEN,
-                        detail="You are not assigned to this project"
+                        detail="You are not assigned to this project (as a member or manager)"
                     )
             entry.project_id = request.project_id
             entry.activity_type = None
