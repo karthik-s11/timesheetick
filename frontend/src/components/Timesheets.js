@@ -19,6 +19,14 @@ const emptyFormData = {
   late_entry_reason: '',
 };
 
+const toLocalDateString = (dateObj) => {
+  if (!dateObj) return null;
+  const year = dateObj.getFullYear();
+  const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const day = String(dateObj.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
 const Timesheets = () => {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [entries, setEntries] = useState([]);
@@ -78,8 +86,8 @@ const Timesheets = () => {
       const year = currentDate.getFullYear();
       const month = currentDate.getMonth();
       const response = await timeEntriesAPI.list({
-        start_date: new Date(year, month, 1).toISOString().split('T')[0],
-        end_date: new Date(year, month + 1, 0).toISOString().split('T')[0],
+        start_date: toLocalDateString(new Date(year, month, 1)),
+        end_date: toLocalDateString(new Date(year, month + 1, 0)),
       });
       setEntries(response?.data?.data?.entries || []);
     } catch (error) {
@@ -96,7 +104,7 @@ const Timesheets = () => {
   };
 
   const downloadSampleCsv = () => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = toLocalDateString(new Date());
     const sample = [
       'date,project_name,activity_type,hours,notes',
       `${today},My Project Name,,8,Worked on feature X`,
@@ -191,8 +199,8 @@ const Timesheets = () => {
       
       // Update the local modal's selected entry with the newly fetched instance so UI updates
       const updatedList = await timeEntriesAPI.list({
-         start_date: new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).toISOString().split('T')[0],
-         end_date: new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).toISOString().split('T')[0],
+         start_date: toLocalDateString(new Date(currentDate.getFullYear(), currentDate.getMonth(), 1)),
+         end_date: toLocalDateString(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0)),
       });
       const match = updatedList?.data?.data?.entries?.find(e => e.id === selectedEntryForComments.id);
       if (match) setSelectedEntryForComments(match);
@@ -369,7 +377,7 @@ const Timesheets = () => {
           </div>
           <div className="calendar-grid">
             {getDaysInMonth().map((day, idx) => {
-              const dateStr = day?.toISOString().split('T')[0];
+              const dateStr = day ? toLocalDateString(day) : null;
               const active = isDateInCurrentWeek(day);
               const dailyTotal = day ? getDailyTotal(dateStr) : 0;
               const hasRejected = day ? getRejectedEntriesForDate(dateStr).length > 0 : false;

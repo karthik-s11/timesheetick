@@ -269,20 +269,24 @@ const Approvals = () => {
                       <td>
                         {entry.status === 'PENDING' ? (
                           <div className="flex gap-2">
-                            <button
-                              className="btn btn-sm btn-success"
-                              onClick={() => handleApprove(entry.id)}
-                              title="Approve"
-                            >
-                              <Check size={16} />
-                            </button>
-                            <button
-                              className="btn btn-sm btn-danger"
-                              onClick={() => { setSelectedEntry(entry); setShowRejectModal(true); }}
-                              title="Reject"
-                            >
-                              <X size={16} />
-                            </button>
+                            {entry.can_approve !== false && (
+                              <>
+                                <button
+                                  className="btn btn-sm btn-success"
+                                  onClick={() => handleApprove(entry.id)}
+                                  title="Approve"
+                                >
+                                  <Check size={16} />
+                                </button>
+                                <button
+                                  className="btn btn-sm btn-danger"
+                                  onClick={() => { setSelectedEntry(entry); setShowRejectModal(true); }}
+                                  title="Reject"
+                                >
+                                  <X size={16} />
+                                </button>
+                              </>
+                            )}
                             <button
                               className="btn btn-sm btn-secondary"
                               style={{ background: '#cbd5e1', color: '#334155' }}

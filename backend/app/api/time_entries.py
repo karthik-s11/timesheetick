@@ -62,10 +62,12 @@ def get_entry_label(entry: TimeEntry, db: Session) -> tuple[Optional[int], str, 
 
 
 def get_activity_approvers(entry: TimeEntry, db: Session) -> List[User]:
+    # Separated by logic inside create_time_entry itself now, but keeping for compatibility.
     if entry.project_id:
-        project = db.query(Project).filter(Project.id == entry.project_id).first()
-        if project and project.managers:
-            return project.managers
+        pm_junctions = db.query(ProjectManager).filter(ProjectManager.project_id == entry.project_id).all()
+        if pm_junctions:
+            pm_user_ids = [pm.user_id for pm in pm_junctions]
+            return db.query(User).filter(User.id.in_(pm_user_ids)).all()
 
     owner = db.query(User).filter(User.id == entry.user_id).first()
     if owner and owner.parent_id:
@@ -256,23 +258,53 @@ async def create_time_entry(
     db.commit()
     db.refresh(entry)
 
-    # Project Manager Submission Alert ONLY if PENDING
+    # Submission Alert natively split between project manager and reporting manager
     if status_val == "PENDING":
-        approvers = get_activity_approvers(entry, db)
+        project_managers = []
+        if request.project_id:
+            pm_junctions = db.query(ProjectManager).filter(ProjectManager.project_id == request.project_id).all()
+            if pm_junctions:
+                project_managers = db.query(User).filter(User.id.in_([pm.user_id for pm in pm_junctions])).all()
+        
+        owner = db.query(User).get(target_user_id)
+        reporting_manager = db.query(User).get(owner.parent_id) if owner and owner.parent_id else None
+        
+        approvers = project_managers if project_managers else ([reporting_manager] if reporting_manager else [])
+        
         for approver in approvers:
             try:
-                await email_service.send_timesheet_submission_notification(
-                    manager_email=approver.email,
-                    manager_name=approver.name,
-                    employee_name=current_user.name,
-                    project_name=build_entry_response(entry, db)["project_name"],
-                    total_hours=float(entry.hours),
-                    entry_id=entry.id,
-                    notes=entry.notes,
-                    manager_id=approver.id
+                import asyncio
+                asyncio.create_task(
+                    email_service.send_timesheet_submission_notification(
+                        manager_email=approver.email,
+                        manager_name=approver.name,
+                        employee_name=owner.name if owner else current_user.name,
+                        project_name=build_entry_response(entry, db)["project_name"],
+                        total_hours=float(entry.hours),
+                        entry_id=entry.id,
+                        notes=entry.notes,
+                        manager_id=approver.id
+                    )
                 )
             except Exception as e:
-                print(f"Failed to send submission email to {approver.email}: {e}")
+                print(f"Failed to send submission email: {e}")
+                
+        # Send FYI to reporting manager if they are NOT the approver
+        if reporting_manager and project_managers and reporting_manager.id not in [pm.id for pm in project_managers]:
+            try:
+                import asyncio
+                asyncio.create_task(
+                    email_service.send_general_notification_email(
+                        email=reporting_manager.email,
+                        name=reporting_manager.name,
+                        title="FYI: Timesheet Submitted",
+                        message=f"{owner.name if owner else current_user.name} submitted a time entry for project {build_entry_response(entry, db)['project_name']} ({entry.hours}h). Project Managers have been notified for approval.",
+                        link="/approvals"
+                    )
+                )
+            except Exception as e:
+                pass
+
     
     return {
         "status": "success",
@@ -493,7 +525,8 @@ async def approve_time_entry(
     owner = db.query(User).filter(User.id == entry.user_id).first()
 
     if project:
-        if not check_admin(current_user) and project.manager_id != current_user.id:
+        is_pm = db.query(ProjectManager).filter(ProjectManager.project_id == entry.project_id, ProjectManager.user_id == current_user.id).first()
+        if not check_admin(current_user) and not is_pm:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only admin or project manager can approve entries"
@@ -771,8 +804,8 @@ async def get_pending_approvals(
     query = db.query(TimeEntry).filter(TimeEntry.status.in_(status_filter))
     
     if not check_admin(current_user):
-        managed_projects = db.query(Project).filter(Project.manager_id == current_user.id).all()
-        project_ids = [p.id for p in managed_projects]
+        managed_projects = db.query(ProjectManager).filter(ProjectManager.user_id == current_user.id).all()
+        project_ids = [p.project_id for p in managed_projects]
         
         team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
         team_member_ids = [member_id for (member_id,) in team_member_ids]
@@ -780,10 +813,7 @@ async def get_pending_approvals(
         query = query.filter(
             or_(
                 TimeEntry.project_id.in_(project_ids if project_ids else [-1]),
-                and_(
-                    TimeEntry.activity_type.isnot(None),
-                    TimeEntry.user_id.in_(team_member_ids if team_member_ids else [-1])
-                )
+                TimeEntry.user_id.in_(team_member_ids if team_member_ids else [-1])
             )
         )
     
@@ -799,11 +829,30 @@ async def get_pending_approvals(
     
     entries = query.all()
     
+    entries_list = []
+    is_global_admin = check_admin(current_user)
+    
+    for e in entries:
+        r = build_entry_response(e, db)
+        
+        is_pm = False
+        if e.project_id:
+            is_pm = db.query(ProjectManager).filter(ProjectManager.project_id == e.project_id, ProjectManager.user_id == current_user.id).first() is not None
+            
+        is_report = False
+        if 'team_member_ids' in locals() and e.user_id in team_member_ids:
+            is_report = True
+            
+        is_owner_manager = not e.project_id and is_report
+        
+        r["can_approve"] = bool(is_global_admin or is_pm or is_owner_manager)
+        entries_list.append(r)
+    
     return {
         "status": "success",
         "statusCode": 200,
         "message": "Pending approvals retrieved successfully",
-        "data": [build_entry_response(e, db) for e in entries],
+        "data": entries_list,
         "errors": []
     }
 
