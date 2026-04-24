@@ -128,9 +128,9 @@ const Layout = ({ children }) => {
         ] : []),
         ...(isAdmin() ? [
             { path: '/users', icon: GroupAddIcon, label: 'User Provisioning' }
-        ] : []),
-        { path: '/support', icon: SupportAgentIcon, label: 'Support' }
+        ] : [])
     ];
+
 
     return(
         <div className={`app-wrapper ${theme}`}>
@@ -145,149 +145,158 @@ const Layout = ({ children }) => {
                 </div>
 
                 <div className="nav-controls">
-                    <span 
-                        className="nav-icon"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            setShowSettings(!showSettings);
-                            setShowNotifications(false);
-                            setShowProfileMenu(false);
-                        }}
-                    >
-                        <SettingsIcon/>
-                    </span>
-                    
-                    {showSettings && (
-                        <div className="settings-dropdown" onClick={(e) => e.stopPropagation()}>
-                            {settingsView === 'main' &&(
-                                <>
-                                <div className="menu-item">
-                                    <span>Notifications</span>
-                                    <div onClick={(e) =>{ e.stopPropagation();
-                                    setNotificationsEnabled(!notificationsEnabled);
-                                    }} className="pointer">
-                                        {notificationsEnabled ? <ToggleOnIcon color="primary"/> : <ToggleOffIcon color="action"/>}
-                                    </div>
-                                </div>
-                                <div className="menu-item pointer" onClick={() => setSettingsView('theme')}>
-                                    <span>Theme</span>
-                                    <ChevronRightIcon fontSize="small"/>   
-                                </div>
-                                <div className="menu-item pointer" onClick={() => setSettingsView('security')}>
-                                    <span><LockIcon fontSize="small"/>Security</span>
-                                    <ChevronRightIcon fontSize="small"/>
-                                </div>
-                                </>
-                            )}
-
-                            {settingsView === 'theme' && (
-                                <div className="sub-menu-container">
-                                    <div className="menu-header" onClick={() => setSettingsView('main')}>
-                                        <ChevronLeftIcon/> <span>Theme</span>
-                                    </div>
-                                    <div className="menu-item pointer" onClick={() => setTheme('light')}>
-                                        <span>Light</span>
-                                        {theme === 'light' ? <RadioButtonCheckedIcon color="primary" fontSize="small"/> 
-                                        : <RadioButtonUncheckedIcon fontSize="small"/>}
-                                    </div>
-                                    <div className="menu-item pointer" onClick={() => setTheme('dark')}>
-                                        <span>Dark</span>
-                                         {theme === 'dark' ? <RadioButtonCheckedIcon color="primary" fontSize="small"/> 
-                                        : <RadioButtonUncheckedIcon fontSize="small"/>}
-                                    </div>
-                                </div>
-                            )}
-                                                  
-                            {settingsView === 'security' && (
-                                <div className="sub-menu-container">
-                                    <div className="menu-header" onClick={() => setSettingsView('main')}>
-                                        <ChevronLeftIcon/> <span>Security</span>
-                                    </div>
-                                    <form className="security-form" onSubmit={handlePasswordUpdate}>
-                                        <input type="password" placeholder="Old password" value={passwordData.oldPassword} onChange={(e) => setPasswordData({...passwordData, oldPassword: e.target.value})} />
-                                        <input type="password" placeholder="New password" value={passwordData.newPassword} onChange={(e) => setPasswordData({...passwordData, newPassword:e.target.value})} />
-                                        <input type="password" placeholder="Confirm password" value={passwordData.confirmPassword} onChange={(e) => setPasswordData({...passwordData,confirmPassword:e.target.value})} />
-                                        <button type="submit" className="update-btn">Update password</button>
-                                    </form>
-                                </div>
-                            )}
-                        </div>
-                    )}
-
-                    <span 
-                        className="nav-icon"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            setShowNotifications(prev => !prev);
-                            setShowSettings(false);
-                            setShowProfileMenu(false);
-                            if (!showNotifications && unreadCount > 0) markAllAsRead();
-                        }}
-                    >
-                        <NotificationsIcon/>
-                        {unreadCount > 0 && <span className="notification-badge-small">{unreadCount}</span>}
-                    </span>
-                    
-                    {showNotifications && (
-                        <div className="notif-dropdown" onClick={(e)=> e.stopPropagation()}>
-                            <div className="dropdown-header">
-                                <span>Notifications</span>
-                                {notifications.length > 0 && (
-                                    <button className="clear-btn" onClick={() => markAllAsRead()}>
-                                        Clear All
-                                    </button>
-                                )}
-                            </div>
-                            <div className="notif-list">
-                                {notifications.length > 0 ? (
-                                    notifications.map((n) => (
-                                        <div key={n.id} className="notif-item pointer" onClick={() => {
-                                            if (!n.is_read) markAsRead(n.id);
-                                            if (n.link) navigate(n.link);
-                                            setShowNotifications(false);
-                                        }}>
-                                            <div style={{ flex: 1 }}>
-                                                <p style={{ fontWeight: 600, margin: 0, opacity: n.is_read ? 0.6 : 1 }}>{n.title}</p>
-                                                <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '4px 0 0 0', opacity: n.is_read ? 0.6 : 1 }}>{n.message}</p>
-                                            </div>
-                                            <ChevronRightIcon fontSize="small" style={{ opacity: 0.4 }}/>
+                    <div className="nav-item">
+                        <span 
+                            className="nav-icon"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setShowSettings(!showSettings);
+                                setShowNotifications(false);
+                                setShowProfileMenu(false);
+                            }}
+                        >
+                            <SettingsIcon/>
+                        </span>
+                        
+                        {showSettings && (
+                            <div className="settings-dropdown" onClick={(e) => e.stopPropagation()}>
+                                {settingsView === 'main' &&(
+                                    <>
+                                    <div className="menu-item">
+                                        <span>Notifications</span>
+                                        <div onClick={(e) =>{ e.stopPropagation();
+                                        setNotificationsEnabled(!notificationsEnabled);
+                                        }} className="pointer">
+                                            {notificationsEnabled ? <ToggleOnIcon color="primary"/> : <ToggleOffIcon color="action"/>}
                                         </div>
-                                    ))
-                                ) : (
-                                    <div className="empty-notif">No new notifications</div>
+                                    </div>
+                                    <div className="menu-item pointer" onClick={() => setSettingsView('theme')}>
+                                        <span>Theme</span>
+                                        <ChevronRightIcon fontSize="small"/>   
+                                    </div>
+                                    <div className="menu-item pointer" onClick={() => setSettingsView('security')}>
+                                        <span><LockIcon fontSize="small"/>Security</span>
+                                        <ChevronRightIcon fontSize="small"/>
+                                    </div>
+                                    </>
                                 )}
-                            </div>
-                        </div>
-                    )}
-                    
-                    <div 
-                        className="profile-trigger"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            setShowProfileMenu(prev => !prev);
-                            setShowSettings(false);
-                            setShowNotifications(false);
-                        }}
-                    >
-                        <div className="avatar-circle">
-                            <AccountCircleIcon/>
-                        </div>
 
-                        {showProfileMenu && (
-                            <div className="Profile-dropdown">
-                                <ul>
-                                    <li onClick={() => { navigate('/profile'); setShowProfileMenu(false); }} style={{ cursor: 'pointer' }}>
-                                        <AccountCircleIcon/>
-                                        Profile
-                                    </li>
-                                    <li onClick={handleLogout} className="logout-item">
-                                        <LogoutIcon/>
-                                        Logout
-                                    </li>
-                                </ul>
+                                {settingsView === 'theme' && (
+                                    <div className="sub-menu-container">
+                                        <div className="menu-header" onClick={() => setSettingsView('main')}>
+                                            <ChevronLeftIcon/> <span>Theme</span>
+                                        </div>
+                                        <div className="menu-item pointer" onClick={() => setTheme('light')}>
+                                            <span>Light</span>
+                                            {theme === 'light' ? <RadioButtonCheckedIcon color="primary" fontSize="small"/> 
+                                            : <RadioButtonUncheckedIcon fontSize="small"/>}
+                                        </div>
+                                        <div className="menu-item pointer" onClick={() => setTheme('dark')}>
+                                            <span>Dark</span>
+                                             {theme === 'dark' ? <RadioButtonCheckedIcon color="primary" fontSize="small"/> 
+                                            : <RadioButtonUncheckedIcon fontSize="small"/>}
+                                        </div>
+                                    </div>
+                                )}
+                                                    
+                                {settingsView === 'security' && (
+                                    <div className="sub-menu-container">
+                                        <div className="menu-header" onClick={() => setSettingsView('main')}>
+                                            <ChevronLeftIcon/> <span>Security</span>
+                                        </div>
+                                        <form className="security-form" onSubmit={handlePasswordUpdate}>
+                                            <input type="password" placeholder="Old password" value={passwordData.oldPassword} onChange={(e) => setPasswordData({...passwordData, oldPassword: e.target.value})} />
+                                            <input type="password" placeholder="New password" value={passwordData.newPassword} onChange={(e) => setPasswordData({...passwordData, newPassword:e.target.value})} />
+                                            <input type="password" placeholder="Confirm password" value={passwordData.confirmPassword} onChange={(e) => setPasswordData({...passwordData,confirmPassword:e.target.value})} />
+                                            <button type="submit" className="update-btn">Update password</button>
+                                        </form>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
+
+
+                    <div className="nav-item">
+                        <span 
+                            className="nav-icon"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setShowNotifications(prev => !prev);
+                                setShowSettings(false);
+                                setShowProfileMenu(false);
+                                if (!showNotifications && unreadCount > 0) markAllAsRead();
+                            }}
+                        >
+                            <NotificationsIcon/>
+                            {unreadCount > 0 && <span className="notification-badge-small">{unreadCount}</span>}
+                        </span>
+                        
+                        {showNotifications && (
+                            <div className="notif-dropdown" onClick={(e)=> e.stopPropagation()}>
+                                <div className="dropdown-header">
+                                    <span>Notifications</span>
+                                    {notifications.length > 0 && (
+                                        <button className="clear-btn" onClick={() => markAllAsRead()}>
+                                            Clear All
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="notif-list">
+                                    {notifications.length > 0 ? (
+                                        notifications.map((n) => (
+                                            <div key={n.id} className="notif-item pointer" onClick={() => {
+                                                if (!n.is_read) markAsRead(n.id);
+                                                if (n.link) navigate(n.link);
+                                                setShowNotifications(false);
+                                            }}>
+                                                <div style={{ flex: 1 }}>
+                                                    <p style={{ fontWeight: 600, margin: 0, opacity: n.is_read ? 0.6 : 1 }}>{n.title}</p>
+                                                    <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '4px 0 0 0', opacity: n.is_read ? 0.6 : 1 }}>{n.message}</p>
+                                                </div>
+                                                <ChevronRightIcon fontSize="small" style={{ opacity: 0.4 }}/>
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <div className="empty-notif">No new notifications</div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    
+                    <div className="nav-item">
+                        <div 
+                            className="profile-trigger"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setShowProfileMenu(prev => !prev);
+                                setShowSettings(false);
+                                setShowNotifications(false);
+                            }}
+                        >
+                            <div className="avatar-circle">
+                                <AccountCircleIcon/>
+                            </div>
+
+                            {showProfileMenu && (
+                                <div className="Profile-dropdown">
+                                    <ul>
+                                        <li onClick={() => { navigate('/profile'); setShowProfileMenu(false); }} style={{ cursor: 'pointer' }}>
+                                            <AccountCircleIcon/>
+                                            Profile
+                                        </li>
+                                        <li onClick={handleLogout} className="logout-item">
+                                            <LogoutIcon/>
+                                            Logout
+                                        </li>
+                                    </ul>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
                 </div>
             </nav>
 

@@ -238,11 +238,16 @@ async def create_time_entry(
             ProjectMember.project_id == request.project_id,
             ProjectMember.user_id == target_user_id
         ).first()
+
+        is_manager = db.query(ProjectManager).filter(
+            ProjectManager.project_id == request.project_id,
+            ProjectManager.user_id == target_user_id
+        ).first()
         
-        if not member and not check_admin(current_user):
+        if not member and not is_manager and not check_admin(current_user):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="You are not assigned to this project"
+                detail="You are not assigned to this project (as a member or manager)"
             )
             
     # Check locking policy
@@ -264,13 +269,10 @@ async def create_time_entry(
     existing = duplicate_query.first()
     
     if existing:
-        return {
-            "status": "error",
-            "statusCode": 400,
-            "message": "Time entry already exists for this date and selection",
-            "data": None,
-            "errors": ["Duplicate entry"]
-        }
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Time entry already exists for this date and selection"
+        )
     
     is_admin_creation = (target_user_id != current_user.id) and check_admin(current_user)
     status_val = "APPROVED" if is_admin_creation else "PENDING"

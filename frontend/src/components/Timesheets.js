@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { timeEntriesAPI, projectsAPI, usersAPI, importAPI } from '../services/api';
+import useAuthStore from '../stores/authStore';
 import { ChevronLeft, ChevronRight, Plus, AlertCircle, X, Clock, CheckCircle2, Upload, Download, MessageSquare } from 'lucide-react';
 
 const SPECIAL_ACTIVITY_OPTIONS = [
@@ -36,7 +37,8 @@ const Timesheets = () => {
   const [selectedDate, setSelectedDate] = useState(null);
   const [editingEntry, setEditingEntry] = useState(null);
   const [formData, setFormData] = useState(emptyFormData);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const { user: currentUser, isAdmin: checkIsAdmin } = useAuthStore();
+  const isAdmin = checkIsAdmin();
   const [users, setUsers] = useState([]);
   const [isImporting, setIsImporting] = useState(false);
   const csvInputRef = useRef(null);
@@ -47,25 +49,18 @@ const Timesheets = () => {
 
   useEffect(() => {
     fetchProjects();
-    const setupAdmin = async () => {
-      const userStr = localStorage.getItem('user');
-      if (!userStr) return;
-
-      try {
-        const userObj = JSON.parse(userStr);
-        const hasAdmin = userObj.roles?.some(r => r.name === 'Admin' || r.value === 'Admin');
-        setIsAdmin(hasAdmin);
-        if (hasAdmin) {
+    if (isAdmin) {
+      const fetchUsers = async () => {
+        try {
           const resp = await usersAPI.list({ page: 1, size: 100 });
           setUsers(resp?.data?.data?.users || resp?.data?.users || []);
+        } catch (error) {
+          console.error(error);
         }
-      } catch (error) {
-        console.error(error);
-      }
-    };
-
-    setupAdmin();
-  }, []);
+      };
+      fetchUsers();
+    }
+  }, [isAdmin]);
 
   useEffect(() => {
     fetchEntries();
@@ -144,20 +139,36 @@ const Timesheets = () => {
     }
   };
 
-  const isDateInCurrentWeek = (date) => {
+  const isDateEditable = (date) => {
     if (!date) return false;
+    if (isAdmin) return true; // Admins can always edit
+
     const now = new Date();
-    const dayOfWeek = now.getDay();
-    const diffToMonday = now.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1);
-    const monday = new Date(now.setDate(diffToMonday));
-    monday.setHours(0, 0, 0, 0);
-
-    const sunday = new Date(monday);
-    sunday.setDate(monday.getDate() + 6);
-    sunday.setHours(23, 59, 59, 999);
-
     const checkDate = new Date(date);
-    return checkDate >= monday && checkDate <= sunday;
+    checkDate.setHours(0, 0, 0, 0);
+
+    // Get Monday of current week
+    const currentMonday = new Date(now);
+    const day = currentMonday.getDay();
+    const diff = currentMonday.getDate() - day + (day === 0 ? -6 : 1);
+    currentMonday.setDate(diff);
+    currentMonday.setHours(0, 0, 0, 0);
+
+    // Current week is always open
+    if (checkDate >= currentMonday) return true;
+
+    // Previous week is open until Tuesday EOD
+    const prevMonday = new Date(currentMonday);
+    prevMonday.setDate(prevMonday.getDate() - 7);
+    
+    if (checkDate >= prevMonday) {
+      // If today is Monday(1) or Tuesday(2)
+      const currentDay = now.getDay(); 
+      if (currentDay === 1 || currentDay === 2) return true;
+      // Handle Sunday as 0 if needed, but diff logic above handles it
+    }
+
+    return false;
   };
 
   const handleSelectionChange = (value) => {
@@ -241,6 +252,16 @@ const Timesheets = () => {
         return;
       }
 
+      if (!selectedDate) {
+        alert('Please select a date on the calendar first.');
+        return;
+      }
+
+      if (!formData.project_id && !formData.activity_type) {
+        alert('Please select a project or activity.');
+        return;
+      }
+
       const existingHours = entries
         .filter(entry => entry.work_date === selectedDate)
         .reduce((sum, entry) => sum + parseFloat(entry.hours), 0);
@@ -271,8 +292,12 @@ const Timesheets = () => {
       resetModal();
       fetchEntries();
     } catch (error) {
-      const errorMsg = error.response?.data?.message || error.message || 'Save failed';
-      alert(errorMsg);
+      console.error('Time entry save failed:', error);
+      const detail = error.response?.data?.detail;
+      const message = error.response?.data?.message;
+      alert(detail || message || error.message || 'Save failed. Please check your connection and data.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -378,7 +403,7 @@ const Timesheets = () => {
           <div className="calendar-grid">
             {getDaysInMonth().map((day, idx) => {
               const dateStr = day ? toLocalDateString(day) : null;
-              const active = isDateInCurrentWeek(day);
+              const active = isDateEditable(day);
               const dailyTotal = day ? getDailyTotal(dateStr) : 0;
               const hasRejected = day ? getRejectedEntriesForDate(dateStr).length > 0 : false;
 
@@ -543,7 +568,7 @@ const Timesheets = () => {
                     />
                   </div>
 
-                  {(!isDateInCurrentWeek(selectedDate) || (isAdmin && formData.user_id)) && (
+                  {(!isDateEditable(selectedDate) || (isAdmin && formData.user_id)) && (
                     <div className="form-group" style={{ marginTop: '16px' }}>
                       <label className="form-label" style={{ color: 'var(--warning)', fontWeight: 700 }}>Late Entry Reason / Admin Note</label>
                       <textarea
