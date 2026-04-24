@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { timeEntriesAPI } from '../services/api';
-import { Check, X, Eye, Filter, Search, CheckSquare, Trash2 } from 'lucide-react';
+import { Check, X, Eye, Filter, Search, CheckSquare, Trash2, MessageSquare } from 'lucide-react';
 
 const Approvals = () => {
   const [pendingEntries, setPendingEntries] = useState([]);
@@ -13,6 +13,8 @@ const Approvals = () => {
   const [activeSearch, setActiveSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
   const [isBulkApproving, setIsBulkApproving] = useState(false);
+  const [showCommentsModal, setShowCommentsModal] = useState(false);
+  const [newComment, setNewComment] = useState('');
 
   useEffect(() => { 
     fetchPendingApprovals();
@@ -61,6 +63,24 @@ const Approvals = () => {
     } catch (error) {
       console.error('Error rejecting entry:', error);
       alert('Failed to reject entry');
+    }
+  };
+
+  const handleAddComment = async () => {
+    if (!newComment.trim()) return;
+    try {
+      await timeEntriesAPI.addComment(selectedEntry.id, newComment);
+      setNewComment('');
+      // Refresh entries to show the new comment
+      const response = await timeEntriesAPI.getPendingApprovals({ status: filter, search: activeSearch });
+      setPendingEntries(response.data.data || []);
+      const updatedEntry = (response.data.data || []).find(e => e.id === selectedEntry.id);
+      if (updatedEntry) {
+        setSelectedEntry(updatedEntry);
+      }
+    } catch (error) {
+      console.error('Error adding comment:', error);
+      alert('Failed to add comment');
     }
   };
 
@@ -263,6 +283,14 @@ const Approvals = () => {
                             >
                               <X size={16} />
                             </button>
+                            <button
+                              className="btn btn-sm btn-secondary"
+                              style={{ background: '#cbd5e1', color: '#334155' }}
+                              onClick={() => { setSelectedEntry(entry); setShowCommentsModal(true); }}
+                              title="Comments"
+                            >
+                              <MessageSquare size={16} />
+                            </button>
                           </div>
                         ) : (
                           <span className={getStatusBadge(entry.status)}>{entry.status}</span>
@@ -354,6 +382,56 @@ const Approvals = () => {
               </button>
               <button className="btn btn-danger" onClick={handleReject} style={{ backgroundColor: '#ef4444', color: 'white' }}>
                 Confirm Rejection
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Comments Modal */}
+      {showCommentsModal && selectedEntry && (
+        <div className="premium-drawer-overlay" onClick={() => setShowCommentsModal(false)}>
+          <div className="premium-drawer" style={{ maxWidth: '500px' }} onClick={e => e.stopPropagation()}>
+            <div className="drawer-header">
+              <h3>Comments for {selectedEntry.user_name}</h3>
+              <button className="btn-icon" onClick={() => setShowCommentsModal(false)}><X size={20} /></button>
+            </div>
+            <div className="drawer-body" style={{ maxHeight: '60vh', overflowY: 'auto' }}>
+              {(!selectedEntry.comments || selectedEntry.comments.length === 0) ? (
+                <p className="text-secondary" style={{ fontStyle: 'italic', padding: '20px 0', textAlign: 'center' }}>No comments yet.</p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                  {selectedEntry.comments.map(c => (
+                    <div key={c.id} style={{ padding: '12px', background: 'var(--surface-color)', borderRadius: '8px', border: '1px solid var(--border)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                        <strong style={{ fontSize: '13px' }}>{c.user_name}</strong>
+                        <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{new Date(c.created_at).toLocaleString()}</span>
+                      </div>
+                      <p style={{ margin: 0, fontSize: '14px' }}>{c.comment}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              
+              <div style={{ marginTop: '20px', borderTop: '1px solid var(--border)', paddingTop: '20px' }}>
+                <textarea 
+                  className="form-input" 
+                  rows="3" 
+                  placeholder="Type a comment..."
+                  value={newComment}
+                  onChange={e => setNewComment(e.target.value)}
+                  style={{ width: '100%', resize: 'vertical' }}
+                />
+              </div>
+            </div>
+            <div className="drawer-footer">
+              <button className="btn btn-secondary" onClick={() => setShowCommentsModal(false)}>Close</button>
+              <button 
+                className="btn btn-primary" 
+                onClick={handleAddComment}
+                disabled={!newComment.trim()}
+              >
+                Post Comment
               </button>
             </div>
           </div>

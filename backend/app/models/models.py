@@ -29,7 +29,7 @@ class User(Base):
     roles = relationship("Role", secondary="user_roles", back_populates="users")
     projects = relationship("Project", secondary="project_members", back_populates="members")
     time_entries = relationship("TimeEntry", back_populates="user", foreign_keys="[TimeEntry.user_id]")
-    managed_projects = relationship("Project", back_populates="manager")
+    managed_projects = relationship("Project", secondary="project_managers", back_populates="managers")
 
     def __repr__(self):
         return f"<User(id={self.id}, name='{self.name}', email='{self.email}')>"
@@ -65,18 +65,27 @@ class Project(Base):
     name = Column(String(255), nullable=False)
     client = Column(String(255), nullable=False)
     status = Column(Boolean, nullable=False, default=True)
-    manager_id = Column(BigInteger, ForeignKey("users.id"), nullable=False)
     reporting_area = Column(String(255), nullable=True)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     deleted_at = Column(DateTime, nullable=True) # For 30-day retention
 
     # Relationships
-    manager = relationship("User", back_populates="managed_projects")
+    managers = relationship("User", secondary="project_managers", back_populates="managed_projects")
     members = relationship("User", secondary="project_members", back_populates="projects")
     time_entries = relationship("TimeEntry", back_populates="project")
 
     def __repr__(self):
         return f"<Project(id={self.id}, name='{self.name}', client='{self.client}')>"
+
+
+class ProjectManager(Base):
+    __tablename__ = "project_managers"
+
+    project_id = Column(BigInteger, ForeignKey("projects.id"), primary_key=True)
+    user_id = Column(BigInteger, ForeignKey("users.id"), primary_key=True)
+
+    def __repr__(self):
+        return f"<ProjectManager(project_id={self.project_id}, user_id={self.user_id})>"
 
 
 class ProjectMember(Base):
@@ -112,6 +121,7 @@ class TimeEntry(Base):
     user = relationship("User", foreign_keys=[user_id], back_populates="time_entries")
     project = relationship("Project", back_populates="time_entries")
     approved_by = relationship("User", foreign_keys=[approved_by_id])
+    comments = relationship("TimeEntryComment", back_populates="time_entry", cascade="all, delete-orphan")
 
     __table_args__ = (
         UniqueConstraint("user_id", "project_id", "work_date", name="uq_time_entries_user_project_date"),
@@ -120,6 +130,22 @@ class TimeEntry(Base):
 
     def __repr__(self):
         return f"<TimeEntry(id={self.id}, user_id={self.user_id}, date={self.work_date}, hours={self.hours})>"
+
+
+class TimeEntryComment(Base):
+    __tablename__ = "time_entry_comments"
+
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    time_entry_id = Column(BigInteger, ForeignKey("time_entries.id"), nullable=False)
+    user_id = Column(BigInteger, ForeignKey("users.id"), nullable=False)
+    comment = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    time_entry = relationship("TimeEntry", back_populates="comments")
+    user = relationship("User")
+
+    def __repr__(self):
+        return f"<TimeEntryComment(id={self.id}, entry_id={self.time_entry_id}, user_id={self.user_id})>"
 
 
 class Notification(Base):

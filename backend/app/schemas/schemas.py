@@ -108,7 +108,7 @@ class LoginResponse(BaseModel):
 class ProjectBase(BaseModel):
     name: str
     client: str
-    manager_id: int
+    manager_ids: List[int]
     reporting_area: Optional[str] = None
 
 
@@ -120,7 +120,7 @@ class ProjectUpdate(BaseModel):
     name: Optional[str] = None
     client: Optional[str] = None
     status: Optional[bool] = None
-    manager_id: Optional[int] = None
+    manager_ids: Optional[List[int]] = None
     reporting_area: Optional[str] = None
 
 
@@ -129,8 +129,8 @@ class ProjectResponse(BaseModel):
     name: str
     client: str
     status: bool
-    manager_id: int
-    manager_name: Optional[str] = None
+    manager_ids: List[int] = []
+    managers: List[UserResponse] = []
     reporting_area: Optional[str] = None
     created_at: datetime
 
@@ -196,6 +196,22 @@ class TimeEntryUpdate(BaseModel):
         }
 
 
+class TimeEntryCommentResponse(BaseModel):
+    id: int
+    time_entry_id: int
+    user_id: int
+    user_name: str
+    comment: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class TimeEntryCommentCreate(BaseModel):
+    comment: str
+
+
 class TimeEntryResponse(BaseModel):
     id: int
     user_id: int
@@ -214,6 +230,7 @@ class TimeEntryResponse(BaseModel):
     resubmission_notes: Optional[str]
     late_entry_reason: Optional[str] = None
     created_at: datetime
+    comments: List[TimeEntryCommentResponse] = []
 
     class Config:
         from_attributes = True

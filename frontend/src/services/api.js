@@ -93,6 +93,7 @@ export const timeEntriesAPI = {
   getPendingApprovals: (params) => api.get('/time-entries/pending/approvals', { params }),
   bulkApprove: (entryIds) => api.post('/time-entries/bulk-approve', { entry_ids: entryIds }),
   bulkApproveFiltered: (params) => api.post('/time-entries/bulk-approve-filtered', null, { params }),
+  addComment: (id, comment) => api.post(`/time-entries/${id}/comments`, { comment }),
 };
 
 // Reports API
@@ -122,6 +123,13 @@ export const importAPI = {
     const formData = new FormData();
     formData.append('file', file);
     return api.post('/projects/import', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+  timeEntries: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/time-entries/import', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
   },

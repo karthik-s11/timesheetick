@@ -1,6 +1,6 @@
-from datetime import date, datetime
-from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from datetime import date, datetime, timedelta
+from typing import Optional, List
+from fastapi import APIRouter, Depends, HTTPException, status, Query, File, UploadFile
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, or_
 from app.core.database import get_db
@@ -61,16 +61,17 @@ def get_entry_label(entry: TimeEntry, db: Session) -> tuple[Optional[int], str, 
     return entry.project_id, project.name if project else "Unknown", None
 
 
-def get_activity_approver(entry: TimeEntry, db: Session) -> Optional[User]:
+def get_activity_approvers(entry: TimeEntry, db: Session) -> List[User]:
     if entry.project_id:
         project = db.query(Project).filter(Project.id == entry.project_id).first()
-        if project and project.manager_id:
-            return db.query(User).filter(User.id == project.manager_id).first()
+        if project and project.managers:
+            return project.managers
 
     owner = db.query(User).filter(User.id == entry.user_id).first()
     if owner and owner.parent_id:
-        return db.query(User).filter(User.id == owner.parent_id).first()
-    return None
+        parent = db.query(User).filter(User.id == owner.parent_id).first()
+        if parent: return [parent]
+    return []
 
 
 def build_entry_response(entry: TimeEntry, db: Session) -> dict:
@@ -79,6 +80,19 @@ def build_entry_response(entry: TimeEntry, db: Session) -> dict:
     if entry.approved_by_id:
         approver = db.query(User).filter(User.id == entry.approved_by_id).first()
     project_id, project_name, activity_type = get_entry_label(entry, db)
+    
+    comments_list = []
+    if hasattr(entry, 'comments') and entry.comments:
+        for c in sorted(entry.comments, key=lambda x: x.created_at):
+            c_user = db.query(User).filter(User.id == c.user_id).first()
+            comments_list.append({
+                "id": c.id,
+                "time_entry_id": c.time_entry_id,
+                "user_id": c.user_id,
+                "user_name": c_user.name if c_user else "Unknown",
+                "comment": c.comment,
+                "created_at": c.created_at.isoformat()
+            })
     
     return {
         "id": entry.id,
@@ -97,7 +111,8 @@ def build_entry_response(entry: TimeEntry, db: Session) -> dict:
         "rejection_reason": entry.rejection_reason,
         "resubmission_notes": entry.resubmission_notes,
         "late_entry_reason": entry.late_entry_reason,
-        "created_at": entry.created_at.isoformat()
+        "created_at": entry.created_at.isoformat(),
+        "comments": comments_list
     }
 
 
@@ -115,20 +130,13 @@ async def list_time_entries(
 ):
     query = db.query(TimeEntry)
     
-    # Non-admin users can only see their own entries (or managers can see their team)
+    # Non-admin users can see their own entries. Managers can ALSO see their team's entries.
     if not check_admin(current_user):
+        allowed_user_ids = [current_user.id]
         if check_manager(current_user):
-            # Managers can see entries of their team members
             team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
-            team_member_ids = [m[0] for m in team_member_ids]
-            if team_member_ids:
-                query = query.filter(TimeEntry.user_id.in_(team_member_ids))
-            else:
-                # If no team members, show nothing
-                query = query.filter(TimeEntry.user_id == -1)
-        else:
-            # Regular employees see only their own
-            query = query.filter(TimeEntry.user_id == current_user.id)
+            allowed_user_ids.extend([m[0] for m in team_member_ids])
+        query = query.filter(TimeEntry.user_id.in_(allowed_user_ids))
     
     if start_date:
         query = query.filter(TimeEntry.work_date >= start_date)
@@ -250,8 +258,8 @@ async def create_time_entry(
 
     # Project Manager Submission Alert ONLY if PENDING
     if status_val == "PENDING":
-        approver = get_activity_approver(entry, db)
-        if approver:
+        approvers = get_activity_approvers(entry, db)
+        for approver in approvers:
             try:
                 await email_service.send_timesheet_submission_notification(
                     manager_email=approver.email,
@@ -264,7 +272,7 @@ async def create_time_entry(
                     manager_id=approver.id
                 )
             except Exception as e:
-                print(f"Failed to send submission email: {e}")
+                print(f"Failed to send submission email to {approver.email}: {e}")
     
     return {
         "status": "success",
@@ -691,15 +699,24 @@ async def bulk_approve_filtered(
     query = db.query(TimeEntry).filter(TimeEntry.status == "PENDING")
     
     if not check_admin(current_user):
-        if check_manager(current_user):
-             team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
-             team_member_ids = [m[0] for m in team_member_ids]
-             if team_member_ids:
-                 query = query.filter(TimeEntry.user_id.in_(team_member_ids))
-             else:
-                 return {"status": "success", "message": "No entries to approve", "count": 0}
-        else:
+        if not check_manager(current_user):
             raise HTTPException(status_code=403, detail="Manager access required")
+            
+        managed_projects = db.query(Project).filter(Project.manager_id == current_user.id).all()
+        project_ids = [p.id for p in managed_projects]
+        
+        team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
+        team_member_ids = [m[0] for m in team_member_ids]
+
+        query = query.filter(
+            or_(
+                TimeEntry.project_id.in_(project_ids if project_ids else [-1]),
+                and_(
+                    TimeEntry.activity_type.isnot(None),
+                    TimeEntry.user_id.in_(team_member_ids if team_member_ids else [-1])
+                )
+            )
+        )
 
     if start_date: query = query.filter(TimeEntry.work_date >= start_date)
     if end_date: query = query.filter(TimeEntry.work_date <= end_date)
@@ -762,10 +779,10 @@ async def get_pending_approvals(
 
         query = query.filter(
             or_(
-                TimeEntry.project_id.in_(project_ids),
+                TimeEntry.project_id.in_(project_ids if project_ids else [-1]),
                 and_(
                     TimeEntry.activity_type.isnot(None),
-                    TimeEntry.user_id.in_(team_member_ids or [-1])
+                    TimeEntry.user_id.in_(team_member_ids if team_member_ids else [-1])
                 )
             )
         )
@@ -788,4 +805,225 @@ async def get_pending_approvals(
         "message": "Pending approvals retrieved successfully",
         "data": [build_entry_response(e, db) for e in entries],
         "errors": []
+    }
+
+from app.models.models import TimeEntryComment
+from app.schemas.schemas import TimeEntryCommentCreate
+
+@router.post("/{entry_id}/comments")
+async def add_time_entry_comment(
+    entry_id: int,
+    request: TimeEntryCommentCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    entry = db.query(TimeEntry).filter(TimeEntry.id == entry_id).first()
+    if not entry:
+        raise HTTPException(status_code=404, detail="Time entry not found")
+        
+    comment = TimeEntryComment(
+        time_entry_id=entry_id,
+        user_id=current_user.id,
+        comment=request.comment
+    )
+    db.add(comment)
+    db.commit()
+    db.refresh(entry)
+    
+    return {
+        "status": "success",
+        "statusCode": 201,
+        "message": "Comment added successfully",
+        "data": build_entry_response(entry, db),
+        "errors": []
+    }
+
+
+@router.post("/import")
+async def import_time_entries(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Bulk import time entries from a CSV file.
+    
+    Required columns: date, hours
+    Optional columns: project_name, activity_type, notes
+    
+    date format: YYYY-MM-DD
+    activity_type values: IDLE_TIME, TRAINING_TIME, MEETING_TIME, ADMIN_WORK
+    """
+    import csv
+    import io
+
+    is_admin = check_admin(current_user)
+    today = date.today()
+    window_start = today - timedelta(days=7)
+
+    content = await file.read()
+    try:
+        decoded = content.decode("utf-8-sig")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Could not decode file. Ensure it is a UTF-8 encoded CSV.")
+
+    reader = csv.DictReader(io.StringIO(decoded))
+    if not reader.fieldnames:
+        raise HTTPException(status_code=400, detail="CSV file is empty or missing a header row.")
+
+    normalized_headers = {h.strip().lower().replace(" ", "_") for h in reader.fieldnames if h}
+    required = {"date", "hours"}
+    missing = required - normalized_headers
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"CSV is missing required columns: {', '.join(sorted(missing))}. "
+                   f"Required: date, hours. Optional: project_name, activity_type, notes."
+        )
+
+    success_count = 0
+    failure_count = 0
+    errors = []
+
+    for row in reader:
+        line = reader.line_num
+        try:
+            norm = {k.strip().lower().replace(" ", "_"): (v.strip() if isinstance(v, str) else v)
+                    for k, v in row.items() if k}
+
+            # --- Date ---
+            raw_date = norm.get("date", "")
+            if not raw_date:
+                raise ValueError("'date' is required")
+            try:
+                entry_date = datetime.strptime(raw_date, "%Y-%m-%d").date()
+            except ValueError:
+                raise ValueError(f"Invalid date '{raw_date}'. Expected YYYY-MM-DD.")
+
+            if entry_date > today:
+                raise ValueError(f"Date {entry_date} is in the future. Future entries are not allowed.")
+            if not is_admin and entry_date < window_start:
+                raise ValueError(f"Date {entry_date} is older than 7 days. Submit a late entry via the portal.")
+
+            # --- Hours ---
+            raw_hours = norm.get("hours", "")
+            if not raw_hours:
+                raise ValueError("'hours' is required")
+            try:
+                hours = float(raw_hours)
+            except ValueError:
+                raise ValueError(f"Invalid hours value '{raw_hours}'.")
+            if hours <= 0 or hours > 24:
+                raise ValueError(f"Hours must be between 0.5 and 24, got {hours}.")
+            if hours % 0.5 != 0:
+                raise ValueError(f"Hours must be in 0.5 increments, got {hours}.")
+
+            # --- Project / Activity ---
+            project_id = None
+            activity_type = None
+            project_name_raw = norm.get("project_name", "") or norm.get("project", "")
+            activity_raw = norm.get("activity_type", "") or norm.get("activity", "")
+
+            if project_name_raw:
+                project = db.query(Project).filter(
+                    Project.name.ilike(project_name_raw)
+                ).first()
+                if not project:
+                    raise ValueError(f"Project '{project_name_raw}' not found.")
+                # Check membership (non-admins)
+                if not is_admin:
+                    is_member = db.query(ProjectMember).filter(
+                        ProjectMember.project_id == project.id,
+                        ProjectMember.user_id == current_user.id
+                    ).first()
+                    if not is_member:
+                        raise ValueError(f"You are not a member of project '{project_name_raw}'.")
+                project_id = project.id
+            elif activity_raw:
+                valid_activities = {"IDLE_TIME", "TRAINING_TIME", "MEETING_TIME", "ADMIN_WORK"}
+                activity_type = activity_raw.upper()
+                if activity_type not in valid_activities:
+                    raise ValueError(
+                        f"Invalid activity_type '{activity_raw}'. "
+                        f"Valid values: {', '.join(sorted(valid_activities))}."
+                    )
+            else:
+                raise ValueError("Either 'project_name' or 'activity_type' is required.")
+
+            notes = norm.get("notes", "") or None
+            late_reason = norm.get("late_entry_reason", "") or None
+
+            # --- Duplicate check ---
+            existing = db.query(TimeEntry).filter(
+                TimeEntry.user_id == current_user.id,
+                TimeEntry.project_id == project_id,
+                TimeEntry.work_date == entry_date,
+            ).first()
+            if existing:
+                raise ValueError(
+                    f"A time entry for project/activity on {entry_date} already exists (Entry #{existing.id})."
+                )
+
+            entry_status = "PENDING"
+            if not is_admin and entry_date < window_start:
+                entry_status = "PENDING"  # already blocked above for non-admins
+            if is_admin and entry_date < window_start:
+                entry_status = "APPROVED"
+
+            entry = TimeEntry(
+                user_id=current_user.id,
+                project_id=project_id,
+                activity_type=activity_type,
+                work_date=entry_date,
+                hours=hours,
+                notes=notes,
+                status=entry_status,
+                late_entry_reason=late_reason,
+            )
+            db.add(entry)
+            db.flush()  # get entry.id without full commit
+
+            success_count += 1
+
+        except ValueError as ve:
+            failure_count += 1
+            errors.append(f"Row {line}: {ve}")
+        except Exception as ex:
+            failure_count += 1
+            errors.append(f"Row {line}: Unexpected error — {ex}")
+
+    db.commit()
+
+    # Notify managers for all successfully created pending entries
+    if success_count > 0:
+        pending_entries = db.query(TimeEntry).filter(
+            TimeEntry.user_id == current_user.id,
+            TimeEntry.status == "PENDING",
+            TimeEntry.work_date >= window_start
+        ).all()
+        for entry in pending_entries:
+            approvers = get_activity_approvers(entry, db)
+            for approver in approvers:
+                try:
+                    await email_service.send_timesheet_submission_notification(
+                        manager_email=approver.email,
+                        manager_name=approver.name,
+                        employee_name=current_user.name,
+                        project_name=build_entry_response(entry, db)["project_name"],
+                        total_hours=float(entry.hours),
+                        entry_id=entry.id,
+                        notes=entry.notes,
+                        manager_id=approver.id
+                    )
+                except Exception as e:
+                    print(f"Failed email to {approver.email}: {e}")
+
+    return {
+        "status": "success",
+        "statusCode": 200,
+        "message": f"Import complete. {success_count} created, {failure_count} failed.",
+        "data": {
+            "success_count": success_count,
+            "failure_count": failure_count,
+        },
+        "errors": errors
     }

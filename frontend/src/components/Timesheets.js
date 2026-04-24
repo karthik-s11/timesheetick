@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { timeEntriesAPI, projectsAPI, usersAPI } from '../services/api';
-import { ChevronLeft, ChevronRight, Plus, AlertCircle, X, Clock, CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useState, useRef } from 'react';
+import { timeEntriesAPI, projectsAPI, usersAPI, importAPI } from '../services/api';
+import { ChevronLeft, ChevronRight, Plus, AlertCircle, X, Clock, CheckCircle2, Upload, Download } from 'lucide-react';
 
 const SPECIAL_ACTIVITY_OPTIONS = [
   { value: 'IDLE_TIME', label: 'Idle Time' },
@@ -30,6 +30,8 @@ const Timesheets = () => {
   const [formData, setFormData] = useState(emptyFormData);
   const [isAdmin, setIsAdmin] = useState(false);
   const [users, setUsers] = useState([]);
+  const [isImporting, setIsImporting] = useState(false);
+  const csvInputRef = useRef(null);
 
   useEffect(() => {
     fetchProjects();
@@ -87,6 +89,47 @@ const Timesheets = () => {
     setShowModal(false);
     setEditingEntry(null);
     setFormData(emptyFormData);
+  };
+
+  const downloadSampleCsv = () => {
+    const today = new Date().toISOString().split('T')[0];
+    const sample = [
+      'date,project_name,activity_type,hours,notes',
+      `${today},My Project Name,,8,Worked on feature X`,
+      `${today},,TRAINING_TIME,2,Team training session`,
+    ].join('\n');
+    const blob = new Blob([sample], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'timesheets_sample.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCsvUpload = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setIsImporting(true);
+    try {
+      const response = await importAPI.timeEntries(file);
+      const payload = response?.data?.data || {};
+      const errs = response?.data?.errors || [];
+      let msg = `✅ Import complete!\n• Created: ${payload.success_count ?? 0}\n• Failed: ${payload.failure_count ?? 0}`;
+      if (errs.length > 0) {
+        msg += `\n\nErrors:\n${errs.slice(0, 10).join('\n')}`;
+        if (errs.length > 10) msg += `\n...and ${errs.length - 10} more.`;
+      }
+      alert(msg);
+      fetchEntries();
+    } catch (error) {
+      const detail = error.response?.data?.detail || error.response?.data?.message || error.message;
+      alert(`Import failed: ${detail}`);
+    } finally {
+      setIsImporting(false);
+    }
   };
 
   const isDateInCurrentWeek = (date) => {
@@ -261,6 +304,29 @@ const Timesheets = () => {
               <ChevronRight size={20} />
             </button>
             <button className="btn btn-primary" onClick={() => setCurrentDate(new Date())}>Today</button>
+            <button
+              className="btn btn-secondary"
+              onClick={downloadSampleCsv}
+              title="Download sample CSV template"
+              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+            >
+              <Download size={16} /> Sample CSV
+            </button>
+            <input
+              type="file"
+              accept=".csv"
+              ref={csvInputRef}
+              style={{ display: 'none' }}
+              onChange={handleCsvUpload}
+            />
+            <button
+              className="btn btn-primary"
+              onClick={() => csvInputRef.current?.click()}
+              disabled={isImporting}
+              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+            >
+              <Upload size={16} /> {isImporting ? 'Importing…' : 'Import CSV'}
+            </button>
           </div>
         </div>
       </header>

@@ -12,7 +12,7 @@ const Projects = () => {
   const [showModal, setShowModal] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [showBulkModal, setShowBulkModal] = useState(false);
-  const [formData, setFormData] = useState({ name: '', client: '', client_id: '', manager_id: '', reporting_area: '' });
+  const [formData, setFormData] = useState({ name: '', client: '', client_id: '', manager_ids: [], reporting_area: '' });
   const [selectedProject, setSelectedProject] = useState(null);
   const [modalMembers, setModalMembers] = useState([]);
   const [error, setError] = useState(null);
@@ -158,7 +158,7 @@ const Projects = () => {
     e.preventDefault();
     const finalData = { 
       ...formData, 
-      manager_id: isAdmin ? (formData.manager_id === '' ? null : parseInt(formData.manager_id)) : user?.id 
+      manager_ids: isAdmin ? (formData.manager_ids || []) : [user?.id] 
     };
     try {
       if (selectedProject) { await projectsAPI.update(selectedProject.id, finalData); }
@@ -299,13 +299,13 @@ const Projects = () => {
               </thead>
               <tbody>
                 {filteredProjects.map(p => {
-                  const canManage = isAdmin || (isManager && p.manager_id === user?.id);
+                  const canManage = isAdmin || (isManager && (p.manager_ids || []).includes(user?.id));
                   const projectMembers = Array.isArray(p?.members) ? p.members : [];
                   const availableUsers = (Array.isArray(allUsers) ? allUsers : []).filter(u => !projectMembers.some(m => m.user_id === u.id));
                   return (
                     <tr key={p.id}>
                       <td><div className="font-bold">{p.name}</div><div className="text-xs text-secondary">{p.client}</div></td>
-                      <td>{p.manager_name}</td>
+                      <td>{(p.managers || []).map(m => m.name).join(', ')}</td>
                       <td>
                         <div className="flex flex-wrap gap-2 items-center">
                           {/* Show member names if: admin, manager, or employee assigned to this project */}
@@ -357,7 +357,7 @@ const Projects = () => {
                             <button className="btn-icon" onClick={() => { 
                               console.log('Opening edit modal. allUsers:', allUsers);
                               setSelectedProject(p); 
-                              setFormData(p); 
+                              setFormData({ ...p, manager_ids: p.manager_ids || [] }); 
                               setModalMembers(Array.isArray(p.members) ? p.members : []); 
                               setShowModal(true); 
                             }} title="Edit"><Edit2 size={16} /></button>
@@ -412,19 +412,27 @@ const Projects = () => {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Project Manager</label>
-                  <select 
-                    className="form-select" 
-                    value={formData.manager_id || ''} 
-                    onChange={e => setFormData({ ...formData, manager_id: e.target.value })} 
-                    required 
-                    disabled={!isAdmin}
-                  >
-                    <option value="">Select a Manager</option>
+                  <label className="form-label">Project Managers</label>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '180px', overflowY: 'auto', padding: '10px', border: '1px solid var(--border)', borderRadius: '8px' }}>
                     {(Array.isArray(managers) ? managers : []).map(m => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
+                      <label key={m.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={(formData.manager_ids || []).includes(m.id)}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setFormData({ ...formData, manager_ids: [...(formData.manager_ids || []), m.id] });
+                            } else {
+                              setFormData({ ...formData, manager_ids: (formData.manager_ids || []).filter(id => id !== m.id) });
+                            }
+                          }}
+                          disabled={!isAdmin}
+                          style={{ width: '16px', height: '16px', margin: 0, cursor: 'pointer' }}
+                        />
+                        <span style={{ fontSize: '14px', color: 'var(--text-primary)' }}>{m.name}</span>
+                      </label>
                     ))}
-                  </select>
+                  </div>
                 </div>
                 
                 {selectedProject && (

@@ -22,19 +22,26 @@ def check_admin_or_manager(user: User) -> bool:
 
 
 def build_project_response(project: Project, db: Session) -> dict:
-    manager_name = None
-    if project.manager_id:
-        manager = db.query(User).filter(User.id == project.manager_id).first()
-        if manager:
-            manager_name = manager.name
+    manager_ids = []
+    managers_res = []
+    
+    if project.managers:
+        for m in project.managers:
+            manager_ids.append(m.id)
+            managers_res.append({
+                "id": m.id,
+                "name": m.name,
+                "email": m.email,
+                "username": m.username
+            })
     
     return {
         "id": project.id,
         "name": project.name,
         "client": project.client,
         "status": project.status,
-        "manager_id": project.manager_id,
-        "manager_name": manager_name,
+        "manager_ids": manager_ids,
+        "managers": managers_res,
         "reporting_area": project.reporting_area,
         "created_at": project.created_at.isoformat()
     }
@@ -139,29 +146,29 @@ async def create_project(
     project = Project(
         name=request.name,
         client=request.client,
-        manager_id=request.manager_id,
         reporting_area=request.reporting_area
     )
     db.add(project)
     db.commit()
     db.refresh(project)
     
-    # Add manager as project member
-    member = ProjectMember(
-        project_id=project.id,
-        user_id=request.manager_id
-    )
-    db.add(member)
+    from app.models.models import ProjectManager
+    for m_id in request.manager_ids:
+        pm = ProjectManager(project_id=project.id, user_id=m_id)
+        db.add(pm)
+        # Add manager as project member
+        member = ProjectMember(project_id=project.id, user_id=m_id)
+        db.add(member)
+        
+        # Send notification email to manager
+        manager = db.query(User).filter(User.id == m_id).first()
+        if manager:
+            await email_service.send_project_assignment_notification(
+                employee_email=manager.email,
+                employee_name=manager.name,
+                project_name=project.name
+            )
     db.commit()
-
-    # Send notification email to manager
-    manager = db.query(User).filter(User.id == request.manager_id).first()
-    if manager:
-        await email_service.send_project_assignment_notification(
-            employee_email=manager.email,
-            employee_name=manager.name,
-            project_name=project.name
-        )
     
     return {
         "status": "success",
@@ -232,13 +239,26 @@ async def update_project(
         project.client = request.client
     if request.status is not None:
         project.status = request.status
-    if request.manager_id is not None:
-        old_manager_id = project.manager_id
-        project.manager_id = request.manager_id
+    if request.manager_ids is not None:
+        from app.models.models import ProjectManager
+        current_managers = db.query(ProjectManager).filter(ProjectManager.project_id == project_id).all()
+        current_manager_ids = {cm.user_id for cm in current_managers}
+        new_manager_ids = set(request.manager_ids)
         
-        # If manager changed, notify the new manager
-        if old_manager_id != request.manager_id:
-            manager = db.query(User).filter(User.id == request.manager_id).first()
+        # Remove old managers
+        managers_to_remove = current_manager_ids - new_manager_ids
+        if managers_to_remove:
+            db.query(ProjectManager).filter(
+                ProjectManager.project_id == project_id,
+                ProjectManager.user_id.in_(managers_to_remove)
+            ).delete(synchronize_session=False)
+
+        # Add new managers
+        managers_to_add = new_manager_ids - current_manager_ids
+        for m_id in managers_to_add:
+            pm = ProjectManager(project_id=project_id, user_id=m_id)
+            db.add(pm)
+            manager = db.query(User).filter(User.id == m_id).first()
             if manager:
                 await email_service.send_project_assignment_notification(
                     employee_email=manager.email,
