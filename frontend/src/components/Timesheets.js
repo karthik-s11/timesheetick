@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { timeEntriesAPI, projectsAPI, usersAPI, importAPI } from '../services/api';
-import { ChevronLeft, ChevronRight, Plus, AlertCircle, X, Clock, CheckCircle2, Upload, Download } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, AlertCircle, X, Clock, CheckCircle2, Upload, Download, MessageSquare } from 'lucide-react';
 
 const SPECIAL_ACTIVITY_OPTIONS = [
   { value: 'IDLE_TIME', label: 'Idle Time' },
@@ -32,6 +32,10 @@ const Timesheets = () => {
   const [users, setUsers] = useState([]);
   const [isImporting, setIsImporting] = useState(false);
   const csvInputRef = useRef(null);
+  
+  const [showCommentsModal, setShowCommentsModal] = useState(false);
+  const [selectedEntryForComments, setSelectedEntryForComments] = useState(null);
+  const [newComment, setNewComment] = useState('');
 
   useEffect(() => {
     fetchProjects();
@@ -170,6 +174,33 @@ const Timesheets = () => {
       project_id: '',
       activity_type: value.replace('activity:', ''),
     }));
+  };
+
+  const openComments = (entry) => {
+    setSelectedEntryForComments(entry);
+    setShowCommentsModal(true);
+  };
+
+  const handleAddComment = async () => {
+    if (!newComment.trim() || !selectedEntryForComments) return;
+    try {
+      await timeEntriesAPI.addComment(selectedEntryForComments.id, { comment: newComment.trim() });
+      setNewComment('');
+      // Refresh entries to immediately see the new comment
+      await fetchEntries();
+      
+      // Update the local modal's selected entry with the newly fetched instance so UI updates
+      const updatedList = await timeEntriesAPI.list({
+         start_date: new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).toISOString().split('T')[0],
+         end_date: new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).toISOString().split('T')[0],
+      });
+      const match = updatedList?.data?.data?.entries?.find(e => e.id === selectedEntryForComments.id);
+      if (match) setSelectedEntryForComments(match);
+      
+    } catch (error) {
+      console.error('Error adding comment:', error);
+      alert('Failed to add comment');
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -525,11 +556,30 @@ const Timesheets = () => {
                     <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '12px' }}>
                       Logged Today ({getDailyTotal(selectedDate).toFixed(1)}h total)
                     </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       {getEntriesForDate(selectedDate).filter(entry => entry.status !== 'REJECTED').map(entry => (
-                        <div key={entry.id} style={{ background: '#f1f5f9', padding: '6px 12px', borderRadius: '20px', fontSize: '12px', border: '1px solid var(--border)', display: 'flex', gap: '8px' }}>
-                          <span style={{ fontWeight: 600 }}>{entry.project_name}</span>
-                          <span style={{ color: 'var(--primary)' }}>{entry.hours}h</span>
+                        <div key={entry.id} style={{ background: 'white', padding: '10px 16px', borderRadius: '12px', fontSize: '13px', border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: '0 1px 2px rgba(0,0,0,0.02)' }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                            <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{entry.project_name}</span>
+                            {entry.activity_type && <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>{entry.activity_type.replace('_', ' ')}</span>}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                            <span style={{ color: 'var(--primary)', fontWeight: 700, background: 'rgba(13, 148, 136, 0.1)', padding: '4px 10px', borderRadius: '20px' }}>{entry.hours}h</span>
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); openComments(entry); }}
+                              className="btn-icon"
+                              style={{ color: (entry.comments && entry.comments.length > 0) ? 'var(--primary)' : 'var(--text-secondary)', background: (entry.comments && entry.comments.length > 0) ? 'rgba(13, 148, 136, 0.1)' : 'transparent', position: 'relative' }}
+                              title="View/Add Comments"
+                            >
+                              <MessageSquare size={18} />
+                              {entry.comments && entry.comments.length > 0 && (
+                                <span style={{ position: 'absolute', top: -5, right: -5, background: 'var(--primary)', color: 'white', fontSize: '10px', borderRadius: '10px', minWidth: '16px', height: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold' }}>
+                                  {entry.comments.length}
+                                </span>
+                              )}
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -546,6 +596,73 @@ const Timesheets = () => {
                 </button>
               </div>
             </form>
+        </div>
+      )}
+
+      {/* Comments Drawer */}
+      {showCommentsModal && selectedEntryForComments && (
+        <div className="premium-drawer-overlay" onClick={() => setShowCommentsModal(false)} style={{ zIndex: 1100 }}>
+          <div className="premium-drawer" style={{ maxWidth: '400px', zIndex: 1101 }} onClick={e => e.stopPropagation()}>
+            <div className="drawer-header">
+              <h3>Comments</h3>
+              <button className="btn-icon" onClick={() => setShowCommentsModal(false)}><X size={20} /></button>
+            </div>
+            
+            <div style={{ padding: '16px 24px', background: '#f8fafc', borderBottom: '1px solid var(--border)' }}>
+               <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Entry</div>
+               <div style={{ fontWeight: 600 }}>{selectedEntryForComments.project_name} - {selectedEntryForComments.hours}h</div>
+            </div>
+
+            <div className="drawer-body" style={{ maxHeight: 'calc(100vh - 250px)', overflowY: 'auto', background: '#f1f5f9', padding: '24px' }}>
+              {(!selectedEntryForComments.comments || selectedEntryForComments.comments.length === 0) ? (
+                <div style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '40px 0', fontSize: '14px', fontStyle: 'italic' }}>
+                  No comments on this entry yet.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                  {selectedEntryForComments.comments.map(c => {
+                    const isOwn = c.user_name === JSON.parse(localStorage.getItem('user') || '{}').name;
+                    return (
+                      <div key={c.id} style={{ alignSelf: isOwn ? 'flex-end' : 'flex-start', maxWidth: '85%' }}>
+                        {!isOwn && <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px', marginLeft: '4px' }}>{c.user_name}</div>}
+                        <div style={{ 
+                          padding: '12px 16px', 
+                          background: isOwn ? 'var(--primary)' : 'white', 
+                          color: isOwn ? 'white' : 'var(--text-primary)',
+                          borderRadius: '16px',
+                          borderBottomRightRadius: isOwn ? '4px' : '16px',
+                          borderBottomLeftRadius: !isOwn ? '4px' : '16px',
+                          boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+                          border: isOwn ? 'none' : '1px solid var(--border)'
+                        }}>
+                          <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.5 }}>{c.comment}</p>
+                        </div>
+                        <div style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '4px', textAlign: isOwn ? 'right' : 'left', alignSelf: isOwn ? 'flex-end' : 'flex-start' }}>
+                          {new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • {new Date(c.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="drawer-footer" style={{ padding: '16px 24px', background: 'white', borderTop: '1px solid var(--border)' }}>
+              <textarea 
+                className="form-input" 
+                rows="2" 
+                placeholder="Type a reply..."
+                value={newComment}
+                onChange={e => setNewComment(e.target.value)}
+                style={{ width: '100%', resize: 'none', marginBottom: '12px', background: '#f8fafc' }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
+                <button className="btn btn-secondary" onClick={() => setShowCommentsModal(false)}>Close</button>
+                <button className="btn btn-primary" onClick={handleAddComment} disabled={!newComment.trim()}>
+                  Post Reply
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
