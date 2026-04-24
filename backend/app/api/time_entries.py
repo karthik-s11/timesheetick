@@ -830,6 +830,36 @@ async def add_time_entry_comment(
     db.commit()
     db.refresh(entry)
     
+    # Notify the entry owner if someone else commented on it
+    if entry.user_id != current_user.id:
+        owner = db.query(User).filter(User.id == entry.user_id).first()
+        if owner:
+            notification_title = "New Comment on Time Entry"
+            notification_msg = f"{current_user.name} commented on your {entry.work_date} time entry: '{request.comment}'"
+            notif = Notification(
+                user_id=owner.id,
+                title=notification_title,
+                message=notification_msg,
+                type="COMMENT",
+                link="/timesheets"
+            )
+            db.add(notif)
+            db.commit()
+            
+            try:
+                import asyncio
+                asyncio.create_task(
+                    email_service.send_general_notification_email(
+                        email=owner.email,
+                        name=owner.name,
+                        title=notification_title,
+                        message=notification_msg,
+                        link="/timesheets"
+                    )
+                )
+            except Exception as e:
+                print(f"Failed to send comment notification email: {e}")
+    
     return {
         "status": "success",
         "statusCode": 201,

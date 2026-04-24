@@ -429,6 +429,20 @@ async def update_user(
             link="/dashboard"
         )
         db.add(notification)
+        
+        try:
+            import asyncio
+            asyncio.create_task(
+                email_service.send_general_notification_email(
+                    email=user.email,
+                    name=user.name,
+                    title="Profile Updated",
+                    message=f"Your profile was updated by {current_user.name}: {', '.join(changes)}",
+                    link="/dashboard"
+                )
+            )
+        except Exception as e:
+            print(f"Failed to send profile update email: {e}")
         db.commit()
     
     return {
@@ -531,6 +545,20 @@ async def update_user_roles(
         )
         db.add(notification)
         db.commit()
+        
+        try:
+            import asyncio
+            asyncio.create_task(
+                email_service.send_general_notification_email(
+                    email=user.email,
+                    name=user.name,
+                    title="Role Changed",
+                    message=f"Your role was updated by {current_user.name} to: {', '.join(roles)}",
+                    link="/dashboard"
+                )
+            )
+        except Exception as e:
+            print(f"Failed to send role update email: {e}")
     
     return {
         "status": "success",

@@ -658,6 +658,44 @@ class EmailService:
             text_content=text_content
         )
 
+    async def send_general_notification_email(self, email: str, name: str, title: str, message: str, link: Optional[str] = None) -> bool:
+        """Send a general notification email to complement an in-app notification."""
+        
+        call_to_action = ""
+        if link:
+            full_link = f"{self.frontend_url}{link}" if link.startswith('/') else link
+            call_to_action = f"""
+            <div style="text-align: center; margin: 30px 0;">
+                <a href="{full_link}" style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); color: white; padding: 12px 25px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">View Details</a>
+            </div>
+            """
+
+        html_content = f"""
+        <html>
+        <body style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0; font-size: 22px;">{title}</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #e2e8f0; border-top: none;">
+                <p style="font-size: 16px; color: #334155;">Hello {name},</p>
+                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #0891b2; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+                    <p style="margin: 0; font-size: 15px; color: #475569; white-space: pre-wrap;">{message}</p>
+                </div>
+                {call_to_action}
+            </div>
+            <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
+                <p>&copy; {datetime.now().year} Tickmarks TimeTracker.</p>
+            </div>
+        </body>
+        </html>
+        """
+        
+        return await self.send_email(
+            to_email=email,
+            subject=f"Notification: {title}",
+            html_content=html_content
+        )
+
     async def send_timesheet_status_notification(self, employee_email: str, employee_name: str, status: str, entry_id: int, hours: float, project_name: str) -> bool:
         """Notify employee about approval/rejection of their timesheet."""
         status_color = "#10b981" if status == "APPROVED" else "#ef4444"
