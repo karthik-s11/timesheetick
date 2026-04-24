@@ -246,8 +246,11 @@ const Layout = ({ children }) => {
                                             if (n.link) navigate(n.link);
                                             setShowNotifications(false);
                                         }}>
-                                            <p style={{ opacity: n.is_read ? 0.6 : 1 }}>{n.title}</p>
-                                            <ChevronRightIcon fontSize="small"/>
+                                            <div style={{ flex: 1 }}>
+                                                <p style={{ fontWeight: 600, margin: 0, opacity: n.is_read ? 0.6 : 1 }}>{n.title}</p>
+                                                <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '4px 0 0 0', opacity: n.is_read ? 0.6 : 1 }}>{n.message}</p>
+                                            </div>
+                                            <ChevronRightIcon fontSize="small" style={{ opacity: 0.4 }}/>
                                         </div>
                                     ))
                                 ) : (

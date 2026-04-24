@@ -10,6 +10,7 @@ from app.schemas.schemas import (
 )
 from app.core.responses import api_response, success_response
 from app.services.email_service import email_service
+from app.services.notification_service import create_notification
 import csv
 import io
 
@@ -421,29 +422,14 @@ async def update_user(
     
     # Create notification for the user about their details being changed
     if changes and user_id != current_user.id:
-        notification = Notification(
+        await create_notification(
+            db=db,
             user_id=user_id,
             title="Profile Updated",
             message=f"Your profile was updated by {current_user.name}: {', '.join(changes)}",
             type="PROFILE_UPDATE",
-            link="/dashboard"
+            link="/profile"
         )
-        db.add(notification)
-        
-        try:
-            import asyncio
-            asyncio.create_task(
-                email_service.send_general_notification_email(
-                    email=user.email,
-                    name=user.name,
-                    title="Profile Updated",
-                    message=f"Your profile was updated by {current_user.name}: {', '.join(changes)}",
-                    link="/dashboard"
-                )
-            )
-        except Exception as e:
-            print(f"Failed to send profile update email: {e}")
-        db.commit()
     
     return {
         "status": "success",
@@ -536,29 +522,14 @@ async def update_user_roles(
     
     # Create notification for role change
     if user_id != current_user.id:
-        notification = Notification(
+        await create_notification(
+            db=db,
             user_id=user_id,
             title="Role Changed",
             message=f"Your role was updated by {current_user.name} to: {', '.join(roles)}",
             type="ROLE_UPDATE",
             link="/dashboard"
         )
-        db.add(notification)
-        db.commit()
-        
-        try:
-            import asyncio
-            asyncio.create_task(
-                email_service.send_general_notification_email(
-                    email=user.email,
-                    name=user.name,
-                    title="Role Changed",
-                    message=f"Your role was updated by {current_user.name} to: {', '.join(roles)}",
-                    link="/dashboard"
-                )
-            )
-        except Exception as e:
-            print(f"Failed to send role update email: {e}")
     
     return {
         "status": "success",

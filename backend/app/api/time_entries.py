@@ -11,6 +11,8 @@ from app.schemas.schemas import (
 )
 import math
 from app.services.email_service import email_service
+from app.services.notification_service import create_notification
+from app.models.models import ProjectManager
 
 router = APIRouter()
 
@@ -28,6 +30,32 @@ def check_admin(user: User) -> bool:
 
 def check_manager(user: User) -> bool:
     return any(role.name == "Manager" for role in user.roles)
+
+
+def is_entry_locked(work_date: date, current_user: User) -> bool:
+    """Check if a date is locked based on the weekly policy (Monday-Sunday week, Tuesday grace)."""
+    if check_admin(current_user):
+        return False
+        
+    today = date.today()
+    # Find Monday of the current calendar week
+    current_week_start = today - timedelta(days=today.weekday())
+    
+    # Policy: 
+    # 1. Current week is always open.
+    # 2. Previous week is open until Tuesday EOD.
+    # 3. Everything else is locked.
+    
+    if work_date >= current_week_start:
+        return False
+        
+    previous_week_start = current_week_start - timedelta(days=7)
+    if work_date >= previous_week_start:
+        # If today is Monday(0) or Tuesday(1), it's still in the grace period.
+        if today.weekday() <= 1:
+            return False
+            
+    return True
 
 
 def normalize_activity_type(activity_type: Optional[str]) -> Optional[str]:
@@ -216,6 +244,13 @@ async def create_time_entry(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You are not assigned to this project"
             )
+            
+    # Check locking policy
+    if is_entry_locked(request.work_date, current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This date is locked. Weekly entries must be submitted within the grace period (by Tuesday of the following week)."
+        )
     
     # Check for duplicate entry
     duplicate_query = db.query(TimeEntry).filter(
@@ -372,6 +407,13 @@ async def update_time_entry(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Cannot modify approved entries. Only pending or rejected entries can be edited."
             )
+            
+        # Check locking policy
+        if is_entry_locked(entry.work_date, current_user):
+             raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cannot edit locked historical entries."
+            )
         
         # If updating a rejected entry, prepare for resubmission
         is_resubmitting = entry.status == "REJECTED"
@@ -494,6 +536,12 @@ async def delete_time_entry(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot delete approved entries"
         )
+        
+    if is_entry_locked(entry.work_date, current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot delete locked historical entries."
+        )
     
     db.delete(entry)
     db.commit()
@@ -576,23 +624,22 @@ async def approve_time_entry(
         except Exception as e:
             print(f"Failed to send status notification email: {e}")
     
-    # Create In-App Notification
+    # Centralized Notification with Email
     user = db.query(User).filter(User.id == entry.user_id).first()
     if user:
-        notification_title = "Time Entry Approved" if entry.status == "APPROVED" else "Time Entry Rejected"
-        notification_message = f"Your time entry for {entry.work_date} has been {entry.status.lower()}."
+        ctitle = "Time Entry Approved" if entry.status == "APPROVED" else "Time Entry Rejected"
+        cmsg = f"Your time entry for {entry.work_date} has been {entry.status.lower()}."
         if entry.rejection_reason:
-            notification_message += f" Reason: {entry.rejection_reason}"
+            cmsg += f" Reason: {entry.rejection_reason}"
             
-        new_notification = Notification(
+        await create_notification(
+            db=db,
             user_id=user.id,
-            title=notification_title,
-            message=notification_message,
+            title=ctitle,
+            message=cmsg,
             type=entry.status,
-            link=f"/timesheets"
+            link="/timesheets"
         )
-        db.add(new_notification)
-        db.commit()
 
     return {
         "status": "success",
@@ -700,15 +747,14 @@ async def bulk_approve_entries(
             entry.approval_date = now
             count += 1
             
-            # Send notification (simplified for bulk)
-            new_notification = Notification(
+            await create_notification(
+                db=db,
                 user_id=entry.user_id,
                 title="Time Entry Approved",
                 message=f"Your time entry for {entry.work_date} has been approved in bulk.",
                 type="APPROVED",
-                link=f"/timesheets"
+                link="/timesheets"
             )
-            db.add(new_notification)
 
     db.commit()
     
@@ -772,13 +818,14 @@ async def bulk_approve_filtered(
         entry.approval_date = now
         count += 1
         
-        db.add(Notification(
+        await create_notification(
+            db=db,
             user_id=entry.user_id,
             title="Time Entry Approved",
             message=f"Your time entry for {entry.work_date} has been approved.",
             type="APPROVED",
-            link=f"/timesheets"
-        ))
+            link="/timesheets"
+        )
 
     db.commit()
     return {"status": "success", "message": f"Approved {count} entries matching filters", "count": count}
@@ -883,31 +930,17 @@ async def add_time_entry_comment(
     if entry.user_id != current_user.id:
         owner = db.query(User).filter(User.id == entry.user_id).first()
         if owner:
-            notification_title = "New Comment on Time Entry"
-            notification_msg = f"{current_user.name} commented on your {entry.work_date} time entry: '{request.comment}'"
-            notif = Notification(
+            notification_title = f"New Comment on {entry.work_date}"
+            notification_msg = f"{current_user.name} commented: \"{request.comment[:100]}...\""
+            
+            await create_notification(
+                db=db,
                 user_id=owner.id,
                 title=notification_title,
                 message=notification_msg,
                 type="COMMENT",
                 link="/timesheets"
             )
-            db.add(notif)
-            db.commit()
-            
-            try:
-                import asyncio
-                asyncio.create_task(
-                    email_service.send_general_notification_email(
-                        email=owner.email,
-                        name=owner.name,
-                        title=notification_title,
-                        message=notification_msg,
-                        link="/timesheets"
-                    )
-                )
-            except Exception as e:
-                print(f"Failed to send comment notification email: {e}")
     
     return {
         "status": "success",
@@ -916,6 +949,7 @@ async def add_time_entry_comment(
         "data": build_entry_response(entry, db),
         "errors": []
     }
+
 
 
 @router.post("/import")
@@ -991,10 +1025,8 @@ async def import_time_entries(
             if not entry_date:
                 raise ValueError(f"Invalid date '{raw_date}'. Recognised formats: YYYY-MM-DD, DD-MM-YYYY, etc.")
 
-            if entry_date > today:
-                raise ValueError(f"Date {entry_date} is in the future. Future entries are not allowed.")
-            if not is_admin and entry_date < window_start:
-                raise ValueError(f"Date {entry_date} is older than 7 days. Submit a late entry via the portal.")
+            if not is_admin and is_entry_locked(entry_date, current_user):
+                raise ValueError(f"Date {entry_date} is locked for standard imports. Use the late entry portal if applicable.")
 
             # --- Hours ---
             raw_hours = norm.get("hours", "")
