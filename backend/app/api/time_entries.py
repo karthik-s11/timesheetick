@@ -924,10 +924,23 @@ async def import_time_entries(
             raw_date = norm.get("date", "")
             if not raw_date:
                 raise ValueError("'date' is required")
-            try:
-                entry_date = datetime.strptime(raw_date, "%Y-%m-%d").date()
-            except ValueError:
-                raise ValueError(f"Invalid date '{raw_date}'. Expected YYYY-MM-DD.")
+                
+            entry_date = None
+            date_formats = [
+                "%Y-%m-%d", "%d-%m-%Y", "%m-%d-%Y", 
+                "%Y/%m/%d", "%d/%m/%Y", "%m/%d/%Y", 
+                "%d.%m.%Y", "%Y.%m.%d"
+            ]
+            
+            for fmt in date_formats:
+                try:
+                    entry_date = datetime.strptime(raw_date, fmt).date()
+                    break
+                except ValueError:
+                    continue
+                    
+            if not entry_date:
+                raise ValueError(f"Invalid date '{raw_date}'. Recognised formats: YYYY-MM-DD, DD-MM-YYYY, etc.")
 
             if entry_date > today:
                 raise ValueError(f"Date {entry_date} is in the future. Future entries are not allowed.")
