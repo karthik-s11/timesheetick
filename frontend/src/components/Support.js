@@ -1,21 +1,27 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { supportAPI } from '../services/api';
 import useAuthStore from '../stores/authStore';
+import useSupportStore from '../stores/supportStore';
 import { MessageSquare, Send, CheckCircle2, AlertCircle } from 'lucide-react';
 
 const Support = () => {
     const { user, isAuthenticated } = useAuthStore();
-    const [formData, setFormData] = useState({
-        name: user?.name || '',
-        email: user?.email || '',
-        category: 'Feedback',
-        message: ''
-    });
+    const { formData, setFormData } = useSupportStore();
     const [loading, setLoading] = useState(false);
     const [status, setStatus] = useState({ type: '', message: '' });
 
+    // Sync user data if authenticated and fields are empty
+    useEffect(() => {
+        if (isAuthenticated && user && !formData.name && !formData.email) {
+            setFormData({
+                name: user.name || '',
+                email: user.email || ''
+            });
+        }
+    }, [isAuthenticated, user, formData.name, formData.email, setFormData]);
+
     const handleChange = (e) => {
-        setFormData({ ...formData, [e.target.name]: e.target.value });
+        setFormData({ [e.target.name]: e.target.value });
     };
 
     const handleSubmit = async (e) => {
@@ -26,9 +32,8 @@ const Support = () => {
         try {
             await supportAPI.submitFeedback(formData);
             setStatus({ type: 'success', message: 'Thank you! Your feedback has been sent successfully.' });
+            // Reset message only
             setFormData({ 
-                name: user?.name || '', 
-                email: user?.email || '', 
                 category: 'Feedback', 
                 message: '' 
             });
@@ -53,7 +58,9 @@ const Support = () => {
                              marginBottom: '24px',
                              display: 'flex',
                              alignItems: 'center',
-                             gap: '10px'
+                             gap: '10px',
+                             padding: '12px',
+                             borderRadius: '8px'
                          }}>
                         {status.type === 'success' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
                         {status.message}
@@ -125,7 +132,7 @@ const Support = () => {
                     >
                         {loading ? (
                             <>
-                                <span className="spinner" style={{ width: '18px', height: '18px', borderThickness: '2px' }}></span>
+                                <span className="spinner" style={{ width: '18px', height: '18px' }}></span>
                                 <span style={{ marginLeft: '10px' }}>Sending...</span>
                             </>
                         ) : (

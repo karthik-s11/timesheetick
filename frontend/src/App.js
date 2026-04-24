@@ -17,6 +17,7 @@ import UserProvisioning from './components/UserProvisioning';
 import Layout from './components/Layout';
 import Support from './components/Support';
 import Profile from './components/Profile';
+import FloatingSupport from './components/FloatingSupport';
 import ErrorBoundary from './components/ErrorBoundary';
 
 const pageVariants = {
@@ -65,7 +66,6 @@ const AnimatedRoutes = ({ isAuthenticated }) => {
         <Route path="/verify-email" element={<AnimatedPage><VerifyEmail /></AnimatedPage>} />
         <Route path="/forgot-password" element={<AnimatedPage><ForgotPassword /></AnimatedPage>} />
         <Route path="/reset-password" element={<AnimatedPage><ResetPassword /></AnimatedPage>} />
-        <Route path="/support" element={<AnimatedPage><Support /></AnimatedPage>} />
         <Route
           path="/*"
           element={
@@ -80,6 +80,7 @@ const AnimatedRoutes = ({ isAuthenticated }) => {
                     <Route path="/reports" element={<ErrorBoundary><AnimatedPage><Reports /></AnimatedPage></ErrorBoundary>} />
                     <Route path="/users" element={<ErrorBoundary><AnimatedPage><UserProvisioning /></AnimatedPage></ErrorBoundary>} />
                     <Route path="/profile" element={<ErrorBoundary><AnimatedPage><Profile /></AnimatedPage></ErrorBoundary>} />
+                    <Route path="/support" element={<ErrorBoundary><AnimatedPage><Support /></AnimatedPage></ErrorBoundary>} />
                   </Routes>
                 </AnimatePresence>
               </Layout>
@@ -142,6 +143,7 @@ function App() {
       <CssBaseline />
       <BrowserRouter>
         <AnimatedRoutes isAuthenticated={isAuthenticated} />
+        <FloatingSupport />
       </BrowserRouter>
     </ThemeProvider>
   );
