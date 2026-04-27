@@ -18,7 +18,8 @@ def check_manager(user: User) -> bool:
     return any(role.name == "Manager" for role in user.roles)
 
 
-def get_entry_report_identity(entry: TimeEntry, db: Session) -> dict:
+def get_entry_report_identity(entry: TimeEntry, db: Session, projects_cache: dict = None) -> dict:
+    """Resolve report identity. projects_cache is {id: project_obj}."""
     if entry.activity_type:
         activity_type = entry.activity_type.strip().upper()
         return {
@@ -30,7 +31,12 @@ def get_entry_report_identity(entry: TimeEntry, db: Session) -> dict:
             "activity_type": activity_type,
         }
 
-    project = db.query(Project).filter(Project.id == entry.project_id).first()
+    project = None
+    if projects_cache is not None:
+        project = projects_cache.get(entry.project_id)
+    else:
+        project = db.query(Project).filter(Project.id == entry.project_id).first()
+
     return {
         "project_id": entry.project_id,
         "project_name": project.name if project else "Unknown",
@@ -39,6 +45,28 @@ def get_entry_report_identity(entry: TimeEntry, db: Session) -> dict:
         "group_key": f"project:{entry.project_id}",
         "activity_type": None,
     }
+
+def get_reports_cache(entries: list, db: Session) -> tuple[dict, dict]:
+    """Fetch all projects and users involved in entries to avoid N+1."""
+    if not entries:
+        return {}, {}
+        
+    project_ids = {e.project_id for e in entries if e.project_id}
+    user_ids = {e.user_id for e in entries}
+    # Also collect approved_by_ids
+    user_ids.update({e.approved_by_id for e in entries if e.approved_by_id})
+    
+    projects_cache = {}
+    if project_ids:
+        projs = db.query(Project).filter(Project.id.in_(project_ids)).all()
+        projects_cache = {p.id: p for p in projs}
+        
+    users_cache = {}
+    if user_ids:
+        users = db.query(User).filter(User.id.in_(user_ids)).all()
+        users_cache = {u.id: u for u in users}
+        
+    return projects_cache, users_cache
 
 
 @router.get("/summary")
@@ -91,11 +119,12 @@ async def get_report_summary(
         query = query.filter(TimeEntry.user_id == user_id)
     
     entries = query.all()
+    projects_cache, users_cache = get_reports_cache(entries, db)
     
     # Group by project
     project_summary = {}
     for entry in entries:
-        identity = get_entry_report_identity(entry, db)
+        identity = get_entry_report_identity(entry, db, projects_cache)
         group_key = identity["group_key"]
         if group_key not in project_summary:
             project_summary[group_key] = {
@@ -111,7 +140,7 @@ async def get_report_summary(
         project_summary[group_key]["total_hours"] += entry.hours
         
         if entry.user_id not in project_summary[group_key]["user_hours"]:
-            user = db.query(User).filter(User.id == entry.user_id).first()
+            user = users_cache.get(entry.user_id)
             project_summary[group_key]["user_hours"][entry.user_id] = {
                 "user_id": entry.user_id,
                 "user_name": user.name if user else "Unknown",
@@ -188,6 +217,7 @@ async def get_daily_report(
         query = query.filter(TimeEntry.user_id == current_user.id)
     
     entries = query.order_by(TimeEntry.work_date).all()
+    projects_cache, users_cache = get_reports_cache(entries, db)
     
     # Group by date
     daily_summary = {}
@@ -202,9 +232,9 @@ async def get_daily_report(
         
         daily_summary[date_str]["total_hours"] += entry.hours
         
-        user = db.query(User).filter(User.id == entry.user_id).first()
-        identity = get_entry_report_identity(entry, db)
-        approver = db.query(User).filter(User.id == entry.approved_by_id).first() if entry.approved_by_id else None
+        user = users_cache.get(entry.user_id)
+        identity = get_entry_report_identity(entry, db, projects_cache)
+        approver = users_cache.get(entry.approved_by_id) if entry.approved_by_id else None
         
         daily_summary[date_str]["entries"].append({
             "id": entry.id,
@@ -244,10 +274,6 @@ async def get_report_by_area(
     if not end_date:
         end_date = date.today()
     
-    # Get all projects with their reporting areas
-    projects = db.query(Project).all()
-    project_areas = {p.id: p.reporting_area for p in projects}
-    
     query = db.query(TimeEntry).filter(
         TimeEntry.work_date >= start_date,
         TimeEntry.work_date <= end_date,
@@ -275,18 +301,15 @@ async def get_report_by_area(
         query = query.filter(TimeEntry.user_id == current_user.id)
     
     entries = query.all()
+    projects_cache, _ = get_reports_cache(entries, db)
     
     # Group by reporting area
     area_summary = {}
     for entry in entries:
-        if entry.activity_type:
-            identity = get_entry_report_identity(entry, db)
-            area = identity["reporting_area"]
-            group_key = identity["group_key"]
-        else:
-            area = project_areas.get(entry.project_id, "Other")
-            identity = get_entry_report_identity(entry, db)
-            group_key = identity["group_key"]
+        identity = get_entry_report_identity(entry, db, projects_cache)
+        area = identity["reporting_area"]
+        group_key = identity["group_key"]
+        
         if area is None:
             area = "Other"
         
@@ -361,6 +384,8 @@ async def get_user_report(
         TimeEntry.work_date <= end_date
     ).all()
     
+    projects_cache, _ = get_reports_cache(entries, db)
+    
     total_hours = sum(float(e.hours) for e in entries)
     approved_hours = sum(float(e.hours) for e in entries if e.status == "APPROVED")
     pending_hours = sum(float(e.hours) for e in entries if e.status == "PENDING")
@@ -369,7 +394,7 @@ async def get_user_report(
     # Group by project
     project_hours = {}
     for entry in entries:
-        identity = get_entry_report_identity(entry, db)
+        identity = get_entry_report_identity(entry, db, projects_cache)
         group_key = identity["group_key"]
         if group_key not in project_hours:
             project_hours[group_key] = {
@@ -401,9 +426,3 @@ async def get_user_report(
         },
         "errors": []
     }
-
-
-
-
-
-

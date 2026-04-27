@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, status, Query, File, UploadFile
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import and_, or_
 from app.core.database import get_db
 from app.api.auth import get_current_user
@@ -104,17 +104,41 @@ def get_activity_approvers(entry: TimeEntry, db: Session) -> List[User]:
     return []
 
 
-def build_entry_response(entry: TimeEntry, db: Session) -> dict:
-    user = db.query(User).filter(User.id == entry.user_id).first()
-    approver = None
-    if entry.approved_by_id:
-        approver = db.query(User).filter(User.id == entry.approved_by_id).first()
-    project_id, project_name, activity_type = get_entry_label(entry, db)
+def build_entry_response(entry: TimeEntry, db: Session,
+                         users_cache: dict = None,
+                         projects_cache: dict = None) -> dict:
+    """Build a single entry response. Pass caches for bulk use to avoid N+1."""
     
+    def get_user(uid):
+        if uid is None:
+            return None
+        if users_cache is not None:
+            return users_cache.get(uid)
+        return db.query(User).filter(User.id == uid).first()
+
+    def get_project(pid):
+        if pid is None:
+            return None
+        if projects_cache is not None:
+            return projects_cache.get(pid)
+        return db.query(Project).filter(Project.id == pid).first()
+
+    user = get_user(entry.user_id)
+    approver = get_user(entry.approved_by_id) if entry.approved_by_id else None
+
+    # Resolve project/activity label
+    activity_type = entry.activity_type.strip().upper().replace(" ", "_") if entry.activity_type else None
+    if activity_type:
+        project_id_out, project_name_out = None, format_activity_label(activity_type)
+    else:
+        proj = get_project(entry.project_id)
+        project_id_out = entry.project_id
+        project_name_out = proj.name if proj else "Unknown"
+
     comments_list = []
     if hasattr(entry, 'comments') and entry.comments:
         for c in sorted(entry.comments, key=lambda x: x.created_at):
-            c_user = db.query(User).filter(User.id == c.user_id).first()
+            c_user = get_user(c.user_id)
             comments_list.append({
                 "id": c.id,
                 "time_entry_id": c.time_entry_id,
@@ -128,8 +152,8 @@ def build_entry_response(entry: TimeEntry, db: Session) -> dict:
         "id": entry.id,
         "user_id": entry.user_id,
         "user_name": user.name if user else "Unknown",
-        "project_id": project_id,
-        "project_name": project_name,
+        "project_id": project_id_out,
+        "project_name": project_name_out,
         "activity_type": activity_type,
         "work_date": entry.work_date.isoformat(),
         "hours": float(entry.hours),
@@ -144,6 +168,38 @@ def build_entry_response(entry: TimeEntry, db: Session) -> dict:
         "created_at": entry.created_at.isoformat(),
         "comments": comments_list
     }
+
+
+def build_entries_bulk(entries: list, db: Session) -> list:
+    """Build responses for a list of entries with minimal DB queries."""
+    if not entries:
+        return []
+
+    # Collect all IDs we need
+    user_ids = set()
+    project_ids = set()
+    for e in entries:
+        user_ids.add(e.user_id)
+        if e.approved_by_id:
+            user_ids.add(e.approved_by_id)
+        if e.project_id:
+            project_ids.add(e.project_id)
+        if hasattr(e, 'comments') and e.comments:
+            for c in e.comments:
+                user_ids.add(c.user_id)
+
+    # Batch fetch users and projects
+    users_cache = {}
+    if user_ids:
+        users = db.query(User).filter(User.id.in_(user_ids)).all()
+        users_cache = {u.id: u for u in users}
+
+    projects_cache = {}
+    if project_ids:
+        projects = db.query(Project).filter(Project.id.in_(project_ids)).all()
+        projects_cache = {p.id: p for p in projects}
+
+    return [build_entry_response(e, db, users_cache, projects_cache) for e in entries]
 
 
 @router.get("")
@@ -188,16 +244,20 @@ async def list_time_entries(
         ))
     
     total = query.count()
-    entries = query.order_by(TimeEntry.work_date.desc()).offset(
-        (page - 1) * size
-    ).limit(size).all()
+    entries = (
+        query.options(joinedload(TimeEntry.comments))
+        .order_by(TimeEntry.work_date.desc())
+        .offset((page - 1) * size)
+        .limit(size)
+        .all()
+    )
     
     return {
         "status": "success",
         "statusCode": 200,
         "message": "Time entries retrieved successfully",
         "data": {
-            "entries": [build_entry_response(e, db) for e in entries],
+            "entries": build_entries_bulk(entries, db),
             "total": total,
             "page": page,
             "size": size
@@ -869,30 +929,37 @@ async def get_pending_approvals(
     
     entries = query.all()
     
-    entries_list = []
+    # Batch-fetch PM status for current user for all projects in these entries
+    project_ids_in_entries = {e.project_id for e in entries if e.project_id}
+    pm_status_map = {}
+    if project_ids_in_entries:
+        managed_by_me = db.query(ProjectManager.project_id).filter(
+            ProjectManager.project_id.in_(project_ids_in_entries),
+            ProjectManager.user_id == current_user.id
+        ).all()
+        pm_status_map = {p[0]: True for p in managed_by_me}
+
     is_global_admin = check_admin(current_user)
+    # Re-fetch team member IDs if not available (admins)
+    if 'team_member_ids' not in locals():
+        tids = db.query(User.id).filter(User.parent_id == current_user.id).all()
+        team_member_ids = [tid for (tid,) in tids]
     
-    for e in entries:
-        r = build_entry_response(e, db)
-        
-        is_pm = False
-        if e.project_id:
-            is_pm = db.query(ProjectManager).filter(ProjectManager.project_id == e.project_id, ProjectManager.user_id == current_user.id).first() is not None
-            
-        is_report = False
-        if 'team_member_ids' in locals() and e.user_id in team_member_ids:
-            is_report = True
-            
+    # Use bulk builder for basic data
+    raw_entries_list = build_entries_bulk(entries, db)
+    
+    # Add 'can_approve' logic
+    for r, e in zip(raw_entries_list, entries):
+        is_pm = pm_status_map.get(e.project_id, False)
+        is_report = e.user_id in team_member_ids
         is_owner_manager = not e.project_id and is_report
-        
         r["can_approve"] = bool(is_global_admin or is_pm or is_owner_manager)
-        entries_list.append(r)
     
     return {
         "status": "success",
         "statusCode": 200,
         "message": "Pending approvals retrieved successfully",
-        "data": entries_list,
+        "data": raw_entries_list,
         "errors": []
     }
 
