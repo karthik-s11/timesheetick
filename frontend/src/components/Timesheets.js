@@ -144,6 +144,7 @@ const Timesheets = () => {
     if (isAdmin) return true; // Admins can always edit
 
     const now = new Date();
+    now.setHours(0, 0, 0, 0);
     const checkDate = new Date(date);
     checkDate.setHours(0, 0, 0, 0);
 
@@ -154,8 +155,13 @@ const Timesheets = () => {
     currentMonday.setDate(diff);
     currentMonday.setHours(0, 0, 0, 0);
 
-    // Policy: Current week is open, everything else is locked
-    return checkDate >= currentMonday;
+    // Policy: Locked if in past week
+    if (checkDate < currentMonday) return false;
+    
+    // Policy: Locked if in future
+    if (checkDate > now) return false;
+
+    return true;
   };
 
   const handleSelectionChange = (value) => {
