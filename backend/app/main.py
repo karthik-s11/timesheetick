@@ -3,7 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import auth, notifications, projects, reports, time_entries, users, actions
+from app.api import auth, notifications, projects, reports, time_entries, users, actions, support
 from app.core.database import Base, engine
 from app.core.responses import api_response, error_response
 from app.api.users import generate_default_username
@@ -89,6 +89,7 @@ app.include_router(time_entries.router, prefix="/api/time-entries", tags=["Time 
 app.include_router(reports.router, prefix="/api/reports", tags=["Reports"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["Notifications"])
 app.include_router(actions.router, prefix="/api/actions", tags=["Magic Links"])
+app.include_router(support.router, prefix="/api/support", tags=["Support"])
 
 
 @app.on_event("startup")

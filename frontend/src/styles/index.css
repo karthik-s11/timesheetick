@@ -3711,7 +3711,7 @@ body.dark-theme .menu-list li.active {
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    z-index: 9000;
+    z-index: 9990;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -3724,8 +3724,9 @@ body.dark-theme .menu-list li.active {
     position: fixed;
     bottom: 100px;
     right: 30px;
-    z-index: 9001;
+    z-index: 9995;
     width: 350px;
+    max-width: 90vw;
     animation: premiumSlideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
