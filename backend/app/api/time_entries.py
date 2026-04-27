@@ -42,13 +42,15 @@ def is_entry_locked(work_date: date, current_user: User) -> bool:
     current_week_start = today - timedelta(days=today.weekday())
     
     # Policy: 
-    # 1. Current week is always open.
-    # 2. Everything else is locked for non-admins.
-    
-    if work_date >= current_week_start:
-        return False
+    # 1. Past weeks are locked for non-admins.
+    if work_date < current_week_start:
+        return True
         
-    return True
+    # 2. Future dates are locked for non-admins.
+    if work_date > today:
+        return True
+        
+    return False
 
 
 def normalize_activity_type(activity_type: Optional[str]) -> Optional[str]:
