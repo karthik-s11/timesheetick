@@ -115,10 +115,10 @@ async def list_projects(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    # Eager-load managers and members in a single query to avoid N+1
+    # Eager-load managers and member_details in a single query to avoid N+1
     query = db.query(Project).options(
         joinedload(Project.managers),
-        joinedload(Project.members)
+        joinedload(Project.member_details).joinedload(ProjectMember.user)
     )
     
     # Non-admin users can only see projects they're assigned to
@@ -133,29 +133,16 @@ async def list_projects(
     total = query.count()
     projects = query.offset((page - 1) * size).limit(size).all()
 
-    # Build members map from already-loaded relationships (no extra queries)
-    # project.members is already loaded via joinedload
-    # We need user names — fetch all relevant users in ONE query
-    all_user_ids = set()
-    for p in projects:
-        for pm in p.members:
-            all_user_ids.add(pm.user_id)
-
-    users_by_id = {}
-    if all_user_ids:
-        users = db.query(User.id, User.name, User.email).filter(User.id.in_(all_user_ids)).all()
-        users_by_id = {u.id: u for u in users}
-
     members_map = {}
     for p in projects:
         members_map[p.id] = [
             {
-                "user_id": pm.user_id,
-                "user_name": users_by_id[pm.user_id].name if pm.user_id in users_by_id else str(pm.user_id),
-                "user_email": users_by_id[pm.user_id].email if pm.user_id in users_by_id else None,
-                "bill_rate": float(pm.bill_rate) if pm.bill_rate else None
+                "user_id": pd.user_id,
+                "user_name": pd.user.name if pd.user else str(pd.user_id),
+                "user_email": pd.user.email if pd.user else None,
+                "bill_rate": float(pd.bill_rate) if pd.bill_rate else None
             }
-            for pm in p.members
+            for pd in p.member_details
         ]
     
     return {
@@ -163,7 +150,7 @@ async def list_projects(
         "statusCode": 200,
         "message": "Projects retrieved successfully",
         "data": {
-            "projects": [build_project_response(p, members_map=members_map) for p in projects],
+            "projects": [build_project_response(p, db, members_map) for p in projects],
             "total": total,
             "page": page,
             "size": size

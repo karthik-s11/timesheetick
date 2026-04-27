@@ -72,6 +72,7 @@ class Project(Base):
     # Relationships
     managers = relationship("User", secondary="project_managers", back_populates="managed_projects")
     members = relationship("User", secondary="project_members", back_populates="projects")
+    member_details = relationship("ProjectMember", back_populates="project", cascade="all, delete-orphan")
     time_entries = relationship("TimeEntry", back_populates="project")
 
     def __repr__(self):
@@ -94,6 +95,9 @@ class ProjectMember(Base):
     project_id = Column(BigInteger, ForeignKey("projects.id"), primary_key=True)
     user_id = Column(BigInteger, ForeignKey("users.id"), primary_key=True)
     bill_rate = Column(DECIMAL(10, 2), nullable=True)
+
+    project = relationship("Project", back_populates="member_details")
+    user = relationship("User")
 
     def __repr__(self):
         return f"<ProjectMember(project_id={self.project_id}, user_id={self.user_id})>"
