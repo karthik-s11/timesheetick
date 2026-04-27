@@ -7,6 +7,7 @@ const useAuthStore = create((set, get) => ({
   isAuthenticated: !!localStorage.getItem('token'),
   loading: false,
   error: null,
+  warning: null,
   theme: localStorage.getItem('theme') || 'light',
   notificationsEnabled: localStorage.getItem('notificationsEnabled') !== 'false',
 
@@ -21,10 +22,11 @@ const useAuthStore = create((set, get) => ({
   },
 
   login: async (email, password) => {
-    set({ loading: true, error: null });
+    set({ loading: true, error: null, warning: null });
     try {
       const response = await authAPI.login(email, password);
       const { data } = response.data;
+      const warnings = Array.isArray(response.data.warnings) ? response.data.warnings.filter(Boolean) : [];
       
       if (response.data.status === 'error') {
         set({ loading: false, error: response.data.message });
@@ -45,9 +47,10 @@ const useAuthStore = create((set, get) => ({
         isAuthenticated: true,
         loading: false,
         error: null,
+        warning: warnings.length ? warnings.join(' ') : null,
       });
       
-      return true;
+      return { success: true, warnings };
     } catch (error) {
       const message = error.response?.data?.message || 'Login failed';
       set({ loading: false, error: message });
@@ -137,6 +140,7 @@ const useAuthStore = create((set, get) => ({
   isMember: () => get().hasRole('Member'),
 
   clearError: () => set({ error: null }),
+  clearWarning: () => set({ warning: null }),
 }));
 
 export default useAuthStore;
