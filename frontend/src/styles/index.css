@@ -971,6 +971,19 @@ body {
     bottom: 0 !important;
     background: var(--surface) !important;
     box-shadow: 0 -4px 10px rgba(0,0,0,0.05) !important;
+    width: 100%;
+    z-index: 10;
+  }
+
+  /* Improve form layouts like Google Forms */
+  .form-group {
+    margin-bottom: 24px !important;
+  }
+  
+  .form-input, .form-select, .form-textarea {
+    font-size: 16px !important; /* Prevents iOS zoom-on-focus */
+    padding: 12px 16px !important;
+    border-radius: 12px !important;
   }
 }
 
@@ -1017,11 +1030,26 @@ body {
   }
 }
 
-.loading-container {
+.global-loader {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  background: var(--background);
+  z-index: 10000;
+}
+
+.loading-container {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
   min-height: 200px;
+  margin: 0 auto;
 }
 
 /* Tabs */

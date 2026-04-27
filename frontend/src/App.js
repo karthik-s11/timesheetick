@@ -132,7 +132,7 @@ function App() {
 
   if (initializing) {
     return (
-      <div className="loading-container">
+      <div className="global-loader">
         <div className="spinner"></div>
       </div>
     );
