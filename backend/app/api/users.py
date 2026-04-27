@@ -1,3 +1,4 @@
+import re
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Body
 from sqlalchemy.orm import Session
@@ -9,6 +10,14 @@ from app.schemas.schemas import (
 )
 
 router = APIRouter()
+
+def generate_default_username(email: str, user_id: int) -> str:
+    base = email.split('@')[0]
+    username = re.sub(r'[^a-zA-Z0-9_.-]', '', base).lower()
+    if not username:
+        username = f'user{user_id}'
+    return f"{username}.{user_id}"
+
 def check_admin_or_manager(user: User) -> bool:
     return any(role.name in ["Admin", "Manager"] for role in user.roles)
 
