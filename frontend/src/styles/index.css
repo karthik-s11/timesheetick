@@ -56,6 +56,8 @@ body {
     background: var(--surface);
     border-bottom: 1px solid var(--border);
     z-index: 1000;
+    width: 100%;
+    box-sizing: border-box;
 }
 
 .left-navbar {
@@ -834,6 +836,23 @@ body {
 }
 
 @media (max-width: 768px) {
+  html, body {
+    overflow-x: hidden !important;
+    width: 100%;
+    position: relative;
+  }
+
+  .app-wrapper, .app-body {
+    overflow-x: hidden !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    position: relative;
+  }
+
+  .app-body > * {
+    max-width: 100vw !important;
+  }
+
   .mobile-menu-btn {
     display: flex;
     align-items: center;
@@ -842,7 +861,7 @@ body {
 
   .sidebar-container {
     position: fixed;
-    left: -280px;
+    left: -300px;
     top: 0;
     bottom: 0;
     width: 280px !important;
@@ -860,7 +879,10 @@ body {
   }
 
   .main-content {
-    width: 100%;
+    width: 100% !important;
+    margin-left: 0 !important;
+    flex: 1;
+    overflow-x: hidden;
   }
 
   .header {
@@ -931,8 +953,24 @@ body {
       display: none; /* Hide less important columns on mobile */
   }
 
-  .card {
-      border-radius: 12px;
+  .page-wrapper {
+    width: 100%;
+    overflow-x: hidden;
+  }
+
+  .table-container {
+    width: 100%;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  /* Force drawer footer visibility on mobile */
+  .drawer-footer {
+    padding: 16px 24px !important;
+    position: sticky !important;
+    bottom: 0 !important;
+    background: var(--surface) !important;
+    box-shadow: 0 -4px 10px rgba(0,0,0,0.05) !important;
   }
 }
 
@@ -3507,6 +3545,8 @@ body.dark-theme .menu-list li.active {
     width: 100%;
     max-width: 520px;
     height: 100%;
+    max-height: 100vh; /* Fallback */
+    max-height: 100dvh;
     background: rgba(255, 255, 255, 0.95);
     backdrop-filter: saturate(180%) blur(10px);
     box-shadow: -20px 0 50px rgba(0, 0, 0, 0.15);
@@ -3515,6 +3555,7 @@ body.dark-theme .menu-list li.active {
     animation: premiumSlideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
     position: relative;
     border-left: 1px solid rgba(255, 255, 255, 0.3);
+    overflow: hidden; /* Prevent drawer itself from scrolling */
 }
 
 [data-theme='dark'] .premium-drawer {
