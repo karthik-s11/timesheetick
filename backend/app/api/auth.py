@@ -13,6 +13,7 @@ from app.schemas.schemas import (
 )
 from app.services.email_service import email_service
 from app.core.responses import success_response
+from fastapi import Request
 import secrets
 
 router = APIRouter()
@@ -218,7 +219,7 @@ async def verify_first_login(request: FirstLoginOTPRequest, db: Session = Depend
 
 
 @router.post("/register", response_model=LoginResponse)
-async def register(request: RegisterRequest, db: Session = Depends(get_db)):
+async def register(request: RegisterRequest, http_request: Request, db: Session = Depends(get_db)):
     # Check if email exists
     existing_user = db.query(User).filter(User.email == request.email).first()
     if existing_user:
@@ -252,10 +253,12 @@ async def register(request: RegisterRequest, db: Session = Depends(get_db)):
     db.commit()
     
     # Send verification email
+    origin = http_request.headers.get("origin")
     email_sent = await email_service.send_verification_email(
         email=user.email,
         name=user.name,
-        token=user.verification_token
+        token=user.verification_token,
+        base_url=origin
     )
     
     if not email_sent:
@@ -302,7 +305,7 @@ async def verify_email(token: str, db: Session = Depends(get_db)):
 
 
 @router.post("/resend-verification")
-async def resend_verification(email: str, db: Session = Depends(get_db)):
+async def resend_verification(email: str, http_request: Request, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == email).first()
     
     if not user:
@@ -327,10 +330,12 @@ async def resend_verification(email: str, db: Session = Depends(get_db)):
     user.verification_token = secrets.token_urlsafe(32)
     db.commit()
     
+    origin = http_request.headers.get("origin")
     email_sent = await email_service.send_verification_email(
         email=user.email,
         name=user.name,
-        token=user.verification_token
+        token=user.verification_token,
+        base_url=origin
     )
     
     if not email_sent:
@@ -349,7 +354,7 @@ async def resend_verification(email: str, db: Session = Depends(get_db)):
 
 
 @router.post("/request-password-reset")
-async def request_password_reset(request: dict, db: Session = Depends(get_db)):
+async def request_password_reset(request: dict, http_request: Request, db: Session = Depends(get_db)):
     email = request.get('email')
     user = db.query(User).filter(User.email == email).first()
     
@@ -370,10 +375,12 @@ async def request_password_reset(request: dict, db: Session = Depends(get_db)):
     db.commit()
     
     # Send password reset email
+    origin = http_request.headers.get("origin")
     email_sent = await email_service.send_password_reset_email(
         email=user.email,
         name=user.name,
-        token=reset_token
+        token=reset_token,
+        base_url=origin
     )
     
     if not email_sent:

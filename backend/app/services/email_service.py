@@ -338,9 +338,10 @@ class EmailService:
             html_content=html_content
         )
 
-    async def send_password_reset_email(self, email: str, name: str, token: str) -> bool:
+    async def send_password_reset_email(self, email: str, name: str, token: str, base_url: Optional[str] = None) -> bool:
         """Send password reset link."""
-        reset_url = f"{self.frontend_url}/reset-password?token={token}"
+        f_url = self.get_frontend_url(base_url)
+        reset_url = f"{f_url}/reset-password?token={token}"
         
         html_content = f"""
         <html>

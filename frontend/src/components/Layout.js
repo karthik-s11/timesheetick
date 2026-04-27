@@ -301,7 +301,7 @@ const Layout = ({ children }) => {
             </nav>
 
             <div className="app-body">
-                {showMobileSidebar && <div className="sidebar-overlay" onClick={() => setShowMobileSidebar(false)} />}
+                {showMobileSidebar && <div className="sidebar-overlay" onClick={() => setShowMobileSidebar(false)} style={{ zIndex: 1999 }} />}
                 <aside className={`sidebar-container ${isCollapsed ? 'collapsed' : ''} ${showMobileSidebar ? 'mobile-visible' : ''}`}>
                     <button 
                         className="sidebar-toggle-handle" 

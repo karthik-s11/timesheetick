@@ -826,77 +826,141 @@ body {
   }
 }
 
-/* Responsive */
+/* Responsive Design System */
+@media (max-width: 1024px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 @media (max-width: 768px) {
   .mobile-menu-btn {
-    display: block;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .sidebar-container {
-    position: absolute;
-    left: -260px;
+    position: fixed;
+    left: -280px;
     top: 0;
     bottom: 0;
-    z-index: 100;
+    width: 280px !important;
+    z-index: 2000;
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     box-shadow: 10px 0 30px rgba(0, 0, 0, 0.1);
   }
 
   .sidebar-container.mobile-visible {
-    left: 0;
+    transform: translateX(280px);
   }
 
   .sidebar-toggle-handle {
     display: none !important;
   }
 
-  .stats-grid {
-    grid-template-columns: 1fr;
+  .main-content {
+    width: 100%;
   }
-  
+
   .header {
     flex-direction: column;
     gap: 16px;
-    align-items: flex-start;
     padding: 16px;
+    align-items: stretch;
+  }
+
+  .header-actions {
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 8px;
+    justify-content: flex-start;
+  }
+
+  .stats-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
   }
 
   .page-content {
-      padding: 16px;
+    padding: 16px;
   }
 
-  /* Compact Calendar for Mobile */
+  /* Timesheets Calendar Mobile View */
+  .calendar-header {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+  }
+
+  .calendar-header div span:first-child {
+    display: none;
+  }
+
+  .calendar-header div::after {
+    content: attr(data-short);
+    font-weight: 600;
+  }
+
+  .calendar-grid {
+    gap: 4px;
+  }
+
   .calendar-day {
-      min-height: 70px !important;
-      padding: 4px !important;
+    min-height: 100px;
+    padding: 6px;
   }
 
   .day-number {
-      font-size: 12px;
+    font-size: 13px;
   }
 
   .total-pill {
-      font-size: 10px !important;
-      padding: 2px 4px !important;
+    font-size: 10px !important;
+    padding: 2px 4px !important;
+    white-space: nowrap;
+  }
+
+  /* Table Responsiveness */
+  .table-container {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+  }
+
+  .table th:nth-child(n+4), 
+  .table td:nth-child(n+4) {
+      display: none; /* Hide less important columns on mobile */
+  }
+
+  .card {
+      border-radius: 12px;
   }
 }
 
-@media (max-width: 600px) {
-    .premium-drawer {
-        max-width: 100% !important;
-        border-left: none !important;
-    }
+@media (max-width: 480px) {
+  .logo-container img {
+    height: 24px !important;
+  }
 
-    .drawer-header, .drawer-body, .drawer-footer {
-        padding: 16px 20px !important;
-    }
+  .nav-controls {
+    gap: 8px;
+  }
 
-    .btn {
-        padding: 12px 24px; /* Larger touch targets */
-    }
+  .calendar-day {
+    min-height: 80px;
+  }
 
-    .form-input, .form-select {
-        padding: 14px 16px; /* Larger touch targets */
-    }
+  .premium-drawer {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .stat-card {
+    padding: 16px;
+  }
+
+  .stat-value {
+    font-size: 24px;
+  }
 }
 
 /* Loading Spinner */
@@ -3473,11 +3537,11 @@ body.dark-theme .menu-list li.active {
 }
 
 .drawer-body {
-    flex: 1 1 auto;
+    flex: 1;
     padding: 32px;
     overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--primary-light) transparent;
+    overflow-x: hidden;
+    min-height: 0; /* Critical for flex scrolling */
 }
 
 .drawer-body::-webkit-scrollbar {
@@ -3490,16 +3554,17 @@ body.dark-theme .menu-list li.active {
 }
 
 .drawer-footer {
-    flex: 0 0 auto;
-    padding: 24px 32px;
-    padding-bottom: max(24px, env(safe-area-inset-bottom));
+    padding: 20px 32px;
     border-top: 1px solid var(--border);
-    background: rgba(248, 250, 252, 0.8);
-    backdrop-filter: blur(5px);
+    background: var(--surface);
     display: flex;
     gap: 16px;
     justify-content: flex-end;
-    z-index: 10;
+    position: sticky;
+    bottom: 0;
+    margin-top: auto;
+    z-index: 20;
+    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.05);
 }
 
 [data-theme='dark'] .drawer-footer {
