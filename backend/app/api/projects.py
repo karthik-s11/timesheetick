@@ -1,6 +1,7 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query, File, UploadFile
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import text
 from app.core.database import get_db
 from app.api.auth import get_current_user
 from app.models.models import User, Role, Project, ProjectMember, TimeEntry
@@ -21,7 +22,8 @@ def check_admin_or_manager(user: User) -> bool:
     return any(role.name in ["Admin", "Manager"] for role in user.roles)
 
 
-def build_project_response(project: Project, db: Session) -> dict:
+def build_project_response(project: Project, db: Session = None, members_map: dict = None) -> dict:
+    """Build project response. members_map is {project_id: [member_dicts]} for bulk use."""
     manager_ids = []
     managers_res = []
     
@@ -35,6 +37,15 @@ def build_project_response(project: Project, db: Session) -> dict:
                 "username": m.username
             })
     
+    # Use pre-fetched members if available, otherwise load lazily
+    if members_map is not None:
+        members = members_map.get(project.id, [])
+    elif db is not None:
+        raw = db.query(ProjectMember).filter(ProjectMember.project_id == project.id).all()
+        members = [{"user_id": m.user_id, "user_name": m.user.name if m.user else str(m.user_id), "bill_rate": float(m.bill_rate) if m.bill_rate else None} for m in raw]
+    else:
+        members = []
+
     return {
         "id": project.id,
         "name": project.name,
@@ -42,6 +53,7 @@ def build_project_response(project: Project, db: Session) -> dict:
         "status": project.status,
         "manager_ids": manager_ids,
         "managers": managers_res,
+        "members": members,
         "reporting_area": project.reporting_area,
         "created_at": project.created_at.isoformat()
     }
@@ -103,7 +115,11 @@ async def list_projects(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    query = db.query(Project)
+    # Eager-load managers and members in a single query to avoid N+1
+    query = db.query(Project).options(
+        joinedload(Project.managers),
+        joinedload(Project.members)
+    )
     
     # Non-admin users can only see projects they're assigned to
     if not check_admin_or_manager(current_user):
@@ -116,13 +132,38 @@ async def list_projects(
     
     total = query.count()
     projects = query.offset((page - 1) * size).limit(size).all()
+
+    # Build members map from already-loaded relationships (no extra queries)
+    # project.members is already loaded via joinedload
+    # We need user names — fetch all relevant users in ONE query
+    all_user_ids = set()
+    for p in projects:
+        for pm in p.members:
+            all_user_ids.add(pm.user_id)
+
+    users_by_id = {}
+    if all_user_ids:
+        users = db.query(User.id, User.name, User.email).filter(User.id.in_(all_user_ids)).all()
+        users_by_id = {u.id: u for u in users}
+
+    members_map = {}
+    for p in projects:
+        members_map[p.id] = [
+            {
+                "user_id": pm.user_id,
+                "user_name": users_by_id[pm.user_id].name if pm.user_id in users_by_id else str(pm.user_id),
+                "user_email": users_by_id[pm.user_id].email if pm.user_id in users_by_id else None,
+                "bill_rate": float(pm.bill_rate) if pm.bill_rate else None
+            }
+            for pm in p.members
+        ]
     
     return {
         "status": "success",
         "statusCode": 200,
         "message": "Projects retrieved successfully",
         "data": {
-            "projects": [build_project_response(p, db) for p in projects],
+            "projects": [build_project_response(p, members_map=members_map) for p in projects],
             "total": total,
             "page": page,
             "size": size
@@ -336,22 +377,25 @@ async def list_project_members(
                 detail="Access denied"
             )
     
-    members = db.query(ProjectMember).filter(
-        ProjectMember.project_id == project_id
-    ).all()
+    # Single efficient join query instead of N+1 per-member lookups
+    rows = (
+        db.query(ProjectMember, User)
+        .join(User, User.id == ProjectMember.user_id)
+        .filter(ProjectMember.project_id == project_id)
+        .all()
+    )
     
-    result = []
-    for m in members:
-        user = db.query(User).filter(User.id == m.user_id).first()
-        if user:
-            result.append({
-                "project_id": project.id,
-                "project_name": project.name,
-                "user_id": user.id,
-                "user_name": user.name,
-                "user_email": user.email,
-                "bill_rate": float(m.bill_rate) if m.bill_rate else None
-            })
+    result = [
+        {
+            "project_id": project.id,
+            "project_name": project.name,
+            "user_id": user.id,
+            "user_name": user.name,
+            "user_email": user.email,
+            "bill_rate": float(pm.bill_rate) if pm.bill_rate else None
+        }
+        for pm, user in rows
+    ]
 
     return success_response("Project members retrieved successfully", result)
 

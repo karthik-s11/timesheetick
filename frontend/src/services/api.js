@@ -2,13 +2,22 @@ import axios from 'axios';
 
 // Ensure this matches your Render URL in Vercel Environment Variables
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://timetracker-api-m8k7.onrender.com/api';
+const BACKEND_BASE = API_BASE_URL.replace('/api', '');
 
 const api = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
+  timeout: 30000, // 30s timeout so requests don't hang forever
 });
+
+// Keep backend warm: ping /health every 10 minutes to prevent Render cold starts
+const pingBackend = () => {
+  fetch(`${BACKEND_BASE}/health`, { method: 'GET', cache: 'no-store' }).catch(() => {});
+};
+pingBackend(); // Ping immediately on app load
+setInterval(pingBackend, 10 * 60 * 1000); // Then every 10 minutes
 
 // Request interceptor to add auth token
 api.interceptors.request.use(

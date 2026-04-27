@@ -133,12 +133,11 @@ async def provision_user(
     return user, raw_password
 
 
-def build_user_response(user: User, db: Session) -> dict:
-    manager_name = None
-    if user.parent_id:
+def build_user_response(user: User, db: Session = None, manager_name: str = None) -> dict:
+    """Build user response dict. Pass manager_name pre-fetched for bulk use."""
+    if manager_name is None and user.parent_id and db is not None:
         manager = db.query(User).filter(User.id == user.parent_id).first()
-        if manager:
-            manager_name = manager.name
+        manager_name = manager.name if manager else None
     
     roles = [{"id": str(r.id), "value": r.name} for r in user.roles]
     
@@ -207,13 +206,23 @@ async def list_users(
     
     total = query.count()
     users = query.offset((page - 1) * size).limit(size).all()
+
+    # Batch-fetch all managers in ONE query instead of N separate queries
+    parent_ids = {u.parent_id for u in users if u.parent_id}
+    managers_by_id = {}
+    if parent_ids:
+        managers = db.query(User.id, User.name).filter(User.id.in_(parent_ids)).all()
+        managers_by_id = {m.id: m.name for m in managers}
     
     return {
         "status": "success",
         "statusCode": 200,
         "message": "Users retrieved successfully",
         "data": {
-            "users": [build_user_response(u, db) for u in users],
+            "users": [
+                build_user_response(u, manager_name=managers_by_id.get(u.parent_id))
+                for u in users
+            ],
             "total": total,
             "page": page,
             "size": size

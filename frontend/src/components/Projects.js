@@ -60,36 +60,11 @@ const Projects = () => {
     setLoading(true);
     setError(null);
     try {
-      console.log('Fetching projects from:', projectsAPI);
       const response = await projectsAPI.list();
-      console.log('Projects response:', response);
-      
-      // Handle different response structures
       const projectsList = response?.data?.data?.projects || response?.data?.data || response?.data || [];
-      let projectsArray = Array.isArray(projectsList) ? projectsList : [];
-      
-      // Ensure it's always an array
-      if (!Array.isArray(projectsArray)) {
-        projectsArray = [];
-      }
-      
-      // Fetch members for each project
-      const projectsWithMembers = await Promise.all(
-        projectsArray.map(async (project) => {
-          try {
-            const membersRes = await projectsAPI.getMembers(project.id);
-            return {
-              ...project,
-              members: Array.isArray(membersRes?.data?.data) ? membersRes.data.data : []
-            };
-          } catch (err) {
-            console.error(`Error fetching members for project ${project.id}:`, err);
-            return { ...project, members: [] };
-          }
-        })
-      );
-      
-      setProjects(Array.isArray(projectsWithMembers) ? projectsWithMembers : []);
+      const projectsArray = Array.isArray(projectsList) ? projectsList : [];
+      // Members are now included in the list response - no per-project API calls needed
+      setProjects(projectsArray);
     } catch (error) {
       console.error('Error fetching projects:', error.message, error.response?.data);
       setError(`Failed to load projects: ${error.response?.data?.message || error.message}`);
