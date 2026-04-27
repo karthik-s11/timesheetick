@@ -50,7 +50,7 @@ async def approve_time_entry(token: str = Query(...), db: Session = Depends(get_
          return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon error'>❌</div><h1>Entry Not Found</h1><p>The time entry you are trying to approve no longer exists.</p></div>", status_code=404)
     
     if entry.status != "PENDING":
-        return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>✅</div><h1>Already Processed</h1><p>This entry has already been {entry.status.lower()}. No further action needed.</p></div>")
+        return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>✅</div><h1>Entry Already Processed</h1><p>The time entry for <b>{entry.work_date}</b> has already been <b>{entry.status}</b>. No further action is required.</p><a href='{settings.FRONTEND_URL}' class='btn'>Back, to Portal</a></div>")
 
     # Perform approval
     entry.status = "APPROVED"
@@ -70,6 +70,9 @@ async def reject_form(token: str = Query(...), db: Session = Depends(get_db)):
     entry = db.query(TimeEntry).filter(TimeEntry.id == entry_id).first()
     if not entry:
         return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon error'>❌</div><h1>Entry Not Found</h1><p>The time entry no longer exists.</p></div>", status_code=404)
+    
+    if entry.status != "PENDING":
+        return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>✅</div><h1>Entry Already Processed</h1><p>The time entry for <b>{entry.work_date}</b> has already been <b>{entry.status}</b>. Links for this entry are no longer active.</p><a href='{settings.FRONTEND_URL}' class='btn'>Back to Portal</a></div>")
 
     return HTMLResponse(content=f"""
     {BASE_STYLE}
@@ -99,6 +102,9 @@ async def process_rejection(token: str = Query(...), reason: str = Form(...), db
     entry = db.query(TimeEntry).filter(TimeEntry.id == entry_id).first()
     if not entry:
         return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon error'>❌</div><h1>Entry Not Found</h1></div>", status_code=404)
+
+    if entry.status != "PENDING":
+        return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>✅</div><h1>Action Revoked</h1><p>This entry was already {entry.status} by another action.</p></div>")
 
     # Perform rejection
     entry.status = "REJECTED"

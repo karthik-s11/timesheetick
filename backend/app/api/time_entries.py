@@ -412,7 +412,9 @@ async def create_time_entry(
                         total_hours=float(entry.hours),
                         entry_id=entry.id,
                         notes=entry.notes,
-                        manager_id=approver.id
+                        manager_id=approver.id,
+                        work_date=entry.work_date,
+                        emp_timezone=owner.timezone if owner else current_user.timezone
                     )
                 )
             except Exception as e:
@@ -791,7 +793,9 @@ async def resubmit_time_entry(
                 total_hours=float(entry.hours),
                 entry_id=entry.id,
                 notes=entry.notes,
-                manager_id=approver.id
+                manager_id=approver.id,
+                work_date=entry.work_date,
+                emp_timezone=current_user.timezone
             )
         except Exception as e:
             print(f"Failed to send resubmission email: {e}")
@@ -1243,7 +1247,9 @@ async def import_time_entries(
                         total_hours=float(entry.hours),
                         entry_id=entry.id,
                         notes=entry.notes,
-                        manager_id=approver.id
+                        manager_id=approver.id,
+                        work_date=entry.work_date,
+                        emp_timezone=current_user.timezone
                     )
                 except Exception as e:
                     print(f"Failed email to {approver.email}: {e}")

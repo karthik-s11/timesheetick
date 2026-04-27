@@ -19,17 +19,35 @@ class EmailService:
         self.action_secret = settings.ACTION_SECRET_KEY
         self.algorithm = settings.ALGORITHM
 
+    def _get_deadline_expiry(self, work_date, timezone_name="Asia/Kolkata"):
+        """Calculate Monday EOD deadline in UTC to use as JWT expiration."""
+        from zoneinfo import ZoneInfo
+        try:
+            tz = ZoneInfo(timezone_name)
+        except:
+            tz = ZoneInfo("Asia/Kolkata")
+        
+        # Monday of week following work_date
+        days_to_sunday = 6 - work_date.weekday()
+        sunday = work_date + timedelta(days=days_to_sunday)
+        monday = sunday + timedelta(days=1)
+        
+        # Local EOD
+        local_eod = datetime.combine(monday, datetime.max.time())
+        aware_eod = local_eod.replace(tzinfo=tz)
+        
+        return aware_eod
+
     def get_frontend_url(self, override: Optional[str] = None) -> str:
         """Get the frontend URL, optionally overridden by a dynamic origin (e.g., localhost:3000)."""
         if override:
             return override.rstrip('/')
         return self.frontend_url
 
-    def _generate_action_token(self, payload: dict, expires_in_hours: int = 48) -> str:
-        """Generate a signed JWT token for email actions."""
+    def _generate_action_token(self, payload: dict, expiry: datetime) -> str:
+        """Generate a signed JWT token with a specific absolute expiry time."""
         to_encode = payload.copy()
-        expire = datetime.utcnow() + timedelta(hours=expires_in_hours)
-        to_encode.update({"exp": expire})
+        to_encode.update({"exp": expiry})
         return jwt.encode(to_encode, self.action_secret, algorithm=self.algorithm)
 
     async def send_email(
@@ -200,9 +218,17 @@ class EmailService:
             eid = entry.get('id')
             total_hours += float(entry.get('hours', 0))
             
-            # Generate tokens for this specific entry
-            approve_token = self._generate_action_token({"action": "APPROVE_ENTRY", "id": eid, "manager_id": manager_id})
-            reject_token = self._generate_action_token({"action": "REJECT_ENTRY", "id": eid, "manager_id": manager_id})
+            # Generate tokens for this specific entry relative to its work_date
+            try:
+                wdate = entry.get('work_date')
+                if isinstance(wdate, str):
+                    wdate = datetime.strptime(wdate, "%Y-%m-%d").date()
+                deadline = self._get_deadline_expiry(wdate, entry.get('timezone', 'Asia/Kolkata'))
+            except:
+                deadline = datetime.utcnow() + timedelta(hours=48)
+
+            approve_token = self._generate_action_token({"action": "APPROVE_ENTRY", "id": eid, "manager_id": manager_id}, deadline)
+            reject_token = self._generate_action_token({"action": "REJECT_ENTRY", "id": eid, "manager_id": manager_id}, deadline)
             
             approve_url = f"{self.backend_url}/api/actions/approve?token={approve_token}"
             reject_url = f"{self.backend_url}/api/actions/reject?token={reject_token}"
@@ -224,7 +250,9 @@ class EmailService:
         
         approve_all_html = ""
         if manager_id:
-            bulk_token = self._generate_action_token({"action": "BULK_APPROVE", "manager_id": manager_id})
+            # Bulk token valid for 48 hours as it covers multiple potentially different weeks
+            expiry = datetime.utcnow() + timedelta(hours=48)
+            bulk_token = self._generate_action_token({"action": "BULK_APPROVE", "manager_id": manager_id}, expiry)
             bulk_url = f"{self.backend_url}/api/actions/bulk-approve?token={bulk_token}"
             approve_all_html = f"""
             <div style="text-align: center; margin: 10px 0 30px 0;">
@@ -576,15 +604,21 @@ class EmailService:
             html_content=html_content
         )
 
-    async def send_timesheet_submission_notification(self, manager_email: str, manager_name: str, employee_name: str, project_name: str, total_hours: float, entry_id: Optional[int] = None, notes: Optional[str] = None, manager_id: Optional[int] = None) -> bool:
+    async def send_timesheet_submission_notification(self, manager_email: str, manager_name: str, employee_name: str, project_name: str, total_hours: float, entry_id: Optional[int] = None, notes: Optional[str] = None, manager_id: Optional[int] = None, work_date: Optional[datetime.date] = None, emp_timezone: str = "Asia/Kolkata") -> bool:
         """Alert the project manager when a timesheet is submitted with quick action links."""
         
         magic_links_html = ""
         text_magic_links = ""
         
         if entry_id and manager_id:
-            approve_token = self._generate_action_token({"action": "APPROVE_ENTRY", "id": entry_id, "manager_id": manager_id})
-            reject_token = self._generate_action_token({"action": "REJECT_ENTRY", "id": entry_id, "manager_id": manager_id})
+            # Synchronize link expiry with the Monday EOD deadline
+            if work_date:
+                deadline = self._get_deadline_expiry(work_date, emp_timezone)
+            else:
+                deadline = datetime.utcnow() + timedelta(hours=48)
+
+            approve_token = self._generate_action_token({"action": "APPROVE_ENTRY", "id": entry_id, "manager_id": manager_id}, deadline)
+            reject_token = self._generate_action_token({"action": "REJECT_ENTRY", "id": entry_id, "manager_id": manager_id}, deadline)
             
             approve_url = f"{self.backend_url}/api/actions/approve?token={approve_token}"
             reject_url = f"{self.backend_url}/api/actions/reject?token={reject_token}"
