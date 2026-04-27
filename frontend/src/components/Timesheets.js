@@ -147,28 +147,15 @@ const Timesheets = () => {
     const checkDate = new Date(date);
     checkDate.setHours(0, 0, 0, 0);
 
-    // Get Monday of current week
+    // Get Monday of current calendar week
     const currentMonday = new Date(now);
     const day = currentMonday.getDay();
     const diff = currentMonday.getDate() - day + (day === 0 ? -6 : 1);
     currentMonday.setDate(diff);
     currentMonday.setHours(0, 0, 0, 0);
 
-    // Current week is always open
-    if (checkDate >= currentMonday) return true;
-
-    // Previous week is open until Tuesday EOD
-    const prevMonday = new Date(currentMonday);
-    prevMonday.setDate(prevMonday.getDate() - 7);
-    
-    if (checkDate >= prevMonday) {
-      // If today is Monday(1) or Tuesday(2)
-      const currentDay = now.getDay(); 
-      if (currentDay === 1 || currentDay === 2) return true;
-      // Handle Sunday as 0 if needed, but diff logic above handles it
-    }
-
-    return false;
+    // Policy: Current week is open, everything else is locked
+    return checkDate >= currentMonday;
   };
 
   const handleSelectionChange = (value) => {
@@ -568,12 +555,15 @@ const Timesheets = () => {
                     />
                   </div>
 
-                  {(!isDateEditable(selectedDate) || (isAdmin && formData.user_id)) && (
+                  {/* Show late reason if date is locked OR if admin is logging for someone else */}
+                  {((!isDateEditable(selectedDate) || (new Date(selectedDate) < new Date(new Date().setDate(new Date().getDate() - new Date().getDay() + (new Date().getDay() === 0 ? -6 : 1))).setHours(0,0,0,0))) || (isAdmin && formData.user_id)) && (
                     <div className="form-group" style={{ marginTop: '16px' }}>
-                      <label className="form-label" style={{ color: 'var(--warning)', fontWeight: 700 }}>Late Entry Reason / Admin Note</label>
+                      <label className="form-label" style={{ color: 'var(--warning)', fontWeight: 700 }}>
+                        {isAdmin ? 'Administrative Note / Reason' : 'Late Entry Reason'}
+                      </label>
                       <textarea
                         className="form-input"
-                        placeholder="Please provide a reason for this late or administrative entry..."
+                        placeholder="Please provide a reason for this administrative or late entry..."
                         rows="2"
                         value={formData.late_entry_reason}
                         onChange={e => setFormData(prev => ({ ...prev, late_entry_reason: e.target.value }))}

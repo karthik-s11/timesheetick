@@ -33,7 +33,7 @@ def check_manager(user: User) -> bool:
 
 
 def is_entry_locked(work_date: date, current_user: User) -> bool:
-    """Check if a date is locked based on the weekly policy (Monday-Sunday week, Tuesday grace)."""
+    """Check if a date is locked (Only current week is open for non-admins)."""
     if check_admin(current_user):
         return False
         
@@ -43,18 +43,11 @@ def is_entry_locked(work_date: date, current_user: User) -> bool:
     
     # Policy: 
     # 1. Current week is always open.
-    # 2. Previous week is open until Tuesday EOD.
-    # 3. Everything else is locked.
+    # 2. Everything else is locked for non-admins.
     
     if work_date >= current_week_start:
         return False
         
-    previous_week_start = current_week_start - timedelta(days=7)
-    if work_date >= previous_week_start:
-        # If today is Monday(0) or Tuesday(1), it's still in the grace period.
-        if today.weekday() <= 1:
-            return False
-            
     return True
 
 
@@ -314,7 +307,7 @@ async def create_time_entry(
     if is_entry_locked(request.work_date, current_user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="This date is locked. Weekly entries must be submitted within the grace period (by Tuesday of the following week)."
+            detail="This date is locked. Timesheets must be submitted within the current week."
         )
     
     # Policy allowed multiple entries for same project/date
