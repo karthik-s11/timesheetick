@@ -149,6 +149,15 @@ async def startup_event():
                     except Exception as exc:
                         print(f"deleted_at column (users): {exc}")
 
+                if "timezone" not in user_columns:
+                    try:
+                        connection.execute(
+                            text("ALTER TABLE users ADD COLUMN timezone VARCHAR(100) DEFAULT 'Asia/Kolkata'")
+                        )
+                        print("Added timezone column to users")
+                    except Exception as exc:
+                        print(f"timezone column (users): {exc}")
+
                 project_columns = [col["name"] for col in inspector.get_columns("projects")]
                 if "deleted_at" not in project_columns:
                     try:

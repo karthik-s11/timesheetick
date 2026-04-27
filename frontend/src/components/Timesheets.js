@@ -141,25 +141,32 @@ const Timesheets = () => {
 
   const isDateEditable = (date) => {
     if (!date) return false;
-    if (isAdmin) return true; // Admins can always edit
+    if (isAdmin) return true;
 
+    // Get current time in user's specified timezone
+    const tz = currentUser?.timezone || 'Asia/Kolkata';
     const now = new Date();
-    now.setHours(0, 0, 0, 0);
+    
+    // Format current date to user's timezone date string
+    const localTodayStr = now.toLocaleDateString('en-CA', { timeZone: tz }); // yyyy-mm-dd
+    const todayInTz = new Date(localTodayStr);
+    todayInTz.setHours(0, 0, 0, 0);
+
+    // Parse the check date (ensure it's treated as local midnight)
     const checkDate = new Date(date);
     checkDate.setHours(0, 0, 0, 0);
 
-    // Get Monday of current calendar week
-    const currentMonday = new Date(now);
-    const day = currentMonday.getDay();
-    const diff = currentMonday.getDate() - day + (day === 0 ? -6 : 1);
+    // Get Monday of current calendar week in that timezone
+    const currentMonday = new Date(todayInTz);
+    const dayOfWeek = currentMonday.getDay(); // 0 is Sunday
+    const diff = currentMonday.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1);
     currentMonday.setDate(diff);
-    currentMonday.setHours(0, 0, 0, 0);
 
     // Policy: Locked if in past week
     if (checkDate < currentMonday) return false;
     
     // Policy: Locked if in future
-    if (checkDate > now) return false;
+    if (checkDate > todayInTz) return false;
 
     return true;
   };

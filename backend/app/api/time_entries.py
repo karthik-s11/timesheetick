@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, status, Query, File, UploadFile
 from sqlalchemy.orm import Session, joinedload
@@ -33,24 +34,75 @@ def check_manager(user: User) -> bool:
 
 
 def is_entry_locked(work_date: date, current_user: User) -> bool:
-    """Check if a date is locked (Only current week is open for non-admins)."""
+    """Check if a date is locked (Only current week is open for non-admins). Version: Timezone Aware."""
     if check_admin(current_user):
         return False
         
-    today = date.today()
-    # Find Monday of the current calendar week
-    current_week_start = today - timedelta(days=today.weekday())
+    # Get user's timezone or default to Kolkata
+    tz_name = getattr(current_user, "timezone", "Asia/Kolkata") or "Asia/Kolkata"
+    try:
+        user_tz = ZoneInfo(tz_name)
+    except Exception:
+        user_tz = ZoneInfo("Asia/Kolkata")
+
+    # Get "today" in the user's timezone
+    now_in_tz = datetime.now(user_tz)
+    today_in_tz = now_in_tz.date()
+    
+    # Get Monday of the current calendar week in user's timezone
+    monday_in_tz = today_in_tz - timedelta(days=today_in_tz.weekday())
     
     # Policy: 
     # 1. Past weeks are locked for non-admins.
-    if work_date < current_week_start:
+    if work_date < monday_in_tz:
         return True
         
     # 2. Future dates are locked for non-admins.
-    if work_date > today:
+    if work_date > today_in_tz:
         return True
         
     return False
+
+
+def can_user_approve_entry(entry: TimeEntry, user: User, db: Session) -> bool:
+    """Determine if a user can approve a specific entry based on roles and timing."""
+    if check_admin(user):
+        return True
+    
+    # Project Managers can approve time logged to their projects
+    # We need to fetch manager status (already checked in loops but good for single calls)
+    is_pm = db.query(ProjectManager).filter(
+        ProjectManager.project_id == entry.project_id,
+        ProjectManager.user_id == user.id
+    ).first() is not None if entry.project_id else False
+    
+    # Reporting Managers can approve their team's entries
+    employee = db.query(User).filter(User.id == entry.user_id).first()
+    is_report_manager = employee and employee.parent_id == user.id
+    
+    if not (is_pm or is_report_manager):
+        return False
+        
+    # Deadlines for Managers (Monday EOD after work week)
+    # MUST be based on Employee's timezone
+    emp_tz_name = employee.timezone if employee else "Asia/Kolkata"
+    try:
+        emp_tz = ZoneInfo(emp_tz_name)
+    except:
+        emp_tz = ZoneInfo("Asia/Kolkata")
+        
+    # Sunday is the 6th day (Monday=0)
+    sunday = entry.work_date + timedelta(days=(6 - entry.work_date.weekday()))
+    monday_deadline_date = sunday + timedelta(days=1)
+    
+    from datetime import timezone
+    expiry_dt_local = datetime.combine(monday_deadline_date, datetime.max.time())
+    expiry_dt_aware = expiry_dt_local.replace(tzinfo=emp_tz)
+    
+    if datetime.now(timezone.utc) > expiry_dt_aware:
+        return False
+        
+    return True
 
 
 def normalize_activity_type(activity_type: Optional[str]) -> Optional[str]:
@@ -617,23 +669,11 @@ async def approve_time_entry(
             detail="Time entry not found"
         )
     
-    project = db.query(Project).filter(Project.id == entry.project_id).first() if entry.project_id else None
-    owner = db.query(User).filter(User.id == entry.user_id).first()
-
-    if project:
-        is_pm = db.query(ProjectManager).filter(ProjectManager.project_id == entry.project_id, ProjectManager.user_id == current_user.id).first()
-        if not check_admin(current_user) and not is_pm:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only admin or project manager can approve entries"
-            )
-    else:
-        owner_manager_id = owner.parent_id if owner else None
-        if not check_admin(current_user) and owner_manager_id != current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only admin or the employee's manager can approve activity entries"
-            )
+    if not can_user_approve_entry(entry, current_user, db):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to approve this entry or the window has expired."
+        )
     
     if entry.status != "PENDING":
         raise HTTPException(
@@ -778,13 +818,9 @@ async def bulk_approve_entries(
     
     # Permissions check
     authorized_entries = []
-    if check_admin(current_user):
-        authorized_entries = entries
-    else:
-        # Managers can only approve their team
-        team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
-        team_member_ids = [m[0] for m in team_member_ids]
-        authorized_entries = [e for e in entries if e.user_id in team_member_ids]
+    for e in entries:
+        if can_user_approve_entry(e, current_user, db):
+            authorized_entries.append(e)
 
     count = 0
     now = datetime.utcnow()
@@ -861,19 +897,20 @@ async def bulk_approve_filtered(
     count = 0
     now = datetime.utcnow()
     for entry in entries_to_approve:
-        entry.status = "APPROVED"
-        entry.approved_by_id = current_user.id
-        entry.approval_date = now
-        count += 1
-        
-        await create_notification(
-            db=db,
-            user_id=entry.user_id,
-            title="Time Entry Approved",
-            message=f"Your time entry for {entry.work_date} has been approved.",
-            type="APPROVED",
-            link="/timesheets"
-        )
+        if can_user_approve_entry(entry, current_user, db):
+            entry.status = "APPROVED"
+            entry.approved_by_id = current_user.id
+            entry.approval_date = now
+            count += 1
+            
+            await create_notification(
+                db=db,
+                user_id=entry.user_id,
+                title="Time Entry Approved",
+                message=f"Your time entry for {entry.work_date} has been approved.",
+                type="APPROVED",
+                link="/timesheets"
+            )
 
     db.commit()
     return {"status": "success", "message": f"Approved {count} entries matching filters", "count": count}
@@ -943,12 +980,27 @@ async def get_pending_approvals(
     # Use bulk builder for basic data
     raw_entries_list = build_entries_bulk(entries, db)
     
-    # Add 'can_approve' logic
+    # Get manager's current date for window check
+    tz_name = getattr(current_user, "timezone", "Asia/Kolkata") or "Asia/Kolkata"
+    try:
+        user_tz = ZoneInfo(tz_name)
+    except:
+        user_tz = ZoneInfo("Asia/Kolkata")
+    today_in_tz = datetime.now(user_tz).date()
+    
+    # Add 'can_approve' logic using unified helper
     for r, e in zip(raw_entries_list, entries):
-        is_pm = pm_status_map.get(e.project_id, False)
-        is_report = e.user_id in team_member_ids
-        is_owner_manager = not e.project_id and is_report
-        r["can_approve"] = bool(is_global_admin or is_pm or is_owner_manager)
+        r["can_approve"] = can_user_approve_entry(e, current_user, db)
+        if not r["can_approve"]:
+            # If they had basic permission but window expired
+            is_pm = pm_status_map.get(e.project_id, False)
+            is_report = e.user_id in team_member_ids
+            if is_pm or is_report:
+                r["locked_reason"] = "Manager window expired (Mon EOD)"
+        
+        # Ensure 'comments' is present
+        if "comments" not in r:
+            r["comments"] = []
     
     return {
         "status": "success",

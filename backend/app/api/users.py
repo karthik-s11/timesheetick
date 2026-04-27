@@ -185,6 +185,18 @@ async def update_my_username(
     return success_response("Username updated")
 
 
+@router.patch("/me/timezone")
+async def update_my_timezone(
+    timezone: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    current_user.timezone = timezone
+    db.commit()
+    db.refresh(current_user)
+    return success_response("Timezone updated")
+
+
 @router.get("")
 async def list_users(
     page: int = Query(1, ge=1),
@@ -425,6 +437,10 @@ async def update_user(
     if request.parent_id is not None and request.parent_id != user.parent_id:
         changes.append(f"Manager changed")
         user.parent_id = request.parent_id
+    
+    if request.timezone is not None and request.timezone != user.timezone:
+        changes.append(f"Timezone changed to {request.timezone}")
+        user.timezone = request.timezone
     
     db.commit()
     db.refresh(user)

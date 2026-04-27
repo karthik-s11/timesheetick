@@ -22,6 +22,7 @@ class User(Base):
     requires_password_change = Column(Boolean, nullable=False, default=False)
     otp_code = Column(String(6), nullable=True)
     otp_expires_at = Column(DateTime, nullable=True)
+    timezone = Column(String(100), nullable=False, default="Asia/Kolkata")
     deleted_at = Column(DateTime, nullable=True) # For 30-day retention
 
     # Relationships

@@ -3,6 +3,20 @@ import { usersAPI, timeEntriesAPI } from '../services/api';
 import useAuthStore from '../stores/authStore';
 import { User, Mail, Edit2, Check, X, Clock, AlertCircle, CheckCircle, Shield } from 'lucide-react';
 
+const TIMEZONES = [
+  { value: 'Asia/Kolkata', label: 'India (Kolkata)' },
+  { value: 'America/New_York', label: 'US Eastern (New York)' },
+  { value: 'America/Chicago', label: 'US Central (Chicago)' },
+  { value: 'America/Denver', label: 'US Mountain (Denver)' },
+  { value: 'America/Los_Angeles', label: 'US Pacific (Los Angeles)' },
+  { value: 'Europe/London', label: 'UK (London)' },
+  { value: 'Europe/Paris', label: 'Europe (Paris)' },
+  { value: 'Asia/Dubai', label: 'UAE (Dubai)' },
+  { value: 'Asia/Singapore', label: 'Singapore' },
+  { value: 'Australia/Sydney', label: 'Australia (Sydney)' },
+  { value: 'UTC', label: 'UTC' },
+];
+
 const Profile = () => {
   const { user, setUser } = useAuthStore();
   const [profile, setProfile] = useState(null);
@@ -62,6 +76,21 @@ const Profile = () => {
       setUsernameStatus({ type: 'error', message: err.response?.data?.detail || 'Username already taken.' });
     }
     setTimeout(() => setUsernameStatus({ type: '', message: '' }), 4000);
+  };
+
+  const handleUpdateTimezone = async (tz) => {
+    try {
+      await usersAPI.updateMyTimezone(tz);
+      setProfile(p => ({ ...p, timezone: tz }));
+      setUsernameStatus({ type: 'success', message: 'Timezone updated!' });
+      // Update store/localStorage
+      const updatedUser = { ...user, timezone: tz };
+      setUser(updatedUser);
+      localStorage.setItem('user', JSON.stringify(updatedUser));
+    } catch (err) {
+      setUsernameStatus({ type: 'error', message: 'Failed to update timezone' });
+    }
+    setTimeout(() => setUsernameStatus({ type: '', message: '' }), 3000);
   };
 
   const getInitials = (name) => name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || '?';
@@ -143,6 +172,21 @@ const Profile = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', color: 'var(--text-primary)' }}>
                   <Mail size={14} style={{ color: 'var(--text-secondary)' }} />
                   {profile?.email}
+                </div>
+              </div>
+
+              {/* Timezone */}
+              <div>
+                <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '4px' }}>Preferred Timezone</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <select 
+                    className="form-select" 
+                    value={profile?.timezone || 'Asia/Kolkata'} 
+                    onChange={e => handleUpdateTimezone(e.target.value)}
+                    style={{ padding: '4px 8px', fontSize: '13px', height: '32px', borderRadius: '8px', maxWidth: '200px' }}
+                  >
+                    {TIMEZONES.map(tz => <option key={tz.value} value={tz.value}>{tz.label}</option>)}
+                  </select>
                 </div>
               </div>
 

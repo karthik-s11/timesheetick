@@ -74,6 +74,7 @@ export const usersAPI = {
   updateMyPassword: (data) => api.post('/users/me/password', data),
   getMyProfile: () => api.get('/users/me'),
   updateMyUsername: (username) => api.patch(`/users/me/username?username=${encodeURIComponent(username)}`),
+  updateMyTimezone: (timezone) => api.patch(`/users/me/timezone?timezone=${encodeURIComponent(timezone)}`),
 };
 
 // Projects API

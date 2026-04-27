@@ -11,6 +11,20 @@ import {
   Search,
 } from 'lucide-react';
 
+const TIMEZONES = [
+  { value: 'Asia/Kolkata', label: 'India (Kolkata)' },
+  { value: 'America/New_York', label: 'US Eastern (New York)' },
+  { value: 'America/Chicago', label: 'US Central (Chicago)' },
+  { value: 'America/Denver', label: 'US Mountain (Denver)' },
+  { value: 'America/Los_Angeles', label: 'US Pacific (Los Angeles)' },
+  { value: 'Europe/London', label: 'UK (London)' },
+  { value: 'Europe/Paris', label: 'Europe (Paris)' },
+  { value: 'Asia/Dubai', label: 'UAE (Dubai)' },
+  { value: 'Asia/Singapore', label: 'Singapore' },
+  { value: 'Australia/Sydney', label: 'Australia (Sydney)' },
+  { value: 'UTC', label: 'UTC' },
+];
+
 const UserProvisioning = () => {
     const { isAdmin } = useAuthStore();
     const [users, setUsers] = useState([]);
@@ -28,6 +42,7 @@ const UserProvisioning = () => {
         parent_id: '',
         roles: ['Member'],
         status: true,
+        timezone: 'Asia/Kolkata',
     });
 
     useEffect(() => {
@@ -66,6 +81,7 @@ const UserProvisioning = () => {
                     username: formData.username,
                     status: formData.status,
                     parent_id: formData.parent_id === '' ? null : parseInt(formData.parent_id),
+                    timezone: formData.timezone,
                 });
                 await usersAPI.updateRoles(selectedUser.id, formData.roles);
             } else {
@@ -77,7 +93,7 @@ const UserProvisioning = () => {
             }
             setShowModal(false);
             setSelectedUser(null);
-            setFormData({ name: '', email: '', username: '', password: '', parent_id: '', roles: ['Member'], status: true });
+            setFormData({ name: '', email: '', username: '', password: '', parent_id: '', roles: ['Member'], status: true, timezone: 'Asia/Kolkata' });
             fetchUsers();
         } catch (error) {
             console.error('Error saving user:', error);
@@ -95,6 +111,7 @@ const UserProvisioning = () => {
             parent_id: user.parent_id || '',
             roles: user.roles.map(r => r.value),
             status: user.status,
+            timezone: user.timezone || 'Asia/Kolkata',
         });
         setShowModal(true);
     };
@@ -198,7 +215,7 @@ const UserProvisioning = () => {
                     <button className="btn btn-secondary" onClick={() => setShowBulkModal(true)}><Plus size={18} /> Bulk Import (CSV)</button>
                     <button className="btn btn-primary" onClick={() => {
                         setSelectedUser(null);
-                        setFormData({ name: '', email: '', username: '', password: '', parent_id: '', roles: ['Member'], status: true });
+                        setFormData({ name: '', email: '', username: '', password: '', parent_id: '', roles: ['Member'], status: true, timezone: 'Asia/Kolkata' });
                         setShowModal(true);
                     }}><UserPlus size={18} /> Add User</button>
                 </div>
@@ -296,6 +313,12 @@ const UserProvisioning = () => {
                                         <input type="password" className="form-input" value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} required />
                                     </div>
                                 )}
+                                <div className="form-group">
+                                    <label className="form-label">User's Timezone</label>
+                                    <select className="form-select" value={formData.timezone} onChange={(e) => setFormData({ ...formData, timezone: e.target.value })}>
+                                        {TIMEZONES.map((tz) => <option key={tz.value} value={tz.value}>{tz.label}</option>)}
+                                    </select>
+                                </div>
                                 <div className="form-group">
                                     <label className="form-label">Reporting Manager</label>
                                     <select className="form-select" value={formData.parent_id} onChange={(e) => setFormData({ ...formData, parent_id: e.target.value })}>
