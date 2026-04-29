@@ -58,6 +58,26 @@ async def approve_time_entry(token: str = Query(...), db: Session = Depends(get_
     entry.approval_date = datetime.utcnow()
     db.commit()
     
+    # Send Manager Confirmation
+    try:
+        from app.services.email_service import email_service
+        from app.api.time_entries import build_entry_response
+        manager = db.query(User).get(manager_id)
+        if manager:
+            employee_name = db.query(User).get(entry.user_id).name
+            import asyncio
+            asyncio.create_task(
+                email_service.send_manager_action_confirmation(
+                    manager_email=manager.email,
+                    manager_name=manager.name,
+                    employee_name=employee_name,
+                    entry_details={"project_name": build_entry_response(entry, db)["project_name"], "work_date": str(entry.work_date), "hours": float(entry.hours)},
+                    status=entry.status
+                )
+            )
+    except Exception as e:
+        print(f"Failed to send manager confirmation email: {e}")
+    
     return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>✅</div><h1>Entry Approved</h1><p>The time entry for <b>{entry.work_date}</b> has been successfully approved.</p><a href='{settings.FRONTEND_URL}' class='btn'>Back, to Portal</a></div>")
 
 @router.get("/reject")
@@ -112,6 +132,26 @@ async def process_rejection(token: str = Query(...), reason: str = Form(...), db
     entry.approved_by_id = manager_id
     entry.approval_date = datetime.utcnow()
     db.commit()
+    
+    # Send Manager Confirmation
+    try:
+        from app.services.email_service import email_service
+        from app.api.time_entries import build_entry_response
+        manager = db.query(User).get(manager_id)
+        if manager:
+            employee_name = db.query(User).get(entry.user_id).name
+            import asyncio
+            asyncio.create_task(
+                email_service.send_manager_action_confirmation(
+                    manager_email=manager.email,
+                    manager_name=manager.name,
+                    employee_name=employee_name,
+                    entry_details={"project_name": build_entry_response(entry, db)["project_name"], "work_date": str(entry.work_date), "hours": float(entry.hours)},
+                    status=entry.status
+                )
+            )
+    except Exception as e:
+        print(f"Failed to send manager confirmation email: {e}")
     
     return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>🚫</div><h1>Entry Rejected</h1><p>The employee has been notified of the rejection and your reason.</p><a href='{settings.FRONTEND_URL}' class='btn'>Back to Portal</a></div>")
 

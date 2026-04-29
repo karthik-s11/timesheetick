@@ -366,6 +366,50 @@ class EmailService:
             html_content=html_content
         )
 
+    async def send_manager_action_confirmation(
+        self,
+        manager_email: str,
+        manager_name: str,
+        employee_name: str,
+        entry_details: dict,
+        status: str
+    ) -> bool:
+        """Send confirmation email to the manager who just approved/rejected an entry."""
+        status_color = "#10b981" if status == "APPROVED" else "#ef4444"
+        status_text = "Approved" if status == "APPROVED" else "Rejected"
+        
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: {status_color}; padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Action Confirmed</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {manager_name},</p>
+                <p style="font-size: 16px; color: #334155;">You have successfully <strong>{status_text.lower()}</strong> the time entry for <strong>{employee_name}</strong>.</p>
+                
+                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Project/Activity:</strong> {entry_details.get('project_name', 'N/A')}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Date:</strong> {entry_details.get('work_date', 'N/A')}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Hours:</strong> {entry_details.get('hours', 0)}</p>
+                    <p style="margin: 5px 0; color: {status_color}; font-weight: bold;"><strong>Status:</strong> {status}</p>
+                </div>
+                
+                <p style="font-size: 14px; color: #64748b;">This action has been recorded and the employee has been notified.</p>
+            </div>
+            <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
+                <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
+            </div>
+        </body>
+        </html>
+        """
+        
+        return await self.send_email(
+            to_email=manager_email,
+            subject=f"Confirmation: Timesheet {status_text} for {employee_name}",
+            html_content=html_content
+        )
+
     async def send_password_reset_email(self, email: str, name: str, token: str, base_url: Optional[str] = None) -> bool:
         """Send password reset link."""
         f_url = self.get_frontend_url(base_url)
@@ -693,6 +737,61 @@ class EmailService:
             text_content=text_content
         )
 
+    async def send_timesheet_submission_receipt(
+        self, 
+        employee_email: str, 
+        employee_name: str, 
+        project_name: str, 
+        total_hours: float, 
+        notes: Optional[str] = None, 
+        work_date: Optional[datetime.date] = None
+    ) -> bool:
+        """Send a receipt email to the employee confirming their timesheet submission."""
+        
+        notes_html = ""
+        if notes:
+            notes_html = f"""
+            <div style="background: #f1f5f9; padding: 15px; border-left: 4px solid #cbd5e1; margin-bottom: 20px;">
+                <p style="margin: 0; font-size: 14px; color: #475569; font-style: italic;">"{notes}"</p>
+            </div>
+            """
+            
+        date_str = work_date.isoformat() if work_date else "N/A"
+
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Submission Receipt</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {employee_name},</p>
+                <p style="font-size: 16px; color: #334155;">Your timesheet entry has been successfully submitted and is now pending approval.</p>
+                
+                {notes_html}
+                
+                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Project/Activity:</strong> {project_name}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Date:</strong> {date_str}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Hours:</strong> {total_hours}h</p>
+                    <p style="margin: 5px 0; color: #f59e0b; font-weight: bold;"><strong>Status:</strong> PENDING</p>
+                </div>
+                
+                <p style="font-size: 14px; color: #64748b;">You can view the full details on your time tracking dashboard. You will receive another notification once your manager reviews this entry.</p>
+            </div>
+            <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
+                <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
+            </div>
+        </body>
+        </html>
+        """
+
+        return await self.send_email(
+            to_email=employee_email,
+            subject=f"Timesheet Submitted: {project_name} ({total_hours}h)",
+            html_content=html_content
+        )
+
     async def send_general_notification_email(self, email: str, name: str, title: str, message: str, link: Optional[str] = None) -> bool:
         """Send a general notification email to complement an in-app notification."""
         
@@ -735,6 +834,15 @@ class EmailService:
         """Notify employee about approval/rejection of their timesheet."""
         status_color = "#10b981" if status == "APPROVED" else "#ef4444"
         
+        resubmit_info = ""
+        if status == "REJECTED":
+            resubmit_info = f"""
+            <div style="background: #fffbeb; border-left: 4px solid #f59e0b; padding: 15px; margin: 20px 0; border-radius: 4px;">
+                <p style="margin: 0; color: #b45309; font-weight: bold;">Action Required:</p>
+                <p style="margin: 5px 0 0 0; color: #92400e; font-size: 14px;">You must resubmit this time entry with corrected information. Please visit the <a href="{self.frontend_url}/timesheets" style="color: #0d9488; text-decoration: underline;">Timesheets page</a> to edit and resubmit.</p>
+            </div>
+            """
+            
         html_content = f"""
         <html>
         <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
@@ -751,6 +859,8 @@ class EmailService:
                     <p style="margin: 5px 0; color: #64748b;"><strong>Hours:</strong> {hours}h</p>
                     <p style="margin: 5px 0; color: {status_color}; font-weight: bold;"><strong>Status:</strong> {status}</p>
                 </div>
+                
+                {resubmit_info}
                 
                 <p style="font-size: 14px; color: #64748b;">You can view the full details on your time tracking dashboard.</p>
             </div>

@@ -18,20 +18,18 @@ def generate_default_username(email: str, user_id: int) -> str:
         username = f'user{user_id}'
     return f"{username}.{user_id}"
 
-def check_admin_or_manager(user: User) -> bool:
-    return any(role.name in ["Admin", "Manager"] for role in user.roles)
+from app.api.auth import check_admin, check_admin_or_manager
 
 
-def check_admin(user: User) -> bool:
-    return any(role.name == "Admin" for role in user.roles)
-
-
-def build_user_response(user: User, db: Session) -> dict:
+def build_user_response(user: User, db: Session, manager_map: dict = None) -> dict:
     manager_name = None
     if user.parent_id:
-        manager = db.query(User).filter(User.id == user.parent_id).first()
-        if manager:
-            manager_name = manager.name
+        if manager_map is not None:
+            manager_name = manager_map.get(user.parent_id)
+        else:
+            manager = db.query(User).filter(User.id == user.parent_id).first()
+            if manager:
+                manager_name = manager.name
     
     roles = [{"id": str(r.id), "value": r.name} for r in user.roles]
     
@@ -133,14 +131,19 @@ async def list_users(
         query = query.filter(User.status == status_filter)
     
     total = query.count()
-    users = query.offset((page - 1) * size).limit(size).all()
+    from sqlalchemy.orm import joinedload
+    users = query.options(joinedload(User.roles)).offset((page - 1) * size).limit(size).all()
+    
+    parent_ids = {u.parent_id for u in users if u.parent_id}
+    managers = db.query(User).filter(User.id.in_(parent_ids)).all() if parent_ids else []
+    manager_map = {m.id: m.name for m in managers}
     
     return {
         "status": "success",
         "statusCode": 200,
         "message": "Users retrieved successfully",
         "data": {
-            "users": [build_user_response(u, db) for u in users],
+            "users": [build_user_response(u, db, manager_map) for u in users],
             "total": total,
             "page": page,
             "size": size
@@ -174,14 +177,15 @@ async def create_user(
     
     from app.core.security import hash_password
     
+    from app.core.config import settings
     # Use default password if not provided
-    default_password = "Tickmarks@123"
+    default_password = settings.DEFAULT_PASSWORD
     
     user = User(
         name=request.name,
         username=request.username,
         email=request.email,
-        password_hash=hash_password(request.password or "Tickmarks@123"),
+        password_hash=hash_password(request.password or settings.DEFAULT_PASSWORD),
         status=True,
         email_verified=True,  # ← AUTO-VERIFIED (admin created them)
         timezone=request.timezone or "Asia/Kolkata",
@@ -209,7 +213,7 @@ async def create_user(
     return {
         "status": "success",
         "statusCode": 201,
-        "message": "User created successfully with default password 'Tickmarks@123'",
+        "message": f"User created successfully with default password '{settings.DEFAULT_PASSWORD}'",
         "data": build_user_response(user, db),
         "errors": []
     }

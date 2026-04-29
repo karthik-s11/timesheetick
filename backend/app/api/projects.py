@@ -3,23 +3,14 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query, File, Uplo
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import text
 from app.core.database import get_db
-from app.api.auth import get_current_user
+from app.api.auth import get_current_user, check_admin, check_manager, check_admin_or_manager
 from app.models.models import User, Role, Project, ProjectMember, TimeEntry
 from app.schemas.schemas import ProjectCreate, ProjectUpdate, ProjectMemberAdd
 from app.services.email_service import email_service
 from app.core.responses import api_response, success_response
+from fastapi import APIRouter
 
 router = APIRouter()
-def check_admin(user: User) -> bool:
-    return any(role.name == "Admin" for role in user.roles)
-
-
-def check_manager(user: User) -> bool:
-    return any(role.name == "Manager" for role in user.roles)
-
-
-def check_admin_or_manager(user: User) -> bool:
-    return any(role.name in ["Admin", "Manager"] for role in user.roles)
 
 
 def build_project_response(project: Project, db: Session = None, members_map: dict = None) -> dict:
@@ -70,41 +61,29 @@ def normalize_csv_row(row: dict) -> dict:
 
 
 def resolve_project_manager_id(row: dict, current_user: User, db: Session) -> int:
-    manager_id_raw = row.get("manager_id")
-    manager_email = row.get("manager_email")
-    manager_username = row.get("manager_username")
-    manager_name = row.get("manager_name")
-
-    if manager_id_raw:
-        try:
-            manager_id = int(manager_id_raw)
-        except ValueError as exc:
-            raise ValueError(f"Invalid manager_id '{manager_id_raw}'") from exc
-
-        manager = db.query(User).filter(User.id == manager_id).first()
-        if not manager:
-            raise ValueError(f"Manager not found for manager_id '{manager_id_raw}'")
-        return manager.id
-
-    if manager_email:
-        manager = db.query(User).filter(User.email == manager_email).first()
-        if not manager:
-            raise ValueError(f"Manager not found for manager_email '{manager_email}'")
-        return manager.id
-
-    if manager_username:
-        manager = db.query(User).filter(User.username == manager_username).first()
-        if not manager:
-            raise ValueError(f"Manager not found for manager_username '{manager_username}'")
-        return manager.id
-
-    if manager_name:
-        manager = db.query(User).filter(User.name == manager_name).first()
-        if not manager:
-            raise ValueError(f"Manager not found for manager_name '{manager_name}'")
-        return manager.id
-
+    lookups = [
+        ("id", row.get("manager_id")),
+        ("email", row.get("manager_email")),
+        ("username", row.get("manager_username")),
+        ("name", row.get("manager_name"))
+    ]
+    
+    for attr, val in lookups:
+        if val:
+            if attr == "id":
+                try:
+                    val = int(val)
+                except ValueError as exc:
+                    raise ValueError(f"Invalid manager_id '{val}'") from exc
+            
+            manager = db.query(User).filter(getattr(User, attr) == val).first()
+            if not manager:
+                raise ValueError(f"Manager not found for manager_{attr} '{val}'")
+            return manager.id
+            
     return current_user.id
+
+
 
 
 @router.get("")
@@ -171,9 +150,11 @@ async def create_project(
             detail="Admin or Manager access required"
         )
     
+    manager_id = request.manager_ids[0] if getattr(request, 'manager_ids', None) else current_user.id
     project = Project(
         name=request.name,
         client=request.client,
+        manager_id=manager_id,
         reporting_area=request.reporting_area
     )
     db.add(project)

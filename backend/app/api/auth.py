@@ -19,6 +19,14 @@ import secrets
 router = APIRouter()
 security = HTTPBearer(auto_error=False)
 
+def check_admin(user: User) -> bool:
+    return any(role.name == "Admin" for role in user.roles)
+
+def check_manager(user: User) -> bool:
+    return any(role.name == "Manager" for role in user.roles)
+
+def check_admin_or_manager(user: User) -> bool:
+    return any(role.name in ["Admin", "Manager"] for role in user.roles)
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -124,9 +132,9 @@ async def login(request: LoginRequest, db: Session = Depends(get_db)):
             )
         
         if getattr(user, "requires_password_change", False):
-            import random
+            import secrets
             from datetime import timedelta
-            otp = str(random.randint(100000, 999999))
+            otp = str(secrets.randbelow(900000) + 100000)
             user.otp_code = otp
             user.otp_expires_at = datetime.utcnow() + timedelta(minutes=10)
             db.commit()
@@ -194,7 +202,7 @@ async def verify_first_login(request: FirstLoginOTPRequest, db: Session = Depend
         return LoginResponse(status="error", statusCode=400, message=msg, data=None, errors=[msg])
     
     # Policy: Cannot match default password
-    if pwd == "Tickmarks@123":
+    if pwd == settings.DEFAULT_PASSWORD:
         return LoginResponse(status="error", statusCode=400, message="New password cannot be the default password.", data=None, errors=["Invalid password"])
         
     # Policy: Cannot match current password
@@ -429,7 +437,7 @@ async def reset_password(request: dict, db: Session = Depends(get_db)):
         )
     
     # Policy: Cannot match default password
-    if new_password == "Tickmarks@123":
+    if new_password == settings.DEFAULT_PASSWORD:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="New password cannot be the default password."

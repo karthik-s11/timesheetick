@@ -1,7 +1,6 @@
-﻿from datetime import datetime, timedelta, date
+from datetime import timedelta, date
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
-from sqlalchemy.orm import Session
 from app.core.database import SessionLocal
 from app.models.models import User, Project, TimeEntry
 from app.services.email_service import email_service
@@ -24,7 +23,7 @@ async def send_weekly_manager_reports():
         week_start, week_end = get_week_date_range()
         
         # Get all active projects with managers
-        projects = db.query(Project).filter(Project.status == True).all()
+        projects = db.query(Project).filter(Project.status.is_(True)).all()
         
         # Group entries by manager
         manager_entries = {}

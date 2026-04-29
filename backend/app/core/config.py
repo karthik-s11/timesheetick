@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     JWT_ALG: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     SERVICE_SECRET: str = "0K&A^ey7-W7kZ|U^3KBR$TrTabNY7UwZST!#sjMqUtuz4I%F.rp*#4$Vm^RjP%c}" # For External Integrations
+    DEFAULT_PASSWORD: str = "Tickmarks@123"
     
     FRONTEND_URL: str = "https://timesheetick.vercel.app"
     BACKEND_URL: str = "https://timetracker-api-m8k7.onrender.com" # Default to Prod

@@ -25,12 +25,7 @@ SPECIAL_ACTIVITY_LABELS = {
 }
 
 
-def check_admin(user: User) -> bool:
-    return any(role.name == "Admin" for role in user.roles)
-
-
-def check_manager(user: User) -> bool:
-    return any(role.name == "Manager" for role in user.roles)
+from app.api.auth import check_admin, check_manager, check_admin_or_manager
 
 
 def is_entry_locked(work_date: date, current_user: User) -> bool:
@@ -170,15 +165,15 @@ def build_entry_response(entry: TimeEntry, db: Session,
             return projects_cache.get(pid)
         return db.query(Project).filter(Project.id == pid).first()
 
-    user = get_user(entry.user_id)
-    approver = get_user(entry.approved_by_id) if entry.approved_by_id else None
+    user = entry.user if getattr(entry, 'user', None) is not None else get_user(entry.user_id)
+    approver = entry.approved_by if getattr(entry, 'approved_by', None) is not None else (get_user(entry.approved_by_id) if entry.approved_by_id else None)
 
     # Resolve project/activity label
     activity_type = entry.activity_type.strip().upper().replace(" ", "_") if entry.activity_type else None
     if activity_type:
         project_id_out, project_name_out = None, format_activity_label(activity_type)
     else:
-        proj = get_project(entry.project_id)
+        proj = entry.project if getattr(entry, 'project', None) is not None else get_project(entry.project_id)
         project_id_out = entry.project_id
         project_name_out = proj.name if proj else "Unknown"
 
@@ -292,7 +287,12 @@ async def list_time_entries(
     
     total = query.count()
     entries = (
-        query.options(joinedload(TimeEntry.comments))
+        query.options(
+            joinedload(TimeEntry.user),
+            joinedload(TimeEntry.project),
+            joinedload(TimeEntry.approved_by),
+            joinedload(TimeEntry.comments).joinedload(TimeEntryComment.user)
+        )
         .order_by(TimeEntry.work_date.desc())
         .offset((page - 1) * size)
         .limit(size)
@@ -400,6 +400,27 @@ async def create_time_entry(
         
         approvers = project_managers if project_managers else ([reporting_manager] if reporting_manager else [])
         
+        emp_name = owner.name if owner else current_user.name
+        emp_email = owner.email if owner else current_user.email
+        proj_name_label = build_entry_response(entry, db)["project_name"]
+        
+        # 1. Send receipt to employee
+        try:
+            import asyncio
+            asyncio.create_task(
+                email_service.send_timesheet_submission_receipt(
+                    employee_email=emp_email,
+                    employee_name=emp_name,
+                    project_name=proj_name_label,
+                    total_hours=float(entry.hours),
+                    notes=entry.notes,
+                    work_date=entry.work_date
+                )
+            )
+        except Exception as e:
+            print(f"Failed to send employee receipt email: {e}")
+
+        # 2. Send action requests to approvers
         for approver in approvers:
             try:
                 import asyncio
@@ -407,8 +428,8 @@ async def create_time_entry(
                     email_service.send_timesheet_submission_notification(
                         manager_email=approver.email,
                         manager_name=approver.name,
-                        employee_name=owner.name if owner else current_user.name,
-                        project_name=build_entry_response(entry, db)["project_name"],
+                        employee_name=emp_name,
+                        project_name=proj_name_label,
                         total_hours=float(entry.hours),
                         entry_id=entry.id,
                         notes=entry.notes,
@@ -420,21 +441,22 @@ async def create_time_entry(
             except Exception as e:
                 print(f"Failed to send submission email: {e}")
                 
-        # Send FYI to reporting manager if they are NOT the approver
+        # 3. Send detailed FYI to reporting manager if they are NOT the approver
         if reporting_manager and project_managers and reporting_manager.id not in [pm.id for pm in project_managers]:
             try:
                 import asyncio
                 asyncio.create_task(
-                    email_service.send_general_notification_email(
-                        email=reporting_manager.email,
-                        name=reporting_manager.name,
-                        title="FYI: Timesheet Submitted",
-                        message=f"{owner.name if owner else current_user.name} submitted a time entry for project {build_entry_response(entry, db)['project_name']} ({entry.hours}h). Project Managers have been notified for approval.",
-                        link="/approvals"
+                    email_service.send_timesheet_submission_receipt(
+                        employee_email=reporting_manager.email,
+                        employee_name=reporting_manager.name,
+                        project_name=proj_name_label,
+                        total_hours=float(entry.hours),
+                        notes=f"(FYI: Submitted by {emp_name}) " + (entry.notes or ""),
+                        work_date=entry.work_date
                     )
                 )
             except Exception as e:
-                pass
+                print(f"Failed to send FYI email to reporting manager: {e}")
 
     
     return {
@@ -699,17 +721,37 @@ async def approve_time_entry(
     db.commit()
     db.refresh(entry)
 
+    # Manager Confirmation Email
+    if current_user:
+        try:
+            employee_name = db.query(User).get(entry.user_id).name
+            import asyncio
+            asyncio.create_task(
+                email_service.send_manager_action_confirmation(
+                    manager_email=current_user.email,
+                    manager_name=current_user.name,
+                    employee_name=employee_name,
+                    entry_details={"project_name": build_entry_response(entry, db)["project_name"], "work_date": str(entry.work_date), "hours": float(entry.hours)},
+                    status=entry.status
+                )
+            )
+        except Exception as e:
+            print(f"Failed to send manager confirmation email: {e}")
+
     # Employee Status Notification
     employee = db.query(User).get(entry.user_id)
     if employee:
         try:
-            await email_service.send_timesheet_status_notification(
-                employee_email=employee.email,
-                employee_name=employee.name,
-                status=entry.status,
-                entry_id=entry.id,
-                hours=float(entry.hours),
-                project_name=build_entry_response(entry, db)["project_name"]
+            import asyncio
+            asyncio.create_task(
+                email_service.send_timesheet_status_notification(
+                    employee_email=employee.email,
+                    employee_name=employee.name,
+                    status=entry.status,
+                    entry_id=entry.id,
+                    hours=float(entry.hours),
+                    project_name=build_entry_response(entry, db)["project_name"]
+                )
             )
         except Exception as e:
             print(f"Failed to send status notification email: {e}")
@@ -782,23 +824,47 @@ async def resubmit_time_entry(
     db.refresh(entry)
     
     # Project Manager Resubmission Alert
-    approver = get_activity_approver(entry, db)
-    if approver:
-        try:
-            await email_service.send_timesheet_submission_notification(
-                manager_email=approver.email,
-                manager_name=approver.name,
-                employee_name=current_user.name,
-                project_name=build_entry_response(entry, db)["project_name"],
+    approver = get_activity_approvers(entry, db) # This returns a list
+    emp_name = current_user.name
+    proj_name_label = build_entry_response(entry, db)["project_name"]
+    
+    # 1. Send receipt to employee
+    try:
+        import asyncio
+        asyncio.create_task(
+            email_service.send_timesheet_submission_receipt(
+                employee_email=current_user.email,
+                employee_name=emp_name,
+                project_name=proj_name_label,
                 total_hours=float(entry.hours),
-                entry_id=entry.id,
-                notes=entry.notes,
-                manager_id=approver.id,
-                work_date=entry.work_date,
-                emp_timezone=current_user.timezone
+                notes=entry.resubmission_notes,
+                work_date=entry.work_date
             )
-        except Exception as e:
-            print(f"Failed to send resubmission email: {e}")
+        )
+    except Exception as e:
+        print(f"Failed to send employee resubmit receipt email: {e}")
+
+    # 2. Send action requests
+    if approver:
+        for apprv in approver:
+            try:
+                import asyncio
+                asyncio.create_task(
+                    email_service.send_timesheet_submission_notification(
+                        manager_email=apprv.email,
+                        manager_name=apprv.name,
+                        employee_name=emp_name,
+                        project_name=proj_name_label,
+                        total_hours=float(entry.hours),
+                        entry_id=entry.id,
+                        notes="[RESUBMITTED] " + (entry.resubmission_notes or ""),
+                        manager_id=apprv.id,
+                        work_date=entry.work_date,
+                        emp_timezone=current_user.timezone
+                    )
+                )
+            except Exception as e:
+                print(f"Failed to send resubmission email: {e}")
     
     return {
         "status": "success",

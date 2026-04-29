@@ -66,6 +66,7 @@ class Project(Base):
     name = Column(String(255), nullable=False)
     client = Column(String(255), nullable=False)
     status = Column(Boolean, nullable=False, default=True)
+    manager_id = Column(BigInteger, ForeignKey("users.id"), nullable=True)
     reporting_area = Column(String(255), nullable=True)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     deleted_at = Column(DateTime, nullable=True) # For 30-day retention
@@ -108,13 +109,13 @@ class TimeEntry(Base):
     __tablename__ = "time_entries"
 
     id = Column(BigInteger, primary_key=True, autoincrement=True)
-    user_id = Column(BigInteger, ForeignKey("users.id"), nullable=False)
-    project_id = Column(BigInteger, ForeignKey("projects.id"), nullable=True)
+    user_id = Column(BigInteger, ForeignKey("users.id"), nullable=False, index=True)
+    project_id = Column(BigInteger, ForeignKey("projects.id"), nullable=True, index=True)
     activity_type = Column(String(50), nullable=True)
-    work_date = Column(Date, nullable=False)
+    work_date = Column(Date, nullable=False, index=True)
     hours = Column(DECIMAL(5, 2), nullable=False)
     notes = Column(Text, nullable=True)
-    status = Column(String(20), nullable=False, default="PENDING")
+    status = Column(String(20), nullable=False, default="PENDING", index=True)
     approved_by_id = Column(BigInteger, ForeignKey("users.id"), nullable=True)
     approval_date = Column(DateTime, nullable=True)
     rejection_reason = Column(Text, nullable=True)
@@ -140,7 +141,7 @@ class TimeEntryComment(Base):
     __tablename__ = "time_entry_comments"
 
     id = Column(BigInteger, primary_key=True, autoincrement=True)
-    time_entry_id = Column(BigInteger, ForeignKey("time_entries.id"), nullable=False)
+    time_entry_id = Column(BigInteger, ForeignKey("time_entries.id"), nullable=False, index=True)
     user_id = Column(BigInteger, ForeignKey("users.id"), nullable=False)
     comment = Column(Text, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
