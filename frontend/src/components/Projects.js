@@ -167,11 +167,23 @@ const Projects = () => {
 
   const handleDeleteProject = async (projectId) => {
     if (window.confirm('Are you sure you want to delete this project?')) {
+      if (isSaving) return;
+      setIsSaving(true);
       try {
         await projectsAPI.delete(projectId);
         fetchProjects();
       } catch (error) {
-        alert('Failed to delete project');
+        console.error('Error deleting project:', error);
+        const isTimeout = error.code === 'ECONNABORTED' || error.message.includes('timeout');
+        if (isTimeout) {
+            // If it timed out, it might still have succeeded in the backend
+            alert('Request timed out. Refreshing list to check status...');
+            fetchProjects();
+        } else {
+            alert('Failed to delete project');
+        }
+      } finally {
+        setIsSaving(false);
       }
     }
   };
