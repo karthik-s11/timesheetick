@@ -68,11 +68,11 @@ const Login = () => {
 
         <form className="login-form" onSubmit={handleSubmit}>
           <div className="form-group">
-            <label className="form-label">Email Address</label>
+            <label className="form-label">Email or Username</label>
             <input
-              type="email"
+              type="text"
               className="form-input"
-              placeholder="Enter your email"
+              placeholder="Enter your email or username"
               value={formData.email}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
               required

@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException, status, Query, File, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, status, Query, BackgroundTasks, File, UploadFile
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import and_, or_
 from app.core.database import get_db
@@ -1132,6 +1132,7 @@ async def add_time_entry_comment(
 @router.post("/import")
 async def import_time_entries(
     file: UploadFile = File(...),
+    background_tasks: BackgroundTasks = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -1295,7 +1296,7 @@ async def import_time_entries(
     db.commit()
 
     # Notify managers for all successfully created pending entries
-    if success_count > 0:
+    if success_count > 0 and background_tasks:
         pending_entries = db.query(TimeEntry).filter(
             TimeEntry.user_id == current_user.id,
             TimeEntry.status == "PENDING",
@@ -1304,20 +1305,6 @@ async def import_time_entries(
         for entry in pending_entries:
             approvers = get_activity_approvers(entry, db)
             for approver in approvers:
-                try:
-                    await email_service.send_timesheet_submission_notification(
-                        manager_email=approver.email,
-                        manager_name=approver.name,
-                        employee_name=current_user.name,
-                        project_name=build_entry_response(entry, db)["project_name"],
-                        total_hours=float(entry.hours),
-                        entry_id=entry.id,
-                        notes=entry.notes,
-                        manager_id=approver.id,
-                        work_date=entry.work_date,
-                        emp_timezone=current_user.timezone
-                    )
-                except Exception as e:
                     print(f"Failed email to {approver.email}: {e}")
 
     return {

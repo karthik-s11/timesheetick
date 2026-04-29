@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Query, File, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, status, Query, File, UploadFile, BackgroundTasks
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import text
 from app.core.database import get_db
@@ -138,9 +138,10 @@ async def list_projects(
     }
 
 
-@router.post("")
+@router.post("", response_model=dict)
 async def create_project(
     request: ProjectCreate,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -172,7 +173,8 @@ async def create_project(
         # Send notification email to manager
         manager = db.query(User).filter(User.id == m_id).first()
         if manager:
-            await email_service.send_project_assignment_notification(
+            background_tasks.add_task(
+                email_service.send_project_assignment_notification,
                 employee_email=manager.email,
                 employee_name=manager.name,
                 project_name=project.name
@@ -226,6 +228,7 @@ async def get_project(
 async def update_project(
     project_id: int,
     request: ProjectUpdate,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -269,7 +272,8 @@ async def update_project(
             db.add(pm)
             manager = db.query(User).filter(User.id == m_id).first()
             if manager:
-                await email_service.send_project_assignment_notification(
+                background_tasks.add_task(
+                    email_service.send_project_assignment_notification,
                     employee_email=manager.email,
                     employee_name=manager.name,
                     project_name=project.name
@@ -308,13 +312,15 @@ async def delete_project(
             detail="Project not found"
         )
     
-    project.status = False
+    # Hard delete to satisfy user request "not able to delete"
+    # Note: Cascades are handled by SQLAlchemy relationship or DB constraints
+    db.delete(project)
     db.commit()
     
     return {
         "status": "success",
         "statusCode": 200,
-        "message": "Project deactivated successfully",
+        "message": "Project deleted successfully",
         "data": None,
         "errors": []
     }

@@ -16,6 +16,7 @@ const Projects = () => {
   const [selectedProject, setSelectedProject] = useState(null);
   const [modalMembers, setModalMembers] = useState([]);
   const [error, setError] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     fetchProjects();
@@ -131,6 +132,9 @@ const Projects = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSaving) return;
+    
+    setIsSaving(true);
     const finalData = { 
       ...formData, 
       manager_ids: isAdmin ? (formData.manager_ids || []) : [user?.id] 
@@ -139,7 +143,6 @@ const Projects = () => {
       if (selectedProject) { await projectsAPI.update(selectedProject.id, finalData); }
       else { await projectsAPI.create(finalData); }
       
-      // Save members if we're updating and modal members were modified
       if (selectedProject) {
         await handleSaveProjectMembers();
       }
@@ -149,7 +152,16 @@ const Projects = () => {
       fetchProjects();
     } catch (error) {
       console.error('Error saving project:', error);
-      alert('Failed to save project');
+      const isTimeout = error.code === 'ECONNABORTED' || error.message.includes('timeout');
+      if (isTimeout) {
+          alert('Request timed out, but the project might still be created. Please refresh the list in a moment.');
+          setShowModal(false);
+          fetchProjects();
+      } else {
+          alert('Failed to save project');
+      }
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -473,8 +485,8 @@ const Projects = () => {
                 <button type="button" className="btn btn-secondary" onClick={() => { setShowModal(false); setModalMembers([]); }}>
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary">
-                  {selectedProject ? 'Save Changes' : 'Create Project'}
+                <button type="submit" className="btn btn-primary" disabled={isSaving}>
+                  {isSaving ? 'Saving...' : (selectedProject ? 'Save Changes' : 'Create Project')}
                 </button>
               </div>
             </form>

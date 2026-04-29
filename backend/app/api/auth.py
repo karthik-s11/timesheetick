@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 from fastapi.responses import JSONResponse
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from app.core.database import get_db
@@ -90,7 +90,7 @@ def get_user_profile(user: User, db: Session) -> dict:
 
 
 @router.post("/login", response_model=LoginResponse)
-async def login(request: LoginRequest, db: Session = Depends(get_db)):
+async def login(request: LoginRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     try:
         # Support login via email OR username
         identifier = request.identifier.strip()
@@ -141,7 +141,7 @@ async def login(request: LoginRequest, db: Session = Depends(get_db)):
             db.commit()
             
             try:
-                await email_service.send_otp_email(user.email, user.name, otp)
+                background_tasks.add_task(email_service.send_otp_email, user.email, user.name, otp)
             except Exception as e:
                 print(f"Failed to send OTP email: {str(e)}")
             
@@ -228,7 +228,7 @@ async def verify_first_login(request: FirstLoginOTPRequest, db: Session = Depend
 
 
 @router.post("/register", response_model=LoginResponse)
-async def register(request: RegisterRequest, http_request: Request, db: Session = Depends(get_db)):
+async def register(request: RegisterRequest, http_request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     # Check if email exists
     existing_user = db.query(User).filter(User.email == request.email).first()
     if existing_user:
@@ -263,17 +263,15 @@ async def register(request: RegisterRequest, http_request: Request, db: Session 
     
     # Send verification email
     origin = http_request.headers.get("origin")
-    email_sent = await email_service.send_verification_email(
+    background_tasks.add_task(
+        email_service.send_verification_email,
         email=user.email,
         name=user.name,
         token=user.verification_token,
         base_url=origin
     )
     
-    if not email_sent:
-        print(f"⚠ Verification email failed for {user.email} but user was created")
-        # Still return success as user was created, but they'll need to request verification resend
-    
+    # Return success immediately
     return LoginResponse(
         status="success",
         statusCode=201,
@@ -284,7 +282,7 @@ async def register(request: RegisterRequest, http_request: Request, db: Session 
 
 
 @router.get("/verify-email")
-async def verify_email(token: str, db: Session = Depends(get_db)):
+async def verify_email(token: str, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.verification_token == token).first()
     
     if not user:
@@ -300,12 +298,14 @@ async def verify_email(token: str, db: Session = Depends(get_db)):
     # Send follow-up email
     from app.services.email_service import email_service
     if user.requires_password_change:
-        await email_service.send_post_verification_instructions(
+        background_tasks.add_task(
+            email_service.send_post_verification_instructions,
             email=user.email,
             name=user.name
         )
     else:
-        await email_service.send_verification_success_notification(
+        background_tasks.add_task(
+            email_service.send_verification_success_notification,
             email=user.email,
             name=user.name
         )
@@ -314,7 +314,7 @@ async def verify_email(token: str, db: Session = Depends(get_db)):
 
 
 @router.post("/resend-verification")
-async def resend_verification(email: str, http_request: Request, db: Session = Depends(get_db)):
+async def resend_verification(email: str, http_request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == email).first()
     
     if not user:
@@ -340,18 +340,13 @@ async def resend_verification(email: str, http_request: Request, db: Session = D
     db.commit()
     
     origin = http_request.headers.get("origin")
-    email_sent = await email_service.send_verification_email(
+    background_tasks.add_task(
+        email_service.send_verification_email,
         email=user.email,
         name=user.name,
         token=user.verification_token,
         base_url=origin
     )
-    
-    if not email_sent:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Failed to send verification email. Please try again later."
-        )
     
     return {
         "status": "success",
@@ -363,7 +358,7 @@ async def resend_verification(email: str, http_request: Request, db: Session = D
 
 
 @router.post("/request-password-reset")
-async def request_password_reset(request: dict, http_request: Request, db: Session = Depends(get_db)):
+async def request_password_reset(request: dict, http_request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     email = request.get('email')
     user = db.query(User).filter(User.email == email).first()
     
@@ -385,19 +380,13 @@ async def request_password_reset(request: dict, http_request: Request, db: Sessi
     
     # Send password reset email
     origin = http_request.headers.get("origin")
-    email_sent = await email_service.send_password_reset_email(
+    background_tasks.add_task(
+        email_service.send_password_reset_email,
         email=user.email,
         name=user.name,
         token=reset_token,
         base_url=origin
     )
-    
-    if not email_sent:
-        print(f"⚠ Failed to send password reset email to {user.email}")
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Failed to send email. Please check your email configuration and try again later."
-        )
     
     return {
         "status": "success",
@@ -409,7 +398,7 @@ async def request_password_reset(request: dict, http_request: Request, db: Sessi
 
 
 @router.post("/reset-password")
-async def reset_password(request: dict, db: Session = Depends(get_db)):
+async def reset_password(request: dict, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     token = request.get('token')
     new_password = request.get('new_password')
     
@@ -460,11 +449,12 @@ async def reset_password(request: dict, db: Session = Depends(get_db)):
     
     # Send confirmation email
     try:
-        await email_service.send_password_changed_email(
+        background_tasks.add_task(
+            email_service.send_password_changed_email,
             email=user.email,
             name=user.name
         )
     except Exception as e:
-        print(f"Failed to send password changed email: {str(e)}")
+        print(f"Failed to queue password changed email: {str(e)}")
     
     return success_response("Password has been reset successfully")
