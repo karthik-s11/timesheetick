@@ -84,6 +84,7 @@ def get_user_profile(user: User, db: Session) -> dict:
         "parent_id": user.parent_id,
         "manager_name": manager_name,
         "created_at": user.created_at,
+        "timezone": getattr(user, "timezone", "Asia/Kolkata"),
         "roles": roles
     }
 

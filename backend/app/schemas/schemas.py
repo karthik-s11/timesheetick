@@ -52,7 +52,7 @@ class UserResponse(BaseModel):
     status: bool
     parent_id: Optional[int]
     manager_name: Optional[str] = None
-    timezone: str
+    timezone: Optional[str] = None
     created_at: datetime
     roles: List[RoleValueResponse] = []
 
@@ -68,7 +68,7 @@ class UserProfileResponse(BaseModel):
     status: bool
     parent_id: Optional[int]
     manager_name: Optional[str] = None
-    timezone: str
+    timezone: Optional[str] = None
     created_at: datetime
     roles: List[RoleValueResponse] = []
 
