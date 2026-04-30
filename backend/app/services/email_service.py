@@ -39,41 +39,28 @@ class EmailService:
         html_content: str,
         text_content: Optional[str] = None
     ) -> bool:
-        """Send an email using SMTP."""
-        if not self.username or not self.password:
-            print(f"⚠ Email not configured. Would send to {to_email}: {subject}")
-            return False
-
-        message = MIMEMultipart("alternative")
-        message["From"] = self.from_email
-        message["To"] = to_email
-        message["Subject"] = subject
-
-        if text_content:
-            message.attach(MIMEText(text_content, "plain"))
-        message.attach(MIMEText(html_content, "html"))
-
+        """Queue an email in the database to be sent by the Google Apps Script relay."""
+        from app.core.database import SessionLocal
+        from app.models.models import EmailQueue
+        
+        db = SessionLocal()
         try:
-            print(f"📧 Sending email to {to_email} via {self.host}:{self.port}")
-            
-            clean_password = self.password.strip() if self.password else self.password
-            
-            await aiosmtplib.send(
-                message,
-                hostname=self.host,
-                port=self.port,
-                username=self.username,
-                password=clean_password,
-                start_tls=True
+            new_email = EmailQueue(
+                recipient=to_email,
+                subject=subject,
+                body_html=html_content,
+                status="PENDING"
             )
-            
-            print(f"✓ Email sent successfully to {to_email}")
+            db.add(new_email)
+            db.commit()
+            print(f"📦 Email queued in DB for {to_email}: {subject}")
             return True
         except Exception as e:
-            print(f"✗ Failed to send email: {e}")
-            import traceback
-            traceback.print_exc()
+            print(f"✗ Failed to queue email: {e}")
+            db.rollback()
             return False
+        finally:
+            db.close()
 
     async def send_verification_email(self, email: str, name: str, token: str, base_url: Optional[str] = None) -> bool:
         """Send email verification link."""

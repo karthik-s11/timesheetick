@@ -170,3 +170,15 @@ class Notification(Base):
 
     def __repr__(self):
         return f"<Notification(id={self.id}, user_id={self.user_id}, title='{self.title}')>"
+
+class EmailQueue(Base):
+    __tablename__ = "email_queue"
+
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    recipient = Column(String(255), nullable=False)
+    subject = Column(String(255), nullable=False)
+    body_html = Column(Text, nullable=False)
+    status = Column(String(20), default="PENDING", index=True) # PENDING, SENT, FAILED
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    sent_at = Column(DateTime, nullable=True)
