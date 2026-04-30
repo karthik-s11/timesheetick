@@ -34,23 +34,26 @@ class EmailService:
 
     def _get_deadline_expiry(self, work_date: dt_module.date, emp_timezone: str = "Asia/Kolkata") -> datetime:
         """Calculate the next Monday 23:59:59 based on the work date's week."""
-        import pytz
-        tz = pytz.timezone(emp_timezone)
-        
-        # Convert date to a datetime at start of day in user's timezone
-        local_dt = tz.localize(datetime.combine(work_date, datetime.min.time()))
-        
-        # Find the Monday of the FOLLOWING week
-        # Monday is 0, Sunday is 6. We want the Monday after the current week ends.
-        days_until_monday = (7 - local_dt.weekday()) % 7
-        if days_until_monday == 0: days_until_monday = 7 # If it's already Monday, go to next Monday
-        
-        deadline_date = local_dt + timedelta(days=days_until_monday)
-        # Set to EOD Monday (23:59:59)
-        deadline_eod = deadline_date.replace(hour=23, minute=59, second=59)
-        
-        # Return as UTC for JWT expiration
-        return deadline_eod.astimezone(pytz.UTC).replace(tzinfo=None)
+        try:
+            import pytz
+            tz_str = emp_timezone if emp_timezone else "Asia/Kolkata"
+            tz = pytz.timezone(tz_str)
+            
+            # Convert date to a datetime at start of day in user's timezone
+            local_dt = tz.localize(datetime.combine(work_date, datetime.min.time()))
+            
+            # Find the Monday of the FOLLOWING week
+            days_until_monday = (7 - local_dt.weekday()) % 7
+            if days_until_monday == 0: days_until_monday = 7 
+            
+            deadline_date = local_dt + timedelta(days=days_until_monday)
+            deadline_eod = deadline_date.replace(hour=23, minute=59, second=59)
+            
+            return deadline_eod.astimezone(pytz.UTC).replace(tzinfo=None)
+        except Exception as e:
+            print(f"Timezone error ({emp_timezone}): {e}. Falling back to default deadline.")
+            # Fallback: Default to 7 days from now at EOD
+            return datetime.utcnow() + timedelta(days=7)
 
     async def send_email(
         self,
