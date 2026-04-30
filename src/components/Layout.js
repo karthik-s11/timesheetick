@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import React, { useEffect, useState } from 'react';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -18,7 +19,10 @@ import RadioButtonCheckedIcon from '@mui/icons-material/RadioButtonChecked';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 
 
-const Layout =({user, activePage, setActivePage, onLogout, children}) => {
+const Layout =({user, onLogout, children}) => {
+    const navigate = useNavigate();
+
+    console.log("ROLE FROM USER:", user.role);
 
     const [showProfileMenu, setShowProfileMenu] = useState(false);
     const [isCollapsed, setIsCollapsed] = useState(false);
@@ -80,7 +84,7 @@ const Layout =({user, activePage, setActivePage, onLogout, children}) => {
         return () => document.removeEventListener("click", handleClickOutside);
     }, []);
 
-    const navigate = (page) => setActivePage(page);
+   
 
 
     return(
@@ -167,27 +171,46 @@ const Layout =({user, activePage, setActivePage, onLogout, children}) => {
                                         <ChevronLeftIcon/> <span>Security</span>
                                     </div>
                                     <form className="security-form" onSubmit={handlePasswordUpdate}>
-                                        <input type ="password"
-                                        placeholder="Old password"
-                                        value={passwordData.oldPassword}
-                                        onChange={(e) => setPasswordData({...passwordData, oldPassword: e.target.value})}
+                                        <div className="input-group">
+                                            <input type ="password"
+                                            className="form-control"
+                                            placeholder="Old password"
+                                            value={passwordData.oldPassword}
+                                            onChange={(e) => 
+                                                setPasswordData({...passwordData, oldPassword: e.target.value})
+                                            }
                                        />
+                                       </div>
                                        
-                                       <input type ="password"
-                                       placeholder="New password"
-                                       value={passwordData.newPassword}
-                                       onChange={(e) => setPasswordData({...passwordData, newPassword:e.target.value})}
+                                      <div className="input-group">
+                                           <input type ="password"
+                                           className="form-control"
+                                           placeholder="New password"
+                                           value={passwordData.newPassword}
+                                           onChange={(e) => 
+                                            setPasswordData({...passwordData, newPassword:e.target.value})
+                                        }
                                       />
-                                      
-                                      <input type ="password"
-                                      placeholder="Confirm password"
-                                      value ={passwordData.confirmPassword}
-                                      onChange={(e) => setPasswordData({...passwordData,confirmPassword:e.target.value})}
+                                      </div>
+
+                                      <div className="input-group">
+                                           <input type ="password"
+                                           className="form-control"
+                                           placeholder="Confirm password"
+                                           value ={passwordData.confirmPassword}
+                                           onChange={(e) => 
+                                            setPasswordData({...passwordData,confirmPassword:e.target.value})
+                                        }
                                      />
+                                     </div>
+                                     
                                     <button type ="submit" className="update-btn">Update password</button>
+                                          
+                                    
                                     
                                 </form>
                                 </div>
+                                
                             )}
                             
                             </div>
@@ -268,7 +291,11 @@ const Layout =({user, activePage, setActivePage, onLogout, children}) => {
                                         Profile
                                     </li>
 
-                                    <li onClick={onLogout} className="logout-item">
+                                    <li onClick={() => {
+                                        onLogout();
+                                        navigate("/login");
+                                    }}
+                                    className="logout-item">
                                         <LogoutIcon/>
                                         Logout
                                     </li>
@@ -287,38 +314,41 @@ const Layout =({user, activePage, setActivePage, onLogout, children}) => {
                     <ul className="menu-list">
 
                         <li 
-                            className={activePage === 'dashboard' ? 'active' :''}
-                            onClick={() => navigate('dashboard')}
+                            className=""
+                            onClick={() => navigate('/')}
                         >
                             <DashboardIcon/>
                             {!isCollapsed && <span>Dashboard</span>}
                         </li>
 
-                        {(user.role === 'Employee' || user.role === 'Manager') && (
-                            <li onClick={() => navigate('entries')}>
+                        {(user.role === 'Member' || user.role === 'Manager') && (
+                            <li onClick={() => navigate('/entries')}>
                                 <AccessTimeIcon/>
                                 {!isCollapsed && <span>Timesheet</span>}
                             </li>
                         )}
+        
 
-                        {(user.role === 'Manager' || user.role === 'Admin') && (
+                        {(user.role === 'Admin' || user.role === 'Manager') && (
                             <>
-                                <li onClick={() => navigate('provisioning')}>
+                            {user.role === 'Admin' && (
+                                <li onClick={() => navigate('/users')}>
                                     <GroupAddIcon/>
                                     {!isCollapsed && <span>User Provisioning</span>}
                                 </li>
+                                )}
 
-                                <li onClick={() => navigate('projects')}>
+                                <li onClick={() => navigate('/projects')}>
                                     <FolderIcon/>
                                     {!isCollapsed && <span>Projects</span>}
                                 </li>
 
-                                <li onClick={() => navigate('approvals')}>
+                                <li onClick={() => navigate('/approvals')}>
                                     <AssignmentTurnedInIcon/>
                                     {!isCollapsed && <span>Approvals</span>}
                                 </li>
 
-                                <li onClick={() => navigate('reports')}>
+                                <li onClick={() => navigate('/reports')}>
                                     <BarChartIcon/>
                                     {!isCollapsed && <span>Reports</span>}
                                 </li>

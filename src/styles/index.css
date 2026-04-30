@@ -1,4 +1,13 @@
 /* Centers the entire page content */
+
+:root {
+  --primary: #008ba3;
+  --primary-hover: #00768a;
+  --danger: #dc2626;
+  --text-dark: #1e293b;
+  --border: #cbd5e1;
+  --bg-input: #e2e8f0;
+}
 .login-container {
   display:flex;
   justify-content:center;
@@ -58,9 +67,49 @@
   font-size: 12px;
 }
 
-/*inputs*/
+.entry-info {
+  font-size: 12px;
+  color: #0f7c8c;
+  margin-top: 5px;
+}
+
+.entry-hours {
+  font-weight: 600;
+}
+
+
+
+
+.form-control:focus {
+  outline: none;
+  border: 1px solid #0f7c8c;
+  background-color: #ffffff;
+}
+
+.form-control.select {
+  cursor: pointer;
+  color: #000 !important;           
+  background-color: #fff !important;
+}
+
+.form-control.select option {
+  color: #000 !important;            
+  background-color: #fff !important; 
+}
+
+.form-control.textarea {
+  height: 100px;
+  padding: 10px;
+  resize: none;
+}
+
+.form-control.error {
+  border: 1px solid red !important;
+}
+
 .input-group input,
-.password-wrapper input {
+.password-wrapper input,
+.form-control {
   width: 100%;
   height: 36px;
   padding: 0 10px;
@@ -68,18 +117,15 @@
   border: 1px solid #cbd5e1;
   font-size: 13px;
   background-color: #fff;
-  color: #333;
+  -webkit-text-fill-color: #333;
+    opacity: 1;
   box-sizing: border-box;
 }
 
 .password-wrapper input {
   padding-right: 36px;  /* space for eye icon */
 }
-.input-group input:focus {
-    outline: none;
-    border: 1px solid #0f7c8c;
-    
-}
+
 
 /* password positioning */
 .password-wrapper{
@@ -138,7 +184,7 @@
   transition: background 0.3s ease;
 }
 
-.btn-signin:hover {
+.btn-Signin:hover {
     background-color: #00768a;
 }
 
@@ -149,9 +195,6 @@
     display: block;
 }
 
-.input-error{
-    border: 1px solid red;
-}
 
 
 
@@ -170,7 +213,7 @@
     margin: 0;
     font-size: 22px;
     font-weight: 600;
-    color: #091e42;
+    color: #008ba3;
     margin-bottom: 2px;
 }
 
@@ -320,18 +363,23 @@
     padding: 20px;
     border-radius: 8px;
     margin-bottom: 30px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1); 
 }
 
-.standard-input, .standard-select {
-    display: block;
-    width: 100%;
-    max-width: 400px;
-    padding: 10px;
-    margin-bottom: 15px;
-    border: 1px solid #dfe1e6;
-    border-radius: 4px;
+.add-user-form .provision-form {
+    max-width: 480px;
 }
+
+.add-user-form .provision-form .form-control {
+    margin-bottom: 14px;
+}
+
+.add-user-form .provision-form .btn-primary {
+    width: auto;
+    padding: 8px 18px;
+}
+
+
 
 /* Action Buttons */
 
@@ -355,28 +403,6 @@
     cursor: pointer;
 }
 
-/* rejection reason*/
-
-.standard-textarea {
-    width: 100%;
-    height: 120px; 
-    padding: 12px;
-    border: 1px solid #ced4da;
-    border-radius: 4px;
-    font-family: 'Inter', -apple-system, sans-serif;
-    font-size: 14px;
-    line-height: 1.5;
-    resize: none; 
-    outline: none;
-    box-sizing: border-box;
-    background-color: #f9f9f9; 
-}
-
-.standard-textarea:focus {
-    border-color: #0078d4; 
-    background-color: #fff;
-    box-shadow: 0 0 0 2px rgba(0, 120, 212, 0.1);
-}
 
 .field-footer {
     display: flex;
@@ -441,7 +467,10 @@
     flex-direction: column;
 }
 
-.sidebar-nav { flex: 1; padding-top: 20px; }
+.sidebar-nav {
+    flex: 1; 
+    padding-top: 20px; 
+}
 
 .sidebar-nav button {
     width: 100%;
@@ -701,23 +730,11 @@
     margin-bottom: 10px;
 }
 
-.project-dropdown{
-    width: 140px;
-    max-width: 140px;
-    flex: 1;
-    border: none;
-    background: transparent;
-    font-size: 15px;
-    font-weight: 500;
-    color: #1e293b;
-    outline: none;
-    cursor: pointer;
-}
 
 
 
 .btn-add-entry {
-    background: #00898a;
+    background: #008ba3;
     color:white;
     border: none;
     padding:10px 18px;
@@ -753,15 +770,6 @@
     gap: 8px;
 }
 
-.hours-input {
-    width: 60px;
-    padding: 8px;
-    border-radius: 10px;
-    border: 1px solid #e2e8f0;
-    background: #ffffff;
-    text-align: center;
-    font-weight: 600;
-}
 
 .aggregate-section {
     margin-top: 20px;
@@ -807,7 +815,6 @@
     justify-content: center;
     align-items: center;
     z-index: 1000;
-    backdrop-filter: blur(4px);
 }
 
 .modal-card {
@@ -845,6 +852,7 @@
 .modal-header h2 {
     font-size: 22px;
     font-weight: 700;
+    color: #008ba3;
     margin: 0;
 }
 
@@ -874,13 +882,7 @@
     text-transform: uppercase;
 }
 
-.modal-input, .modal-select, .modal-textarea, .modal-input-disabled {
-    padding: 12px 16px;
-    border: 2px solid #f1f5f9;
-    border-radius: 12px;
-    font-size: 14px;
-    background: #f8fafc;
-}
+
 
 .modal-footer {
     display: flex;
@@ -934,6 +936,7 @@ html, body {
     flex-direction: row;   
     width: 100%;
     align-items: stretch;
+    margin-top: 60px;
 }
 
 .app-wrapper {
@@ -987,7 +990,10 @@ html, body {
     padding: 0 25px;
     border-bottom: 1px solid #ddd;
     background: white;
-    position: relative;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
     z-index: 1000;
 }
 
@@ -1111,8 +1117,9 @@ html, body {
     width: 240px;
     background: #fdfdfd;
     border-right: 1px solid #e2e8f0;
-    height: 100%;
-    flex-shrink: 0;
+    position: sticky;
+    top: 60px;
+    height: calc(100vh - 60px);
 }
 
 .sidebar-container.collapsed {
@@ -1131,6 +1138,12 @@ html, body {
     padding: 12px 20px;
     cursor: pointer;
     color: #444;
+    transition: all 0.2s ease;
+}
+
+.menu-list li:hover {
+    background-color: #f0f7f7;
+    color: #008080;
 }
 
 
@@ -1189,7 +1202,7 @@ html, body {
 /*primary button export csv, import users, create& assign*/
 
 .btn-primary{
-    background-color: #0d7d8a;
+    background-color: #008ba3;
     color:white;
     display: inline-flex;
     align-items: center;
@@ -1205,7 +1218,7 @@ html, body {
 }
 
 .btn-primary:hover {
-    background-color: #0a5f69;
+    background-color: #00768a;
 }
 
 .upload-btn {
@@ -1321,19 +1334,8 @@ html, body {
     margin-top: 5px;
 }
 
-.security-form input {
-    padding: 8px;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    font-size: 14px;
-}
-
-.security-form input:focus {
-    border-color: #3182ce;
-}
-
 .update-btn {
-    background-color:  #1a73e8;
+    background-color:  #008ba3;
     color: white;
     border: none;
     padding: 8px;
@@ -1344,7 +1346,7 @@ html, body {
 }
 
 .update-btn:hover {
-    background: #1765cc;
+    background: #00768a;
 }
 
 .dropdown-header {
@@ -1359,7 +1361,7 @@ html, body {
 .clear-btn {
     background: none;
     border: none;
-    color: #1a73e8;
+    color: #008ba3;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
@@ -1608,16 +1610,7 @@ html, body {
 
 .modal-content h3 {margin-top: 0; color:#333;}
 
-.modal-content textarea {
-    width:100%;
-    height: 120px;
-    margin: 15px 0;
-    padding: 12px;
-    border: 1px solid #ddd;
-    border-radius: 8px;
-    resize: vertical;
-    font-family: inherit;
-}
+
 
 .status-label {
     font-weight: 700;

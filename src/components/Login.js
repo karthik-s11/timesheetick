@@ -1,28 +1,29 @@
 
+    import { useNavigate } from "react-router-dom";
     import React, {useState} from "react";
-    import { loginUser } from "../service/api";
+    import { loginUser } from "../service/api/auth";
     import Visibility from "@mui/icons-material/Visibility";
     import VisibilityOff  from "@mui/icons-material/VisibilityOff";
 
     const Login = ({onLoginSuccess}) => {
-        const[email, setEmail] = useState("");
+        const[identifier, setIdentifier] = useState("");
         const[password, setPassword]= useState("");
         const[showPassword, setShowPassword] = useState(false);
         const[loading, setLoading] = useState(false);
-
         const[errors, setErrors] = useState({});
-        const[forgotMode, setForgotMode] = useState(false);
-
+        const navigate = useNavigate();
+            
+        
         const handleLogin = async(e) => {
             e.preventDefault();
             let newErrors ={};
-            if (!email) {
-                newErrors.email ="Email is required";
-            }else if (!/\S+@\S+\.\S+/.test(email)){
-                newErrors.email = "Invalid email";
+            if (!identifier) {
+                newErrors.identifier ="Email is required";
+            }else if (!/\S+@\S+\.\S+/.test(identifier)){
+                newErrors.identifier = "Invalid email";
             }
 
-            if (!forgotMode && !password){
+            if (!password){
                 newErrors.password = "Password required"
             }
 
@@ -33,25 +34,32 @@
 
             setErrors({});
             setLoading(true);
-            try{
-                if (forgotMode) {
-                    alert ("Password reset link sent to your email!");
-                }else {
-                    const response = await loginUser(email,password);
-                 
-                if(response.token){
-                    localStorage.setItem("token",response.token);
 
-                    const userData = response.user || {
-                        name: response.name,
-                        role:response.role,
-                        email:response.email
+            try{
+                const response = await loginUser(identifier, password);
+
+                console.log("LOGIN RESPONSE:", response);
+
+                const token = response.token;
+                 
+                if(token){
+                    localStorage.setItem("token",token);
+                    const userWithTimeZone = {
+                        ...response,
+                        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
                     };
-                    onLoginSuccess(userData);
+                    localStorage.setItem("user", JSON.stringify(userWithTimeZone));
+
+                    
+                    onLoginSuccess(userWithTimeZone);
+                    navigate("/")
+                } else {
+                    throw new Error("Token not found")
                 }
-            }
+            
 
             } catch(error){
+                console.error(error);
                 setErrors({
                     password:"Invalid email or password"
                 });
@@ -73,24 +81,24 @@
 
                     <form onSubmit={handleLogin}> 
                         <div className="input-group">
-                            <label>Email Address</label>
+                            <label>Email address</label>
                             <input
-                            type="email"
+                            type="identifier"
                             placeholder="Enter your email"
-                            value={email}
+                            value={identifier}
 
                             onChange={(e)=> {
-                                setEmail(e.target.value);
-                                setErrors(prev => ({...prev,email: ""}));
+                                setIdentifier(e.target.value);
+                                setErrors(prev => ({...prev,identifier: ""}));
                             }}
-                            className={errors.email ? "input-error" : ""}
+                            className={`form-control ${errors.identifier ? "error" : ""}`}
                           />
-                          {errors.email &&(
-                            <span className="error-text">{errors.email}</span>
+                          {errors.identifier &&(
+                            <span className="error-text">{errors.identifier}</span>
                           )}
                       </div>
 
-                        {!forgotMode && (
+                        
                             <div className="input-group">
 
                                 <label>Password</label>
@@ -104,7 +112,7 @@
                                          setErrors(prev => ({...prev, password: ""}));
                                         }}
 
-                                    className={errors.password ? "input-error" : ""}
+                                    className={`form-control ${errors.password ? "error" : ""}`}
                                 />
                                 <span className="eye-icon"
                                 onClick={()=> setShowPassword(!showPassword)}>
@@ -116,22 +124,18 @@
                             <span className="error-text">{errors.password}</span>
                            )}
                            </div>
-                        )}
+                    
 
                         <div className="forgot-password">
-                            {!forgotMode ? (
-                                <span onClick={() => setForgotMode(true)}>
+                            
+                                <span onClick={() => navigate("/forgot-password")}>
                                     Forgot Password?
-                                </span>
-                            ) : (
-                                <span onClick={() => setForgotMode(false)}>
-                                    Back to Login
-                                </span>
-                            )}
+                                </span>    
+                            
                         </div>   
 
                         <button type ="submit"  className="btn-SignIn" disabled={loading}>
-                            {loading ? "Signing In..." : forgotMode ? "Send Reset Link" :"Sign In"}
+                            {loading ? "Signing In..." :"Sign In"}
                         </button>
                     </form>
 

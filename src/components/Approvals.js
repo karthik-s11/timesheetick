@@ -51,7 +51,7 @@ const Approvals = ({currentUserRole}) => {
                 ?"Reviewing Manager timesheets for final validation"
                 :"Review team submissions for this week"}
             </p>
-        </header>
+        </header>     
 
         <div className="recent-activity">
             <table className="enterprise-table">
@@ -126,7 +126,7 @@ const Approvals = ({currentUserRole}) => {
                             
                             <textarea 
                             id="rejection-reason"
-                            className="standard-textarea"
+                            className="form-control textarea"
                             value={rejectionReason}
                             onChange={(e) => setRejectionReason(e.target.value)}
                             placeholder="Please provide specific details for the correction..."

@@ -1,106 +1,231 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
-
-
+import {
+    getProjects,
+    createProject,
+    updateProject,
+    deleteProject,
+    addProjectMember,
+    getProjectMembers
+} from "../service/api/project";
+import { getManagers, getUsers } from "../service/api/users";
 
 const Projects = ({ user }) => {
-    const role = user?.role;
 
-    const [clients, setClients] = useState([ 
-        { id: 'c101', name: 'Tickmarks Internal' },
-        { id: 'c102', name: 'Enterprise Corp' },
-        { id: 'c103', name: 'Global Inc' }
-    ]);
+    const rolesFromArray = user?.roles?.map(r => r.value) || [];
+    const rolesFromSingle = user?.role ? [user.role] : [];
+    const roles = [...rolesFromArray, ...rolesFromSingle];
+    const isAdmin = roles.includes("Admin");
+    const isManager = roles.includes("Manager");
 
-    const employees = ['Alice', 'Bob', 'Charlie', 'David'];
+     console.log("USER:", user);
+     console.log("ROLES:", roles); 
+     console.log("isAdmin:", isAdmin);
 
-    const [projectData, setProjectData] = useState([
-        { id: 1, name: 'oracle fusion', clientId: 'c101', client: 'Tickmarks Internal', manager: 'John', team: '3 members', status: 'Active' },
-        { id: 2, name: 'NetSuite ERP', clientId: 'c102', client: 'Enterprise Corp', manager: 'smith', team: '4 members', status: 'Inactive' },
-        { id: 3, name: 'Workday hcm', clientId: 'c103', client: 'Global Inc', manager: 'jones', team: '5 members', status: 'Active' },
-    ]);
+    const [projectData, setProjectData] = useState([]);
+    const [clients, setClients] = useState([]);
+    const [employees, setEmployees] = useState([]);
+    const [managers, setManagers] = useState([]);
 
     const [showAssignModal, setShowAssignModal] = useState(false);
     const [selectedClient, setSelectedClient] = useState('');
     const [selectedProject, setSelectedProject] = useState(null);
     const [teamMembers, setTeamMembers] = useState([]);
-    const [selectedManager, setSelectedManager] = useState('');
+    const [selectedManager, setSelectedManager] = useState("");
 
-    
-    const [newClientId, setNewClientId] = useState('');
     const [newClientName, setNewClientName] = useState('');
     const [newProjectName, setNewProjectName] = useState('');
+    const [allProjects, setAllProjects] = useState([]);
+    const [selectedProjectName, setSelectedProjectName] = useState(""); 
 
-    const [toast, setToast] = useState({show: false, message: ''});
+    const [existingIds, setExistingIds] = useState([]);
+    const [existingMembers, setExistingMembers] = useState([]);
 
-    const showNotification =(msg, type ='success') => {
-        setToast({show: true, message: msg, type:type });
-        setTimeout(() => setToast({show: false, message: '', type:'success'}),3000);
+    const [toast, setToast] = useState({ show: false, message: '' });
+
+    const showNotification = (msg, type = 'success') => {
+        setToast({ show: true, message: msg, type });
+        setTimeout(() => setToast({ show: false, message: '', type: 'success' }), 3000);
     };
 
+    //FETCH DATA
+    const fetchProjects = async () => {
+        const response = await getProjects();
+        const res = response?.data?.projects || response || [];
+        console.log("PROJECT API:", res);
+
+        setAllProjects(res);
+
+        const formatted = res.map(p => ({
+            id: p.id,
+            name: p.name,
+            client: p.client,
+            manager: p.managers?.map(m => m.name).join(", "),
+            manager_ids: p.manager_ids,
+            team: p.members?.map(m => m.user_name).join(", ") || "Not Assigned",
+            status: p.status ? 'Active' : 'Inactive'
+        }));
+
+            const visibleProjects = isAdmin
+            ? formatted
+            : formatted.filter(p => 
+                
+            Array.isArray(p.manager_ids) &&
+            user?.id &&
+            p.manager_ids.includes(Number(user?.id || user?.user_id))
+        );
+        
+    setProjectData(visibleProjects);
+
+
+        const uniqueClients = [...new Map(
+            res.map(p => [p.client, { id: p.client, name: p.client }]))
+            .values()];
+            
+            setClients(uniqueClients);
+    };
+
+    const fetchManagers = async () => {
+        const res = await getManagers();
+        const data = res?.data || res || [];
+        setManagers(Array.isArray(data) ? data : []);
+    };
+
+    const fetchUsers = async () => {
+        const res = await getUsers();
+        const employeesData = res?.data?.users || res || [];
+        setEmployees(employeesData);
+    };
+
+    useEffect(() => { 
+        fetchProjects();
+        fetchManagers();
+        fetchUsers();
+
+    }, []);
+
+    useEffect(() => {
+    console.log("Managers:", managers);
+}, [managers]);
+
+    //EDIT
     const handleEditClick = (proj) => {
         setSelectedProject(proj);
-        setNewClientId(proj.clientId);
+        setSelectedClient(proj.client);          
+        setSelectedProjectName(proj.name); 
         setNewClientName(proj.client);
         setNewProjectName(proj.name);
-        setSelectedManager(proj.manager);
+        setSelectedManager(proj.manager_id);
         setShowAssignModal(true);
     };
 
-
-
-    
-    const handleSaveAction = () => {
-        if (!newClientId || !newClientName || !newProjectName || !selectedManager) {
+    // ADMIN SAVE
+    const handleSaveAction = async () => {
+        if (!newClientName || !newProjectName || !selectedManager) {
             alert("Please fill all admin fields");
             return;
         }
 
-        // LOGIC FOR UPDATING EXISTING PROJECT
-        if (selectedProject) {
-            const updated =projectData.map(p =>
-                p.id === selectedProject.id
-                ? {...p, name: newProjectName, clientId: newClientId, client: newClientName, manager: selectedManager}
-                :p
-            );
-            setProjectData(updated);
-            showNotification("Project updated successfully");
-
-        }else{// LOGIC FOR CREATING NEW
-            const newEntry = {
-            id: Date.now(), 
+        const payload = {
             name: newProjectName,
-            clientId: newClientId,
             client: newClientName,
-            manager: selectedManager,
-            team: 'Not Assigned', 
-            status: 'Active'
+            manager_ids: selectedManager ? [Number(selectedManager)] : [],
+            reporting_area: "",
         };
-        setProjectData([...projectData, newEntry]);
-        showNotification("New project created successfully");
+         console.log("PAYLOAD:", payload); 
+
+        try {
+            let res;
+            if (selectedProject) {
+                res = await updateProject(selectedProject.id, payload);
+
+            } else {
+                res = await createProject(payload);    
+            }
+            showNotification(res.message);
+
+            fetchProjects();
+            closeAndReset();
+
+        } catch (err) {
+            console.error(err);
+            alert("Failed to save project");
+
         }
-        closeAndReset();
+    };
 
-        };
+    const closeAndReset = () => {
+        setNewClientName('');
+        setNewProjectName('');
+        setSelectedManager("");
+        setSelectedProject(null);
+        setShowAssignModal(false);
+    };
 
-        const closeAndReset =() => {
-            setNewClientId('');
-            setNewClientName('');
-            setNewProjectName('');
-            setSelectedManager('');
-            setSelectedProject(null);
-            setShowAssignModal(false);
+    const handleSave = async () => {
+         console.log("Saving...", {
+            isAdmin,
+            isManager,
 
-        };
+            selectedProject,
+            newClientName,
+            newProjectName,
+            selectedManager
+        });
+
+        console.log("Selected Project:", selectedProject);
+        console.log("Manager IDs:", selectedProject?.manager_ids);
+        console.log("User ID:", user.id);
+
+    try {
+        if (isAdmin) {
+            await handleSaveAction();
+        } else {
+            if (!selectedProject) {
+                alert("Please select a project");
+                return;
+            }
+
+            if (teamMembers.length === 0) {
+                alert("Please select team members");
+                return;
+            }
+
+            const res = await getProjectMembers(selectedProject.id);
+            const existingMembers = res?.data || [];
+            const existingIds = existingMembers.map(m => m.user_id);
+            for (let userId of teamMembers) {
+                if (!existingIds.includes(userId)) {
+                    await addProjectMember(selectedProject.id, {
+                        user_id: userId
+                    });
+                }
+            }
+
+            showNotification("Team assigned successfully");
+            await fetchProjects();
+            closeAndReset();   
+        }
+    } catch (err) {
+        console.error(err);
+        alert("Something went wrong");
+    }
+};
+
+const filteredEmployees = employees?.filter(
+  emp => emp.parent_id === user?.id
+) || [];
 
     return (
         <div className="main-content">
+
             {toast.show && (
-                <div className = {`toast-notification ${toast.type === 'error' ? 'toast-error' : 'toast-success'}`}>
+                <div className={`toast-notification ${toast.type === 'error' ? 'toast-error' : 'toast-success'}`}>
                     {toast.message}
                 </div>
             )}
+
             <header className="page-header">
                 <div className="header-row">
                     <div>
@@ -108,14 +233,26 @@ const Projects = ({ user }) => {
                         <p className="subtitle">Overview of all active Enterprise projects</p>
                     </div>
                     <div className="header-action">
-                        {role === 'Admin' && (
-                            <button className="btn-primary" onClick={() => {  setShowAssignModal(true); }}>
-        
-                                 Create & Assign
+                        {isAdmin &&(
+                            <button className="btn-primary" onClick={() => {
+                                setSelectedProject(null);
+                                setNewClientName('');
+                                setNewProjectName('');
+                                setSelectedManager("");
+                                setShowAssignModal(true)
+                                }}
+                            >
+                                Create & Assign
                             </button>
                         )}
-                        {role === 'Manager' && (
-                            <button className="btn-primary" onClick={() => setShowAssignModal(true)}>
+                        {isManager &&  (
+                            <button className="btn-primary" onClick={() => {
+                                closeAndReset();
+                                setSelectedClient('');
+                                setTeamMembers([]); 
+                                setShowAssignModal(true)
+                                }}
+                            >
                                 Assign Team
                             </button>
                         )}
@@ -128,37 +265,32 @@ const Projects = ({ user }) => {
                     <thead>
                         <tr>
                             <th>Project Name</th>
-                            <th>Client ID</th>
                             <th>Client</th>
                             <th>Manager</th>
-                            {role === 'Manager' && <th>Team Allocation</th>}
+                            {isManager && <th>Team Allocation</th>}
                             <th>Status</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
+
                     <tbody>
                         {projectData.map(proj => (
                             <tr key={proj.id}>
                                 <td>{proj.name}</td>
-                                <td>{proj.clientId}</td>
                                 <td>{proj.client}</td>
                                 <td>{proj.manager}</td>
-                                {role === 'Manager' && <td>{proj.team}</td>}
-                                <td>
-                                    <span className={proj.status === 'Active' ? 'badge-approved'
-                                        : proj.status === 'Inactive' ?'badge-inactive':'badge-pending'}>
-                                        {proj.status}
-                                    </span>
-                                </td>
-                                <td className ="action-cell">
+                                {isManager && <td>{proj.team}</td>}
+                                <td>{proj.status}</td>
+
+                                <td className="action-cell">
                                     <button className="icon-only-btn btn-edit-standard" onClick={() => handleEditClick(proj)}>
                                         <EditIcon />
                                     </button>
 
-                                    <button className="icon-only-btn btn-delete-standard" onClick={() => {
-                                        if (window.confirm(`Are you sure you want to delete ${proj.name}?`)){
-                                            setProjectData(projectData.filter(p => p.id !== proj.id));
-                                            showNotification("Project deleted successfully", "error"); 
+                                    <button className="icon-only-btn btn-delete-standard" onClick={async () => {
+                                        if (window.confirm(`Are you sure you want to deactivate ${proj.name}?`)) {
+                                            await deleteProject(proj.id);
+                                            fetchProjects();
                                         }
                                     }}>
                                         <DeleteIcon />
@@ -173,81 +305,104 @@ const Projects = ({ user }) => {
             {showAssignModal && (
                 <div className="modal">
                     <div className="modal-content">
+
                         <h3>{selectedProject ? `Edit: ${selectedProject.name}` : 'Create New Project'}</h3>
 
-                        
-                        {role === 'Admin' && (
+                        {isAdmin && (
                             <>
-                                <label>Client ID</label>
-                                <input 
-                                    type="text" 
-                                    placeholder="e.g. c104" 
-                                    value={newClientId} 
-                                    onChange={(e) => setNewClientId(e.target.value)}
-                                    disabled={role === 'Manager'}
-                                    className={role === 'Manager' ? 'input-readonly' :''} 
-                                />
-
                                 <label>Client Name</label>
-                                <input 
-                                    type="text" 
-                                    placeholder="e.g. Oracle Corp" 
-                                    value={newClientName} 
+                                <input
+                                    className="form-control"
+                                    value={newClientName}
                                     onChange={(e) => setNewClientName(e.target.value)}
-                                    disabled={role === 'Manager'} 
-                                    className={role === 'Manager' ? 'input-readonly' : ''} 
                                 />
 
                                 <label>Project Name</label>
-                                <input 
-                                    type="text" 
-                                    placeholder="e.g. Finance ERP" 
-                                    value={newProjectName} 
-                                    onChange={(e) => setNewProjectName(e.target.value)} 
+                                <input
+                                    className="form-control"
+                                    value={newProjectName}
+                                    onChange={(e) => setNewProjectName(e.target.value)}
                                 />
 
                                 <label>Assign Manager</label>
-                                <select value={selectedManager} onChange={(e) => setSelectedManager(e.target.value)}>
+                                <select
+                                    className="form-control select"
+                                    value={selectedManager}
+                                    onChange={(e) => setSelectedManager(Number(e.target.value))}
+                                >
                                     <option value="">-- Select Manager --</option>
-                                    <option>John</option>
-                                    <option>Smith</option>
+                                    {managers.map(m => (
+                                        <option key={m.id} value={m.id}>{m.name}</option>
+                                    ))}
                                 </select>
                             </>
                         )}
 
-                    
-                        {role === 'Manager' && (
+                        {isManager && (
                             <>
                                 <label>Select Client:</label>
-                                <select value={selectedClient} onChange={(e) => setSelectedClient(e.target.value)}>
+                                <select
+                                    className="form-control select"
+                                    value={selectedClient}
+                                    onChange={(e) => setSelectedClient(e.target.value)}
+                                >
                                     <option value="">-- Select --</option>
-                                    {clients.map(c => <option key={c.id} value={c.id}>{c.id} - {c.name}</option>)}
+                                    {clients.map(c => (
+                                        <option key={c.id} value={c.id}>{c.name}</option>
+                                    ))}
                                 </select>
 
                                 <label>Select Project:</label>
-                                <select onChange={(e) => setSelectedProject(projectData.find(p => p.id === Number(e.target.value)))} disabled={!selectedClient}>
+                                
+                                <select
+                                    className="form-control select"
+                                    value={selectedProject?.id || ""}
+                                    onChange={ (e) => {
+                                         const proj = allProjects.find(p => p.id === Number(e.target.value));
+                                         setSelectedProject(proj);
+                                         setSelectedProjectName(proj?.name || "");   
+                                        }}
+                                >
                                     <option value="">-- Select Project --</option>
-                                    {projectData.filter(p => p.clientId === selectedClient).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                                    {allProjects.filter(p => p.client === selectedClient).map(p => (
+                                        <option key={p.id} value={p.id}>{p.name}</option>
+                                    ))}
                                 </select>
 
                                 <label>Assign Team Members:</label>
-                                <select multiple onChange={(e) => setTeamMembers(Array.from(e.target.selectedOptions, o => o.value))}>
-                                    {employees.map(emp => <option key={emp} value={emp}>{emp}</option>)}
+                                <select
+                                    className="form-control select"
+                                    multiple
+                                    onChange={(e) =>
+                                        setTeamMembers(
+                                            Array.from(e.target.selectedOptions, o => Number(o.value))
+                                        )
+                                    }
+                                >
+                                    {filteredEmployees.map(emp => (
+                                        <option key={emp.id} value={emp.id}disabled={existingIds.includes(emp.id)}
+                                        >
+                                            {emp.name} {existingIds.includes(emp.id) ? "(Already Assigned)" : ""}
+                                        </option>
+                                    ))}
                                 </select>
                             </>
                         )}
 
                         <div className="modal-actions">
-                            <button className="btn-save-standard" onClick={role === 'Admin' ? handleSaveAction : () => {
-                                if (selectedProject) {
-                                    setProjectData(projectData.map(p => p.id === selectedProject.id ? { ...p, team: `${teamMembers.length} members` } : p));
-                                }
-                                setShowAssignModal(false);
-                            }}>
+                            <button className="btn-save-standard"
+                            
+                            onClick={handleSave}
+                            
+                            >
                                 Save
                             </button>
-                            <button className="btn-cancel-standard" onClick={() => setShowAssignModal(false)}>Cancel</button>
+
+                            <button className="btn-cancel-standard" onClick={closeAndReset}>
+                                Cancel
+                            </button>
                         </div>
+
                     </div>
                 </div>
             )}
