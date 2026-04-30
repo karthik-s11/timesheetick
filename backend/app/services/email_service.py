@@ -77,30 +77,28 @@ class EmailService:
             clean_password = self.password.strip() if self.password else self.password
             
             try:
-                # Try primary port (usually 587 with STARTTLS)
+                # Reverting to the exact logic from 5cd8dc5 (start_tls=True, no explicit timeout)
                 await aiosmtplib.send(
                     message,
                     hostname=self.host,
                     port=self.port,
                     username=self.username,
                     password=clean_password,
-                    start_tls=(self.port == 587),
-                    use_tls=(self.port == 465),
-                    timeout=10 # Reduced timeout for faster fallback
+                    start_tls=True
                 )
-            except (aiosmtplib.SMTPConnectTimeoutError, ConnectionRefusedError, TimeoutError) as e:
-                # If 587 fails/times out, try 465 as a fallback
+            except Exception as e:
+                # If primary fails, try the fallback port 465 but with the same robust logic
                 fallback_port = 465 if self.port == 587 else 587
-                print(f"⚠ Connection to {self.host}:{self.port} failed. Trying fallback port {fallback_port}...")
+                print(f"⚠ Primary SMTP connection failed: {e}. Trying fallback port {fallback_port}...")
                 await aiosmtplib.send(
                     message,
                     hostname=self.host,
                     port=fallback_port,
                     username=self.username,
                     password=clean_password,
-                    start_tls=(fallback_port == 587),
+                    # For 465, we usually need use_tls=True, but let's try to be flexible
                     use_tls=(fallback_port == 465),
-                    timeout=15
+                    start_tls=(fallback_port == 587)
                 )
             
             print(f"✓ Email sent successfully to {to_email}")
