@@ -132,18 +132,32 @@ def get_entry_label(entry: TimeEntry, db: Session) -> tuple[Optional[int], str, 
 
 
 def get_activity_approvers(entry: TimeEntry, db: Session) -> List[User]:
-    # Separated by logic inside create_time_entry itself now, but keeping for compatibility.
+    """
+    Finds ONLY the managers authorized to Approve/Reject this entry.
+    - Project Entry: All Project Managers.
+    - Activity Entry: Only the Reporting Manager (Employee's Boss).
+    """
+    approvers_ids = set()
+    
     if entry.project_id:
+        # 1. Project Entry -> Only Project Managers can approve
         pm_junctions = db.query(ProjectManager).filter(ProjectManager.project_id == entry.project_id).all()
-        if pm_junctions:
-            pm_user_ids = [pm.user_id for pm in pm_junctions]
-            return db.query(User).filter(User.id.in_(pm_user_ids)).all()
+        for pm in pm_junctions:
+            approvers_ids.add(pm.user_id)
+            
+        project = db.query(Project).get(entry.project_id)
+        if project and project.manager_id:
+            approvers_ids.add(project.manager_id)
+    else:
+        # 2. Activity Entry (Idle, Training, etc.) -> Only Reporting Manager can approve
+        owner = db.query(User).get(entry.user_id)
+        if owner and owner.parent_id:
+            approvers_ids.add(owner.parent_id)
 
-    owner = db.query(User).filter(User.id == entry.user_id).first()
-    if owner and owner.parent_id:
-        parent = db.query(User).filter(User.id == owner.parent_id).first()
-        if parent: return [parent]
-    return []
+    if not approvers_ids:
+        return []
+        
+    return db.query(User).filter(User.id.in_(list(approvers_ids))).all()
 
 
 def build_entry_response(entry: TimeEntry, db: Session,
@@ -389,24 +403,24 @@ async def create_time_entry(
 
     # Submission Alert natively split between project manager and reporting manager
     if status_val == "PENDING":
-        project_managers = []
-        if request.project_id:
-            pm_junctions = db.query(ProjectManager).filter(ProjectManager.project_id == request.project_id).all()
-            if pm_junctions:
-                project_managers = db.query(User).filter(User.id.in_([pm.user_id for pm in pm_junctions])).all()
+        # 1. Determine Approvers (Those who get Approve/Reject buttons)
+        approvers = get_activity_approvers(entry, db)
         
+        # 2. Determine FYI Recipients (Those who just need to know)
         owner = db.query(User).get(target_user_id)
         reporting_manager = db.query(User).get(owner.parent_id) if owner and owner.parent_id else None
         
-        approvers = project_managers if project_managers else ([reporting_manager] if reporting_manager else [])
+        # If it's a project entry and the reporting manager isn't an approver, they get an FYI
+        send_fyi_to_boss = (entry.project_id is not None) and (reporting_manager is not None) and (reporting_manager.id not in [a.id for a in approvers])
         
         emp_name = owner.name if owner else current_user.name
         emp_email = owner.email if owner else current_user.email
         proj_name_label = build_entry_response(entry, db)["project_name"]
         
-        # 1. Send receipt to employee
+        import asyncio
+
+        # A. Send receipt to employee
         try:
-            import asyncio
             asyncio.create_task(
                 email_service.send_timesheet_submission_receipt(
                     employee_email=emp_email,
@@ -420,10 +434,9 @@ async def create_time_entry(
         except Exception as e:
             print(f"Failed to send employee receipt email: {e}")
 
-        # 2. Send action requests to approvers
+        # B. Send Action Requests (with Approve/Reject links) to Approvers
         for approver in approvers:
             try:
-                import asyncio
                 asyncio.create_task(
                     email_service.send_timesheet_submission_notification(
                         manager_email=approver.email,
@@ -441,8 +454,21 @@ async def create_time_entry(
             except Exception as e:
                 print(f"Failed to send submission email: {e}")
                 
-        # 3. Send detailed FYI to reporting manager if they are NOT the approver
-        if reporting_manager and project_managers and reporting_manager.id not in [pm.id for pm in project_managers]:
+        # C. Send FYI Receipt (No buttons) to Reporting Manager if applicable
+        if send_fyi_to_boss:
+            try:
+                asyncio.create_task(
+                    email_service.send_timesheet_submission_receipt(
+                        employee_email=reporting_manager.email,
+                        employee_name=reporting_manager.name,
+                        project_name=f"{proj_name_label} (Submitted to Project Manager)",
+                        total_hours=float(entry.hours),
+                        notes=entry.notes,
+                        work_date=entry.work_date
+                    )
+                )
+            except Exception as e:
+                print(f"Failed to send boss FYI email: {e}")
             try:
                 import asyncio
                 asyncio.create_task(
