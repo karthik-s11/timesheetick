@@ -129,7 +129,13 @@ async def list_projects(
         "statusCode": 200,
         "message": "Projects retrieved successfully",
         "data": {
-            "projects": [build_project_response(p, db, members_map) for p in projects],
+            "projects": [
+                {
+                    **build_project_response(p, db, members_map),
+                    "is_managed_by_me": any(m.user_id == current_user.id for m in p.managers) or p.manager_id == current_user.id
+                }
+                for p in projects
+            ],
             "total": total,
             "page": page,
             "size": size
@@ -388,8 +394,9 @@ async def add_project_member(
             detail="Project not found"
         )
     
-    # Admin or project manager can add members
-    if not check_admin(current_user) and project.manager_id != current_user.id:
+    # Admin or one of the project managers can add members
+    is_manager = any(m.user_id == current_user.id for m in project.managers) or project.manager_id == current_user.id
+    if not check_admin(current_user) and not is_manager:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only admin or project manager can add members"
@@ -450,7 +457,9 @@ async def remove_project_member(
             detail="Project not found"
         )
     
-    if not check_admin(current_user) and project.manager_id != current_user.id:
+    # Admin or one of the project managers can remove members
+    is_manager = any(m.user_id == current_user.id for m in project.managers) or project.manager_id == current_user.id
+    if not check_admin(current_user) and not is_manager:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only admin or project manager can remove members"

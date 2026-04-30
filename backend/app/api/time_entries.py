@@ -1087,6 +1087,7 @@ from app.schemas.schemas import TimeEntryCommentCreate
 async def add_time_entry_comment(
     entry_id: int,
     request: TimeEntryCommentCreate,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -1103,21 +1104,64 @@ async def add_time_entry_comment(
     db.commit()
     db.refresh(entry)
     
-    # Notify the entry owner if someone else commented on it
-    if entry.user_id != current_user.id:
-        owner = db.query(User).filter(User.id == entry.user_id).first()
-        if owner:
-            notification_title = f"New Comment on {entry.work_date}"
-            notification_msg = f"{current_user.name} commented: \"{request.comment[:100]}...\""
+    # --- Email Notifications ---
+    project_name = entry.project.name if entry.project else "General/Activity"
+    
+    # 1. Send receipt to commenter
+    background_tasks.add_task(
+        email_service.send_comment_receipt,
+        email=current_user.email,
+        name=current_user.name,
+        project_name=project_name,
+        comment_text=request.comment
+    )
+    
+    # 2. Notify others in the project
+    recipients = set()
+    
+    # Add project manager
+    if entry.project and entry.project.manager_id:
+        recipients.add(entry.project.manager_id)
+        
+    # Add entry owner
+    recipients.add(entry.user_id)
+    
+    # Add other project members (if it's a project entry)
+    if entry.project_id:
+        members = db.query(ProjectMember).filter(ProjectMember.project_id == entry.project_id).all()
+        for m in members:
+            recipients.add(m.user_id)
             
-            await create_notification(
-                db=db,
-                user_id=owner.id,
-                title=notification_title,
-                message=notification_msg,
-                type="COMMENT",
-                link="/timesheets"
+    # Remove the commenter from recipients
+    if current_user.id in recipients:
+        recipients.remove(current_user.id)
+        
+    # Send alerts
+    for rid in recipients:
+        recipient = db.query(User).filter(User.id == rid).first()
+        if recipient and recipient.email:
+            background_tasks.add_task(
+                email_service.send_comment_alert,
+                email=recipient.email,
+                recipient_name=recipient.name,
+                commenter_name=current_user.name,
+                project_name=project_name,
+                comment_text=request.comment
             )
+            
+            # Also create in-app notification for the entry owner if they are a recipient
+            if rid == entry.user_id:
+                notification_title = f"New Comment on {entry.work_date}"
+                notification_msg = f"{current_user.name} commented: \"{request.comment[:100]}...\""
+                background_tasks.add_task(
+                    create_notification,
+                    db=db,
+                    user_id=owner.id if 'owner' in locals() else recipient.id,
+                    title=notification_title,
+                    message=notification_msg,
+                    type="COMMENT",
+                    link="/timesheets"
+                )
     
     return {
         "status": "success",

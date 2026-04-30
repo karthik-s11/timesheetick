@@ -75,7 +75,14 @@ const Projects = () => {
     }
   };
 
-  const filteredProjects = projects.filter(project => 
+  const sortedProjects = [...projects].sort((a, b) => {
+    // Show managed projects first
+    if (a.is_managed_by_me && !b.is_managed_by_me) return -1;
+    if (!a.is_managed_by_me && b.is_managed_by_me) return 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  const filteredProjects = sortedProjects.filter(project => 
     project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     project.client.toLowerCase().includes(searchTerm.toLowerCase())
   );
@@ -298,7 +305,7 @@ const Projects = () => {
               </thead>
               <tbody>
                 {filteredProjects.map(p => {
-                  const canManage = isAdmin || (isManager && (p.manager_ids || []).includes(user?.id));
+                  const canManage = isAdmin || p.is_managed_by_me;
                   const projectMembers = Array.isArray(p?.members) ? p.members : [];
                   const availableUsers = (Array.isArray(allUsers) ? allUsers : []).filter(u => !projectMembers.some(m => m.user_id === u.id));
                   return (
@@ -386,8 +393,8 @@ const Projects = () => {
               </button>
             </div>
             
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-              <div className="drawer-body">
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+              <div className="drawer-body" style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
                 <div className="form-group">
                   <label className="form-label">Project Name</label>
                   <input 

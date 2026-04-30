@@ -377,4 +377,74 @@ class EmailService:
         """
         return await self.send_email(to_email=support_email, subject=f"Tickmarks Support: [{category}] from {name}", html_content=html_content)
 
+    async def send_comment_receipt(self, email: str, name: str, project_name: str, comment_text: str) -> bool:
+        """Confirm to the commenter that their comment was posted."""
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: #0d9488; padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Comment Posted</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #e2e8f0;">
+                <p style="font-size: 16px; color: #334155;">Hello {name},</p>
+                <p style="font-size: 16px; color: #334155;">Your comment has been successfully posted in <strong>{project_name}</strong>.</p>
+                <div style="background: #f1f5f9; padding: 20px; border-radius: 8px; border-left: 4px solid #0d9488; margin: 20px 0;">
+                    <p style="margin: 0; color: #1e293b; font-style: italic;">"{comment_text}"</p>
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(to_email=email, subject=f"Comment Posted: {project_name}", html_content=html_content)
+
+    async def send_comment_alert(self, email: str, recipient_name: str, commenter_name: str, project_name: str, comment_text: str) -> bool:
+        """Notify others in the project that a new comment was posted."""
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: #0f172a; padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">New Comment in {project_name}</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #e2e8f0;">
+                <p style="font-size: 16px; color: #334155;">Hello {recipient_name},</p>
+                <p style="font-size: 16px; color: #334155;"><strong>{commenter_name}</strong> posted a new comment in the project <strong>{project_name}</strong>.</p>
+                <div style="background: #f1f5f9; padding: 20px; border-radius: 8px; border-left: 4px solid #0f172a; margin: 20px 0;">
+                    <p style="margin: 0; color: #1e293b; font-style: italic;">"{comment_text}"</p>
+                </div>
+                <p style="font-size: 14px; color: #64748b;">You can view the full discussion on your timesheet dashboard.</p>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(to_email=email, subject=f"New Comment: {commenter_name} in {project_name}", html_content=html_content)
+
+    async def send_general_notification_email(self, email: str, name: str, title: str, message: str, link: Optional[str] = None) -> bool:
+        """Send a general purpose notification email."""
+        action_button = ""
+        if link:
+            f_url = self.get_frontend_url()
+            full_link = f"{f_url}{link}" if link.startswith('/') else link
+            action_button = f"""
+            <div style="text-align: center; margin: 30px 0;">
+                <a href="{full_link}" style="background: #0d9488; color: white; padding: 12px 30px; text-decoration: none; border-radius: 6px; font-weight: bold;">View Details</a>
+            </div>
+            """
+            
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: #0f172a; padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">{title}</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #e2e8f0;">
+                <p style="font-size: 16px; color: #334155;">Hello {name},</p>
+                <p style="font-size: 16px; color: #334155; line-height: 1.6;">{message}</p>
+                {action_button}
+                <p style="font-size: 14px; color: #64748b; margin-top: 30px;">You can also check your notifications in the portal.</p>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(to_email=email, subject=f"Notification: {title}", html_content=html_content)
+
 email_service = EmailService()
