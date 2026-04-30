@@ -132,7 +132,7 @@ async def list_projects(
             "projects": [
                 {
                     **build_project_response(p, db, members_map),
-                    "is_managed_by_me": any(m.user_id == current_user.id for m in p.managers) or p.manager_id == current_user.id
+                    "is_managed_by_me": any(m.id == current_user.id for m in p.managers) or p.manager_id == current_user.id
                 }
                 for p in projects
             ],
@@ -395,7 +395,7 @@ async def add_project_member(
         )
     
     # Admin or one of the project managers can add members
-    is_manager = any(m.user_id == current_user.id for m in project.managers) or project.manager_id == current_user.id
+    is_manager = any(m.id == current_user.id for m in project.managers) or project.manager_id == current_user.id
     if not check_admin(current_user) and not is_manager:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -458,7 +458,7 @@ async def remove_project_member(
         )
     
     # Admin or one of the project managers can remove members
-    is_manager = any(m.user_id == current_user.id for m in project.managers) or project.manager_id == current_user.id
+    is_manager = any(m.id == current_user.id for m in project.managers) or project.manager_id == current_user.id
     if not check_admin(current_user) and not is_manager:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
