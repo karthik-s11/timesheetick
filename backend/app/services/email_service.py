@@ -19,35 +19,17 @@ class EmailService:
         self.action_secret = settings.ACTION_SECRET_KEY
         self.algorithm = settings.ALGORITHM
 
-    def _get_deadline_expiry(self, work_date, timezone_name="Asia/Kolkata"):
-        """Calculate Monday EOD deadline in UTC to use as JWT expiration."""
-        from zoneinfo import ZoneInfo
-        try:
-            tz = ZoneInfo(timezone_name)
-        except:
-            tz = ZoneInfo("Asia/Kolkata")
-        
-        # Monday of week following work_date
-        days_to_sunday = 6 - work_date.weekday()
-        sunday = work_date + timedelta(days=days_to_sunday)
-        monday = sunday + timedelta(days=1)
-        
-        # Local EOD
-        local_eod = datetime.combine(monday, datetime.max.time())
-        aware_eod = local_eod.replace(tzinfo=tz)
-        
-        return aware_eod
-
     def get_frontend_url(self, override: Optional[str] = None) -> str:
         """Get the frontend URL, optionally overridden by a dynamic origin (e.g., localhost:3000)."""
         if override:
             return override.rstrip('/')
         return self.frontend_url
 
-    def _generate_action_token(self, payload: dict, expiry: datetime) -> str:
-        """Generate a signed JWT token with a specific absolute expiry time."""
+    def _generate_action_token(self, payload: dict, expires_in_hours: int = 48) -> str:
+        """Generate a signed JWT token for email actions."""
         to_encode = payload.copy()
-        to_encode.update({"exp": expiry})
+        expire = datetime.utcnow() + timedelta(hours=expires_in_hours)
+        to_encode.update({"exp": expire})
         return jwt.encode(to_encode, self.action_secret, algorithm=self.algorithm)
 
     async def send_email(
@@ -76,35 +58,19 @@ class EmailService:
             
             clean_password = self.password.strip() if self.password else self.password
             
-            try:
-                # Use implicit TLS for port 465, STARTTLS for 587
-                await aiosmtplib.send(
-                    message,
-                    hostname=self.host,
-                    port=self.port,
-                    username=self.username,
-                    password=clean_password,
-                    use_tls=(self.port == 465),
-                    start_tls=(self.port == 587)
-                )
-            except Exception as e:
-                # If primary fails, try the fallback port
-                fallback_port = 465 if self.port == 587 else 587
-                print(f"⚠ Primary SMTP connection failed: {e}. Trying fallback port {fallback_port}...")
-                await aiosmtplib.send(
-                    message,
-                    hostname=self.host,
-                    port=fallback_port,
-                    username=self.username,
-                    password=clean_password,
-                    use_tls=(fallback_port == 465),
-                    start_tls=(fallback_port == 587)
-                )
+            await aiosmtplib.send(
+                message,
+                hostname=self.host,
+                port=self.port,
+                username=self.username,
+                password=clean_password,
+                start_tls=True
+            )
             
             print(f"✓ Email sent successfully to {to_email}")
             return True
         except Exception as e:
-            print(f"✗ Failed to send email after fallback: {e}")
+            print(f"✗ Failed to send email: {e}")
             import traceback
             traceback.print_exc()
             return False
@@ -234,17 +200,9 @@ class EmailService:
             eid = entry.get('id')
             total_hours += float(entry.get('hours', 0))
             
-            # Generate tokens for this specific entry relative to its work_date
-            try:
-                wdate = entry.get('work_date')
-                if isinstance(wdate, str):
-                    wdate = datetime.strptime(wdate, "%Y-%m-%d").date()
-                deadline = self._get_deadline_expiry(wdate, entry.get('timezone', 'Asia/Kolkata'))
-            except:
-                deadline = datetime.utcnow() + timedelta(hours=48)
-
-            approve_token = self._generate_action_token({"action": "APPROVE_ENTRY", "id": eid, "manager_id": manager_id}, deadline)
-            reject_token = self._generate_action_token({"action": "REJECT_ENTRY", "id": eid, "manager_id": manager_id}, deadline)
+            # Generate tokens for this specific entry
+            approve_token = self._generate_action_token({"action": "APPROVE_ENTRY", "id": eid, "manager_id": manager_id})
+            reject_token = self._generate_action_token({"action": "REJECT_ENTRY", "id": eid, "manager_id": manager_id})
             
             approve_url = f"{self.backend_url}/api/actions/approve?token={approve_token}"
             reject_url = f"{self.backend_url}/api/actions/reject?token={reject_token}"
@@ -266,9 +224,7 @@ class EmailService:
         
         approve_all_html = ""
         if manager_id:
-            # Bulk token valid for 48 hours as it covers multiple potentially different weeks
-            expiry = datetime.utcnow() + timedelta(hours=48)
-            bulk_token = self._generate_action_token({"action": "BULK_APPROVE", "manager_id": manager_id}, expiry)
+            bulk_token = self._generate_action_token({"action": "BULK_APPROVE", "manager_id": manager_id})
             bulk_url = f"{self.backend_url}/api/actions/bulk-approve?token={bulk_token}"
             approve_all_html = f"""
             <div style="text-align: center; margin: 10px 0 30px 0;">
@@ -382,54 +338,9 @@ class EmailService:
             html_content=html_content
         )
 
-    async def send_manager_action_confirmation(
-        self,
-        manager_email: str,
-        manager_name: str,
-        employee_name: str,
-        entry_details: dict,
-        status: str
-    ) -> bool:
-        """Send confirmation email to the manager who just approved/rejected an entry."""
-        status_color = "#10b981" if status == "APPROVED" else "#ef4444"
-        status_text = "Approved" if status == "APPROVED" else "Rejected"
-        
-        html_content = f"""
-        <html>
-        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-            <div style="background: {status_color}; padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
-                <h1 style="color: white; margin: 0;">Action Confirmed</h1>
-            </div>
-            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
-                <p style="font-size: 16px; color: #334155;">Hello {manager_name},</p>
-                <p style="font-size: 16px; color: #334155;">You have successfully <strong>{status_text.lower()}</strong> the time entry for <strong>{employee_name}</strong>.</p>
-                
-                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
-                    <p style="margin: 5px 0; color: #64748b;"><strong>Project/Activity:</strong> {entry_details.get('project_name', 'N/A')}</p>
-                    <p style="margin: 5px 0; color: #64748b;"><strong>Date:</strong> {entry_details.get('work_date', 'N/A')}</p>
-                    <p style="margin: 5px 0; color: #64748b;"><strong>Hours:</strong> {entry_details.get('hours', 0)}</p>
-                    <p style="margin: 5px 0; color: {status_color}; font-weight: bold;"><strong>Status:</strong> {status}</p>
-                </div>
-                
-                <p style="font-size: 14px; color: #64748b;">This action has been recorded and the employee has been notified.</p>
-            </div>
-            <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
-                <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
-            </div>
-        </body>
-        </html>
-        """
-        
-        return await self.send_email(
-            to_email=manager_email,
-            subject=f"Confirmation: Timesheet {status_text} for {employee_name}",
-            html_content=html_content
-        )
-
-    async def send_password_reset_email(self, email: str, name: str, token: str, base_url: Optional[str] = None) -> bool:
+    async def send_password_reset_email(self, email: str, name: str, token: str) -> bool:
         """Send password reset link."""
-        f_url = self.get_frontend_url(base_url)
-        reset_url = f"{f_url}/reset-password?token={token}"
+        reset_url = f"{self.frontend_url}/reset-password?token={token}"
         
         html_content = f"""
         <html>
@@ -664,21 +575,15 @@ class EmailService:
             html_content=html_content
         )
 
-    async def send_timesheet_submission_notification(self, manager_email: str, manager_name: str, employee_name: str, project_name: str, total_hours: float, entry_id: Optional[int] = None, notes: Optional[str] = None, manager_id: Optional[int] = None, work_date: Optional[datetime.date] = None, emp_timezone: str = "Asia/Kolkata") -> bool:
+    async def send_timesheet_submission_notification(self, manager_email: str, manager_name: str, employee_name: str, project_name: str, total_hours: float, entry_id: Optional[int] = None, notes: Optional[str] = None, manager_id: Optional[int] = None) -> bool:
         """Alert the project manager when a timesheet is submitted with quick action links."""
         
         magic_links_html = ""
         text_magic_links = ""
         
         if entry_id and manager_id:
-            # Synchronize link expiry with the Monday EOD deadline
-            if work_date:
-                deadline = self._get_deadline_expiry(work_date, emp_timezone)
-            else:
-                deadline = datetime.utcnow() + timedelta(hours=48)
-
-            approve_token = self._generate_action_token({"action": "APPROVE_ENTRY", "id": entry_id, "manager_id": manager_id}, deadline)
-            reject_token = self._generate_action_token({"action": "REJECT_ENTRY", "id": entry_id, "manager_id": manager_id}, deadline)
+            approve_token = self._generate_action_token({"action": "APPROVE_ENTRY", "id": entry_id, "manager_id": manager_id})
+            reject_token = self._generate_action_token({"action": "REJECT_ENTRY", "id": entry_id, "manager_id": manager_id})
             
             approve_url = f"{self.backend_url}/api/actions/approve?token={approve_token}"
             reject_url = f"{self.backend_url}/api/actions/reject?token={reject_token}"
@@ -753,61 +658,6 @@ class EmailService:
             text_content=text_content
         )
 
-    async def send_timesheet_submission_receipt(
-        self, 
-        employee_email: str, 
-        employee_name: str, 
-        project_name: str, 
-        total_hours: float, 
-        notes: Optional[str] = None, 
-        work_date: Optional[datetime.date] = None
-    ) -> bool:
-        """Send a receipt email to the employee confirming their timesheet submission."""
-        
-        notes_html = ""
-        if notes:
-            notes_html = f"""
-            <div style="background: #f1f5f9; padding: 15px; border-left: 4px solid #cbd5e1; margin-bottom: 20px;">
-                <p style="margin: 0; font-size: 14px; color: #475569; font-style: italic;">"{notes}"</p>
-            </div>
-            """
-            
-        date_str = work_date.isoformat() if work_date else "N/A"
-
-        html_content = f"""
-        <html>
-        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-            <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
-                <h1 style="color: white; margin: 0;">Submission Receipt</h1>
-            </div>
-            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
-                <p style="font-size: 16px; color: #334155;">Hello {employee_name},</p>
-                <p style="font-size: 16px; color: #334155;">Your timesheet entry has been successfully submitted and is now pending approval.</p>
-                
-                {notes_html}
-                
-                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
-                    <p style="margin: 5px 0; color: #64748b;"><strong>Project/Activity:</strong> {project_name}</p>
-                    <p style="margin: 5px 0; color: #64748b;"><strong>Date:</strong> {date_str}</p>
-                    <p style="margin: 5px 0; color: #64748b;"><strong>Hours:</strong> {total_hours}h</p>
-                    <p style="margin: 5px 0; color: #f59e0b; font-weight: bold;"><strong>Status:</strong> PENDING</p>
-                </div>
-                
-                <p style="font-size: 14px; color: #64748b;">You can view the full details on your time tracking dashboard. You will receive another notification once your manager reviews this entry.</p>
-            </div>
-            <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px;">
-                <p>&copy; {datetime.now().year} Tickmarks. All rights reserved.</p>
-            </div>
-        </body>
-        </html>
-        """
-
-        return await self.send_email(
-            to_email=employee_email,
-            subject=f"Timesheet Submitted: {project_name} ({total_hours}h)",
-            html_content=html_content
-        )
-
     async def send_general_notification_email(self, email: str, name: str, title: str, message: str, link: Optional[str] = None) -> bool:
         """Send a general notification email to complement an in-app notification."""
         
@@ -850,15 +700,6 @@ class EmailService:
         """Notify employee about approval/rejection of their timesheet."""
         status_color = "#10b981" if status == "APPROVED" else "#ef4444"
         
-        resubmit_info = ""
-        if status == "REJECTED":
-            resubmit_info = f"""
-            <div style="background: #fffbeb; border-left: 4px solid #f59e0b; padding: 15px; margin: 20px 0; border-radius: 4px;">
-                <p style="margin: 0; color: #b45309; font-weight: bold;">Action Required:</p>
-                <p style="margin: 5px 0 0 0; color: #92400e; font-size: 14px;">You must resubmit this time entry with corrected information. Please visit the <a href="{self.frontend_url}/timesheets" style="color: #0d9488; text-decoration: underline;">Timesheets page</a> to edit and resubmit.</p>
-            </div>
-            """
-            
         html_content = f"""
         <html>
         <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
@@ -875,8 +716,6 @@ class EmailService:
                     <p style="margin: 5px 0; color: #64748b;"><strong>Hours:</strong> {hours}h</p>
                     <p style="margin: 5px 0; color: {status_color}; font-weight: bold;"><strong>Status:</strong> {status}</p>
                 </div>
-                
-                {resubmit_info}
                 
                 <p style="font-size: 14px; color: #64748b;">You can view the full details on your time tracking dashboard.</p>
             </div>
