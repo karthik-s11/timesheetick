@@ -244,6 +244,10 @@ class TimeEntryApproval(BaseModel):
     rejection_reason: Optional[str] = None
 
 
+class TimeEntryRejection(BaseModel):
+    rejection_reason: str
+
+
 class TimeEntryBulkApproval(BaseModel):
     entry_ids: List[int]
 

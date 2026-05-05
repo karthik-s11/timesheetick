@@ -8,7 +8,7 @@ from app.core.database import get_db
 from app.api.auth import get_current_user
 from app.models.models import User, Project, ProjectMember, TimeEntry, Notification
 from app.schemas.schemas import (
-    TimeEntryCreate, TimeEntryUpdate, TimeEntryApproval, TimeEntryResubmit, TimeEntryBulkApproval
+    TimeEntryCreate, TimeEntryUpdate, TimeEntryApproval, TimeEntryRejection, TimeEntryResubmit, TimeEntryBulkApproval
 )
 import math
 from app.services.email_service import email_service
@@ -803,6 +803,93 @@ async def approve_time_entry(
         "status": "success",
         "statusCode": 200,
         "message": f"Time entry {entry.status.lower()}",
+        "data": build_entry_response(entry, db),
+        "errors": []
+    }
+
+
+@router.post("/{entry_id}/reject")
+async def reject_time_entry(
+    entry_id: int,
+    request: TimeEntryRejection,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    entry = db.query(TimeEntry).filter(TimeEntry.id == entry_id).first()
+    if not entry:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Time entry not found"
+        )
+    
+    if not can_user_approve_entry(entry, current_user, db):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to reject this entry or the window has expired."
+        )
+    
+    if entry.status != "PENDING":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Entry is not pending approval"
+        )
+    
+    entry.status = "REJECTED"
+    entry.rejection_reason = request.rejection_reason
+    entry.approved_by_id = current_user.id
+    entry.approval_date = datetime.utcnow()
+    
+    db.commit()
+    db.refresh(entry)
+
+    # Manager Confirmation Email
+    try:
+        employee_name = db.query(User).get(entry.user_id).name
+        import asyncio
+        asyncio.create_task(
+            email_service.send_manager_action_confirmation(
+                manager_email=current_user.email,
+                manager_name=current_user.name,
+                employee_name=employee_name,
+                entry_details={"project_name": build_entry_response(entry, db)["project_name"], "work_date": str(entry.work_date), "hours": float(entry.hours)},
+                status=entry.status
+            )
+        )
+    except Exception as e:
+        print(f"Failed to send manager confirmation email: {e}")
+
+    # Employee Status Notification
+    employee = db.query(User).get(entry.user_id)
+    if employee:
+        try:
+            import asyncio
+            asyncio.create_task(
+                email_service.send_timesheet_status_notification(
+                    employee_email=employee.email,
+                    employee_name=employee.name,
+                    status=entry.status,
+                    entry_id=entry.id,
+                    hours=float(entry.hours),
+                    project_name=build_entry_response(entry, db)["project_name"]
+                )
+            )
+        except Exception as e:
+            print(f"Failed to send status notification email: {e}")
+    
+    # In-App Notification
+    await create_notification(
+        db=db,
+        user_id=entry.user_id,
+        title="Time Entry Rejected",
+        message=f"Your time entry for {entry.work_date} has been rejected. Reason: {request.rejection_reason}",
+        type="REJECTED",
+        link="/timesheets"
+    )
+
+    return {
+        "status": "success",
+        "statusCode": 200,
+        "message": "Time entry rejected successfully",
         "data": build_entry_response(entry, db),
         "errors": []
     }

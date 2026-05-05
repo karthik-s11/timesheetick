@@ -99,6 +99,7 @@ export const timeEntriesAPI = {
   update: (id, data) => api.put(`/time-entries/${id}`, data),
   delete: (id) => api.delete(`/time-entries/${id}`),
   approve: (id, data) => api.post(`/time-entries/${id}/approve`, data),
+  reject: (id, data) => api.post(`/time-entries/${id}/reject`, data),
   resubmit: (id, data) => api.post(`/time-entries/${id}/resubmit`, data),
   getPendingApprovals: (params) => api.get('/time-entries/pending/approvals', { params }),
   bulkApprove: (entryIds) => api.post('/time-entries/bulk-approve', { entry_ids: entryIds }),
