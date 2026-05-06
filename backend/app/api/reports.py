@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.core.database import get_db
 from app.api.auth import get_current_user
-from app.models.models import User, Project, ProjectMember, TimeEntry
+from app.models.models import User, Project, ProjectMember, TimeEntry, ProjectManager
 from decimal import Decimal
 from app.api.time_entries import SPECIAL_ACTIVITY_LABELS
 
