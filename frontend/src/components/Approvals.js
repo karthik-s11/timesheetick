@@ -15,6 +15,7 @@ const Approvals = () => {
   const [isBulkApproving, setIsBulkApproving] = useState(false);
   const [showCommentsModal, setShowCommentsModal] = useState(false);
   const [newComment, setNewComment] = useState('');
+  const [isBulkAction, setIsBulkAction] = useState(false);
 
   useEffect(() => { 
     fetchPendingApprovals();
@@ -52,17 +53,22 @@ const Approvals = () => {
       return;
     }
     try {
-      await timeEntriesAPI.approve(selectedEntry.id, {
-        status: 'REJECTED',
-        rejection_reason: rejectionReason,
-      });
+      if (isBulkAction) {
+        await timeEntriesAPI.bulkReject(selectedIds, rejectionReason);
+      } else {
+        await timeEntriesAPI.approve(selectedEntry.id, {
+          status: 'REJECTED',
+          rejection_reason: rejectionReason,
+        });
+      }
       setShowRejectModal(false);
       setSelectedEntry(null);
       setRejectionReason('');
+      setIsBulkAction(false);
       fetchPendingApprovals();
     } catch (error) {
       console.error('Error rejecting entry:', error);
-      alert('Failed to reject entry');
+      alert('Failed to reject entries');
     }
   };
 
@@ -178,6 +184,16 @@ const Approvals = () => {
                 disabled={isBulkApproving}
               >
                 Approve Selected ({selectedIds.length})
+              </button>
+            )}
+            {selectedIds.length > 0 && (
+              <button 
+                className="btn btn-danger" 
+                onClick={() => { setIsBulkAction(true); setShowRejectModal(true); }}
+                disabled={isBulkApproving}
+                style={{ backgroundColor: '#ef4444', color: 'white' }}
+              >
+                Reject Selected ({selectedIds.length})
               </button>
             )}
             {filter === 'PENDING' && pendingEntries.length > 0 && (
@@ -338,29 +354,31 @@ const Approvals = () => {
         <div className="premium-drawer-overlay" onClick={() => setShowRejectModal(false)}>
           <div className="premium-drawer" onClick={e => e.stopPropagation()}>
             <div className="drawer-header">
-              <h3>Reject Time Entry</h3>
-              <button className="btn btn-icon" onClick={() => setShowRejectModal(false)}>
+              <h3>{isBulkAction ? `Reject ${selectedIds.length} Entries` : 'Reject Time Entry'}</h3>
+              <button className="btn btn-icon" onClick={() => { setShowRejectModal(false); setIsBulkAction(false); }}>
                 <X size={24} />
               </button>
             </div>
             
             <div className="drawer-body">
-              <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '12px', border: '1px solid var(--border)', marginBottom: '24px' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Employee</label>
-                    <div style={{ fontWeight: 600, fontSize: '14px' }}>{selectedEntry?.user_name}</div>
+              {!isBulkAction && (
+                <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '12px', border: '1px solid var(--border)', marginBottom: '24px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label className="form-label" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Employee</label>
+                      <div style={{ fontWeight: 600, fontSize: '14px' }}>{selectedEntry?.user_name}</div>
+                    </div>
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label className="form-label" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Hours</label>
+                      <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--primary)' }}>{selectedEntry?.hours}h</div>
+                    </div>
                   </div>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Hours</label>
-                    <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--primary)' }}>{selectedEntry?.hours}h</div>
+                  <div className="form-group" style={{ marginTop: '12px', marginBottom: 0 }}>
+                    <label className="form-label" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Project</label>
+                    <div style={{ fontWeight: 600, fontSize: '14px' }}>{selectedEntry?.project_name}</div>
                   </div>
                 </div>
-                <div className="form-group" style={{ marginTop: '12px', marginBottom: 0 }}>
-                   <label className="form-label" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Project</label>
-                   <div style={{ fontWeight: 600, fontSize: '14px' }}>{selectedEntry?.project_name}</div>
-                </div>
-              </div>
+              )}
 
               <div className="form-group">
                 <label className="form-label">Reason for Rejection</label>
@@ -381,7 +399,7 @@ const Approvals = () => {
             </div>
 
             <div className="drawer-footer">
-              <button className="btn btn-secondary" onClick={() => setShowRejectModal(false)}>
+              <button className="btn btn-secondary" onClick={() => { setShowRejectModal(false); setIsBulkAction(false); }}>
                 Cancel
               </button>
               <button className="btn btn-danger" onClick={handleReject} style={{ backgroundColor: '#ef4444', color: 'white' }}>

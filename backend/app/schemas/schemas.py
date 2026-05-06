@@ -252,6 +252,11 @@ class TimeEntryBulkApproval(BaseModel):
     entry_ids: List[int]
 
 
+class TimeEntryBulkRejection(BaseModel):
+    entry_ids: List[int]
+    rejection_reason: str
+
+
 class TimeEntryResubmit(BaseModel):
     hours: Optional[Decimal] = Field(None, ge=0.5, le=24.0)
     notes: Optional[str] = None

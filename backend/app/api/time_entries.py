@@ -8,7 +8,7 @@ from app.core.database import get_db
 from app.api.auth import get_current_user
 from app.models.models import User, Project, ProjectMember, TimeEntry, Notification
 from app.schemas.schemas import (
-    TimeEntryCreate, TimeEntryUpdate, TimeEntryApproval, TimeEntryRejection, TimeEntryResubmit, TimeEntryBulkApproval
+    TimeEntryCreate, TimeEntryUpdate, TimeEntryApproval, TimeEntryRejection, TimeEntryResubmit, TimeEntryBulkApproval, TimeEntryBulkRejection
 )
 import math
 from app.services.email_service import email_service
@@ -65,11 +65,19 @@ def can_user_approve_entry(entry: TimeEntry, user: User, db: Session) -> bool:
         return True
     
     # Project Managers can approve time logged to their projects
-    # We need to fetch manager status (already checked in loops but good for single calls)
-    is_pm = db.query(ProjectManager).filter(
-        ProjectManager.project_id == entry.project_id,
-        ProjectManager.user_id == user.id
-    ).first() is not None if entry.project_id else False
+    is_pm = False
+    if entry.project_id:
+        # Check junction table
+        is_pm_junction = db.query(ProjectManager).filter(
+            ProjectManager.project_id == entry.project_id,
+            ProjectManager.user_id == user.id
+        ).first() is not None
+        
+        # Check primary manager
+        project = db.query(Project).get(entry.project_id)
+        is_primary_mgr = project and project.manager_id == user.id
+        
+        is_pm = is_pm_junction or is_primary_mgr
     
     # Reporting Managers can approve their team's entries
     employee = db.query(User).filter(User.id == entry.user_id).first()
@@ -162,7 +170,8 @@ def get_activity_approvers(entry: TimeEntry, db: Session) -> List[User]:
 
 def build_entry_response(entry: TimeEntry, db: Session,
                          users_cache: dict = None,
-                         projects_cache: dict = None) -> dict:
+                         projects_cache: dict = None,
+                         current_user: User = None) -> dict:
     """Build a single entry response. Pass caches for bulk use to avoid N+1."""
     
     def get_user(uid):
@@ -204,6 +213,11 @@ def build_entry_response(entry: TimeEntry, db: Session,
                 "created_at": c.created_at.isoformat()
             })
     
+    # Permission flag for UI
+    can_approve = False
+    if current_user and entry.status == "PENDING":
+        can_approve = can_user_approve_entry(entry, current_user, db)
+
     return {
         "id": entry.id,
         "user_id": entry.user_id,
@@ -222,11 +236,12 @@ def build_entry_response(entry: TimeEntry, db: Session,
         "resubmission_notes": entry.resubmission_notes,
         "late_entry_reason": entry.late_entry_reason,
         "created_at": entry.created_at.isoformat(),
-        "comments": comments_list
+        "comments": comments_list,
+        "can_approve": can_approve
     }
 
 
-def build_entries_bulk(entries: list, db: Session) -> list:
+def build_entries_bulk(entries: list, db: Session, current_user: User = None) -> list:
     """Build responses for a list of entries with minimal DB queries."""
     if not entries:
         return []
@@ -255,7 +270,7 @@ def build_entries_bulk(entries: list, db: Session) -> list:
         projects = db.query(Project).filter(Project.id.in_(project_ids)).all()
         projects_cache = {p.id: p for p in projects}
 
-    return [build_entry_response(e, db, users_cache, projects_cache) for e in entries]
+    return [build_entry_response(e, db, users_cache, projects_cache, current_user) for e in entries]
 
 
 @router.get("")
@@ -988,6 +1003,45 @@ async def resubmit_time_entry(
     }
 
 
+@router.post("/bulk-reject")
+async def bulk_reject_entries(
+    request: TimeEntryBulkRejection,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if not check_admin(current_user) and not check_manager(current_user):
+        raise HTTPException(status_code=403, detail="Manager access required")
+    
+    entries = db.query(TimeEntry).filter(TimeEntry.id.in_(request.entry_ids)).all()
+    
+    count = 0
+    now = datetime.utcnow()
+    for entry in entries:
+        if can_user_approve_entry(entry, current_user, db) and entry.status == "PENDING":
+            entry.status = "REJECTED"
+            entry.rejection_reason = request.rejection_reason
+            entry.approved_by_id = current_user.id
+            entry.approval_date = now
+            count += 1
+            
+            await create_notification(
+                db=db,
+                user_id=entry.user_id,
+                title="Time Entry Rejected",
+                message=f"Your time entry for {entry.work_date} has been rejected (Bulk). Reason: {request.rejection_reason}",
+                type="REJECTED",
+                link="/timesheets"
+            )
+
+    db.commit()
+    
+    return {
+        "status": "success",
+        "message": f"Successfully rejected {count} entries",
+        "count": count
+    }
+
+
 @router.post("/bulk-approve")
 async def bulk_approve_entries(
     request: TimeEntryBulkApproval,
@@ -1119,15 +1173,23 @@ async def get_pending_approvals(
     query = db.query(TimeEntry).filter(TimeEntry.status.in_(status_filter))
     
     if not check_admin(current_user):
-        managed_projects = db.query(ProjectManager).filter(ProjectManager.user_id == current_user.id).all()
-        project_ids = [p.project_id for p in managed_projects]
+        # 1. Projects where user is Primary Manager
+        primary_managed = db.query(Project.id).filter(Project.manager_id == current_user.id).all()
+        primary_ids = [p[0] for p in primary_managed]
         
+        # 2. Projects where user is Assistant Manager (Junction Table)
+        assistant_managed = db.query(ProjectManager.project_id).filter(ProjectManager.user_id == current_user.id).all()
+        assistant_ids = [p[0] for p in assistant_managed]
+        
+        all_managed_project_ids = list(set(primary_ids + assistant_ids))
+        
+        # 3. Team members (Direct Reports)
         team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
         team_member_ids = [member_id for (member_id,) in team_member_ids]
 
         query = query.filter(
             or_(
-                TimeEntry.project_id.in_(project_ids if project_ids else [-1]),
+                TimeEntry.project_id.in_(all_managed_project_ids if all_managed_project_ids else [-1]),
                 TimeEntry.user_id.in_(team_member_ids if team_member_ids else [-1])
             )
         )
@@ -1142,54 +1204,16 @@ async def get_pending_approvals(
             TimeEntry.notes.ilike(search_f)
         ))
     
+    # Sort by date descending
+    query = query.order_by(TimeEntry.work_date.desc(), TimeEntry.created_at.desc())
+    
     entries = query.all()
-    
-    # Batch-fetch PM status for current user for all projects in these entries
-    project_ids_in_entries = {e.project_id for e in entries if e.project_id}
-    pm_status_map = {}
-    if project_ids_in_entries:
-        managed_by_me = db.query(ProjectManager.project_id).filter(
-            ProjectManager.project_id.in_(project_ids_in_entries),
-            ProjectManager.user_id == current_user.id
-        ).all()
-        pm_status_map = {p[0]: True for p in managed_by_me}
-
-    is_global_admin = check_admin(current_user)
-    # Re-fetch team member IDs if not available (admins)
-    if 'team_member_ids' not in locals():
-        tids = db.query(User.id).filter(User.parent_id == current_user.id).all()
-        team_member_ids = [tid for (tid,) in tids]
-    
-    # Use bulk builder for basic data
-    raw_entries_list = build_entries_bulk(entries, db)
-    
-    # Get manager's current date for window check
-    tz_name = getattr(current_user, "timezone", "Asia/Kolkata") or "Asia/Kolkata"
-    try:
-        user_tz = ZoneInfo(tz_name)
-    except:
-        user_tz = ZoneInfo("Asia/Kolkata")
-    today_in_tz = datetime.now(user_tz).date()
-    
-    # Add 'can_approve' logic using unified helper
-    for r, e in zip(raw_entries_list, entries):
-        r["can_approve"] = can_user_approve_entry(e, current_user, db)
-        if not r["can_approve"]:
-            # If they had basic permission but window expired
-            is_pm = pm_status_map.get(e.project_id, False)
-            is_report = e.user_id in team_member_ids
-            if is_pm or is_report:
-                r["locked_reason"] = "Manager window expired (Mon EOD)"
-        
-        # Ensure 'comments' is present
-        if "comments" not in r:
-            r["comments"] = []
     
     return {
         "status": "success",
         "statusCode": 200,
         "message": "Pending approvals retrieved successfully",
-        "data": raw_entries_list,
+        "data": build_entries_bulk(entries, db, current_user=current_user),
         "errors": []
     }
 

@@ -103,6 +103,7 @@ export const timeEntriesAPI = {
   resubmit: (id, data) => api.post(`/time-entries/${id}/resubmit`, data),
   getPendingApprovals: (params) => api.get('/time-entries/pending/approvals', { params }),
   bulkApprove: (entryIds) => api.post('/time-entries/bulk-approve', { entry_ids: entryIds }),
+  bulkReject: (entryIds, reason) => api.post('/time-entries/bulk-reject', { entry_ids: entryIds, rejection_reason: reason }),
   bulkApproveFiltered: (params) => api.post('/time-entries/bulk-approve-filtered', null, { params }),
   addComment: (id, comment) => api.post(`/time-entries/${id}/comments`, { comment }),
 };
