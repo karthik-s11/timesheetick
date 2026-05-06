@@ -26,7 +26,7 @@ BASE_STYLE = """
     .icon { font-size: 3.5rem; margin-bottom: 1.5rem; }
     .success { color: #10b981; }
     .error { color: #ef4444; }
-    .btn { display: inline-block; background: #0d9488; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; text-decoration: none; font-weight: 600; transition: background 0.2s; border: none; cursor: pointer; width: 100%; margin-top: 1rem; }
+    .btn { display: block; background: #0d9488; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; text-decoration: none; font-weight: 600; transition: background 0.2s; border: none; cursor: pointer; width: 100%; margin-top: 1.5rem; box-sizing: border-box; }
     .btn:hover { background: #0f766e; }
     .form-group { text-align: left; margin-bottom: 1.5rem; }
     label { display: block; font-weight: 600; margin-bottom: 0.5rem; color: #475569; }
@@ -50,7 +50,7 @@ async def approve_time_entry(token: str = Query(...), db: Session = Depends(get_
          return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon error'>❌</div><h1>Entry Not Found</h1><p>The time entry you are trying to approve no longer exists.</p></div>", status_code=404)
     
     if entry.status != "PENDING":
-        return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>✅</div><h1>Entry Already Processed</h1><p>The time entry for <b>{entry.work_date}</b> has already been <b>{entry.status}</b>. No further action is required.</p><a href='{settings.FRONTEND_URL}' class='btn'>Back, to Portal</a></div>")
+        return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>✅</div><h1>Entry Already Processed</h1><p>The time entry for <b>{entry.work_date}</b> has already been <b>{entry.status}</b>. No further action is required.</p><a href='{settings.FRONTEND_URL}' class='btn'>Back to Portal</a></div>")
 
     # Perform approval
     entry.status = "APPROVED"
@@ -78,7 +78,7 @@ async def approve_time_entry(token: str = Query(...), db: Session = Depends(get_
     except Exception as e:
         print(f"Failed to send manager confirmation email: {e}")
     
-    return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>✅</div><h1>Entry Approved</h1><p>The time entry for <b>{entry.work_date}</b> has been successfully approved.</p><a href='{settings.FRONTEND_URL}' class='btn'>Back, to Portal</a></div>")
+    return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>✅</div><h1>Entry Approved</h1><p>The time entry for <b>{entry.work_date}</b> has been successfully approved.</p><a href='{settings.FRONTEND_URL}' class='btn'>Back to Portal</a></div>")
 
 @router.get("/reject")
 async def reject_form(token: str = Query(...), db: Session = Depends(get_db)):
