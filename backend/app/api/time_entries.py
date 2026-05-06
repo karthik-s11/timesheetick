@@ -788,10 +788,10 @@ async def approve_time_entry(
                 email_service.send_timesheet_status_notification(
                     employee_email=employee.email,
                     employee_name=employee.name,
+                    project_name=build_entry_response(entry, db)["project_name"],
                     status=entry.status,
-                    entry_id=entry.id,
-                    hours=float(entry.hours),
-                    project_name=build_entry_response(entry, db)["project_name"]
+                    manager_name=current_user.name,
+                    rejection_reason=entry.rejection_reason
                 )
             )
         except Exception as e:
@@ -882,10 +882,10 @@ async def reject_time_entry(
                 email_service.send_timesheet_status_notification(
                     employee_email=employee.email,
                     employee_name=employee.name,
+                    project_name=build_entry_response(entry, db)["project_name"],
                     status=entry.status,
-                    entry_id=entry.id,
-                    hours=float(entry.hours),
-                    project_name=build_entry_response(entry, db)["project_name"]
+                    manager_name=current_user.name,
+                    rejection_reason=entry.rejection_reason
                 )
             )
         except Exception as e:
@@ -1032,6 +1032,19 @@ async def bulk_reject_entries(
                 type="REJECTED",
                 link="/timesheets"
             )
+            # Add Email Notification
+            employee = db.query(User).get(entry.user_id)
+            if employee:
+                asyncio.create_task(
+                    email_service.send_timesheet_status_notification(
+                        employee_email=employee.email,
+                        employee_name=employee.name,
+                        project_name=build_entry_response(entry, db)["project_name"],
+                        status=entry.status,
+                        manager_name=current_user.name,
+                        rejection_reason=entry.rejection_reason
+                    )
+                )
 
     db.commit()
     
@@ -1076,6 +1089,18 @@ async def bulk_approve_entries(
                 type="APPROVED",
                 link="/timesheets"
             )
+            # Add Email Notification
+            employee = db.query(User).get(entry.user_id)
+            if employee:
+                asyncio.create_task(
+                    email_service.send_timesheet_status_notification(
+                        employee_email=employee.email,
+                        employee_name=employee.name,
+                        project_name=build_entry_response(entry, db)["project_name"],
+                        status=entry.status,
+                        manager_name=current_user.name
+                    )
+                )
 
     db.commit()
     
