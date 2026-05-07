@@ -121,9 +121,9 @@ const Layout = ({ children }) => {
     const navItems = [
         { path: '/dashboard', icon: DashboardIcon, label: 'Dashboard' },
         { path: '/timesheets', icon: AccessTimeIcon, label: 'Timesheet' },
+        { path: '/projects', icon: FolderIcon, label: 'Projects' },
         ...(isAdmin() || isManager() ? [
             { path: '/approvals', icon: AssignmentTurnedInIcon, label: 'Approvals' },
-            { path: '/projects', icon: FolderIcon, label: 'Projects' },
             { path: '/reports', icon: BarChartIcon, label: 'Reports' }
         ] : []),
         ...(isAdmin() ? [

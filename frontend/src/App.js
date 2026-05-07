@@ -47,7 +47,26 @@ const AnimatedPage = ({ children }) => {
   );
 };
 
-const AnimatedRoutes = ({ isAuthenticated }) => {
+const RoleProtectedRoute = ({ children, allowedRoles }) => {
+  const { user, isAdmin, isManager } = useAuthStore();
+  
+  if (!user) return <Navigate to="/" replace />;
+  
+  const role = user.role?.toUpperCase();
+  const isAllowed = allowedRoles.some(r => {
+    if (r === 'ADMIN') return isAdmin();
+    if (r === 'MANAGER') return isManager();
+    return r === role;
+  });
+
+  if (!isAllowed) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return children;
+};
+
+const AnimatedRoutes = ({ isAuthenticated, user }) => {
   const location = useLocation();
   return (
     <AnimatePresence mode="wait">
@@ -75,10 +94,31 @@ const AnimatedRoutes = ({ isAuthenticated }) => {
                   <Routes location={location} key={location.pathname}>
                     <Route path="/dashboard" element={<ErrorBoundary><AnimatedPage><Dashboard /></AnimatedPage></ErrorBoundary>} />
                     <Route path="/timesheets" element={<ErrorBoundary><AnimatedPage><Timesheets /></AnimatedPage></ErrorBoundary>} />
-                    <Route path="/approvals" element={<ErrorBoundary><AnimatedPage><Approvals /></AnimatedPage></ErrorBoundary>} />
+                    <Route 
+                      path="/approvals" 
+                      element={
+                        <RoleProtectedRoute allowedRoles={['ADMIN', 'MANAGER']}>
+                          <ErrorBoundary><AnimatedPage><Approvals /></AnimatedPage></ErrorBoundary>
+                        </RoleProtectedRoute>
+                      } 
+                    />
                     <Route path="/projects" element={<ErrorBoundary><AnimatedPage><Projects /></AnimatedPage></ErrorBoundary>} />
-                    <Route path="/reports" element={<ErrorBoundary><AnimatedPage><Reports /></AnimatedPage></ErrorBoundary>} />
-                    <Route path="/users" element={<ErrorBoundary><AnimatedPage><UserProvisioning /></AnimatedPage></ErrorBoundary>} />
+                    <Route 
+                      path="/reports" 
+                      element={
+                        <RoleProtectedRoute allowedRoles={['ADMIN', 'MANAGER']}>
+                          <ErrorBoundary><AnimatedPage><Reports /></AnimatedPage></ErrorBoundary>
+                        </RoleProtectedRoute>
+                      } 
+                    />
+                    <Route 
+                      path="/users" 
+                      element={
+                        <RoleProtectedRoute allowedRoles={['ADMIN']}>
+                          <ErrorBoundary><AnimatedPage><UserProvisioning /></AnimatedPage></ErrorBoundary>
+                        </RoleProtectedRoute>
+                      } 
+                    />
                     <Route path="/profile" element={<ErrorBoundary><AnimatedPage><Profile /></AnimatedPage></ErrorBoundary>} />
                     <Route path="/support" element={<ErrorBoundary><AnimatedPage><Support /></AnimatedPage></ErrorBoundary>} />
                   </Routes>
@@ -142,7 +182,7 @@ function App() {
     <ThemeProvider theme={muiTheme}>
       <CssBaseline />
       <BrowserRouter>
-        <AnimatedRoutes isAuthenticated={isAuthenticated} />
+        <AnimatedRoutes isAuthenticated={isAuthenticated} user={user} />
         <FloatingSupport />
       </BrowserRouter>
     </ThemeProvider>

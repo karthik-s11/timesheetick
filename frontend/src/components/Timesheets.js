@@ -321,8 +321,11 @@ const Timesheets = () => {
     setShowModal(true);
   };
 
-  const handleEditRejectedEntry = (entry) => {
+  const handleEditEntry = (entry) => {
     setEditingEntry(entry);
+    if (entry.status === 'DRAFT') {
+      setActiveDraftId(entry.id);
+    }
     setFormData({
       selection: entry.activity_type ? `activity:${entry.activity_type}` : `project:${entry.project_id}`,
       project_id: entry.project_id ? entry.project_id.toString() : '',
@@ -477,7 +480,7 @@ const Timesheets = () => {
                       {getRejectedEntriesForDate(selectedDate).map(entry => (
                         <div key={entry.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'white', padding: '8px 12px', borderRadius: '8px', border: '1px solid #feb2b2' }}>
                           <span style={{ fontSize: '13px', fontWeight: 500 }}>{entry.project_name}</span>
-                          <button type="button" className="btn btn-sm btn-primary" onClick={() => handleEditRejectedEntry(entry)}>Fix Now</button>
+                          <button type="button" className="btn btn-sm btn-primary" onClick={() => handleEditEntry(entry)}>Fix Now</button>
                         </div>
                       ))}
                     </div>
@@ -589,27 +592,37 @@ const Timesheets = () => {
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       {getEntriesForDate(selectedDate).filter(entry => entry.status !== 'REJECTED').map(entry => (
-                        <div key={entry.id} style={{ background: 'white', padding: '10px 16px', borderRadius: '12px', fontSize: '13px', border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: '0 1px 2px rgba(0,0,0,0.02)' }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                            <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{entry.project_name}</span>
+                        <div key={entry.id} style={{ background: entry.status === 'DRAFT' ? 'rgba(59, 130, 246, 0.05)' : 'white', padding: '10px 16px', borderRadius: '12px', fontSize: '13px', border: entry.status === 'DRAFT' ? '1px dashed var(--primary)' : '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: '0 1px 2px rgba(0,0,0,0.02)' }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: 1 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{entry.project_name}</span>
+                              {entry.status === 'DRAFT' && <span style={{ fontSize: '10px', background: 'rgba(59, 130, 246, 0.1)', color: '#3b82f6', padding: '2px 6px', borderRadius: '4px', fontWeight: 700 }}>DRAFT</span>}
+                            </div>
                             {entry.activity_type && <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>{entry.activity_type.replace('_', ' ')}</span>}
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                             <span style={{ color: 'var(--primary)', fontWeight: 700, background: 'rgba(13, 148, 136, 0.1)', padding: '4px 10px', borderRadius: '20px' }}>{entry.hours}h</span>
-                            <button
-                              type="button"
-                              onClick={(e) => { e.stopPropagation(); openComments(entry); }}
-                              className="btn-icon"
-                              style={{ color: (entry.comments && entry.comments.length > 0) ? 'var(--primary)' : 'var(--text-secondary)', background: (entry.comments && entry.comments.length > 0) ? 'rgba(13, 148, 136, 0.1)' : 'transparent', position: 'relative' }}
-                              title="View/Add Comments"
-                            >
-                              <MessageSquare size={18} />
-                              {entry.comments && entry.comments.length > 0 && (
-                                <span style={{ position: 'absolute', top: -5, right: -5, background: 'var(--primary)', color: 'white', fontSize: '10px', borderRadius: '10px', minWidth: '16px', height: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold' }}>
-                                  {entry.comments.length}
-                                </span>
+                            <div style={{ display: 'flex', gap: '4px' }}>
+                              {entry.status === 'DRAFT' && (
+                                <button type="button" onClick={() => handleEditEntry(entry)} className="btn-icon" title="Resume/Edit Draft" style={{ color: 'var(--primary)' }}>
+                                  <Clock size={18} />
+                                </button>
                               )}
-                            </button>
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); openComments(entry); }}
+                                className="btn-icon"
+                                style={{ color: (entry.comments && entry.comments.length > 0) ? 'var(--primary)' : 'var(--text-secondary)', background: (entry.comments && entry.comments.length > 0) ? 'rgba(13, 148, 136, 0.1)' : 'transparent', position: 'relative' }}
+                                title="View/Add Comments"
+                              >
+                                <MessageSquare size={18} />
+                                {entry.comments && entry.comments.length > 0 && (
+                                  <span style={{ position: 'absolute', top: -5, right: -5, background: 'var(--primary)', color: 'white', fontSize: '10px', borderRadius: '10px', minWidth: '16px', height: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold' }}>
+                                    {entry.comments.length}
+                                  </span>
+                                )}
+                              </button>
+                            </div>
                           </div>
                         </div>
                       ))}

@@ -144,7 +144,7 @@ const Projects = () => {
     setIsSaving(true);
     const finalData = { 
       ...formData, 
-      manager_ids: isAdmin ? (formData.manager_ids || []) : [user?.id] 
+      manager_ids: isAdmin() ? (formData.manager_ids || []) : [user?.id] 
     };
     try {
       if (selectedProject) { await projectsAPI.update(selectedProject.id, finalData); }
@@ -258,7 +258,7 @@ const Projects = () => {
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
-          {(isAdmin || isManager) && (
+          {(isAdmin() || isManager()) && (
             <>
               <button
                 className="btn btn-secondary"
@@ -270,7 +270,7 @@ const Projects = () => {
                 className="btn btn-primary" 
                 onClick={() => { 
                   setSelectedProject(null); 
-                  setFormData({ name: '', client: '', manager_id: isAdmin ? '' : user?.id, reporting_area: '' }); 
+                  setFormData({ name: '', client: '', manager_id: isAdmin() ? '' : user?.id, reporting_area: '' }); 
                   setModalMembers([]);
                   setShowModal(true); 
                 }}
@@ -305,7 +305,7 @@ const Projects = () => {
               </thead>
               <tbody>
                 {filteredProjects.map(p => {
-                  const canManage = isAdmin || p.is_managed_by_me;
+                  const canManage = isAdmin() || p.is_managed_by_me;
                   const projectMembers = Array.isArray(p?.members) ? p.members : [];
                   const availableUsers = (Array.isArray(allUsers) ? allUsers : []).filter(u => !projectMembers.some(m => m.user_id === u.id));
                   return (
@@ -317,7 +317,7 @@ const Projects = () => {
                           {/* Show member names if: admin, manager, or employee assigned to this project */}
                           {(() => {
                             const isEmployeeOnProject = projectMembers.some(m => m.user_id === user?.id);
-                            const canViewMembers = isAdmin || isManager || isEmployeeOnProject;
+                            const canViewMembers = isAdmin() || isManager() || isEmployeeOnProject;
                             
                             if (canViewMembers) {
                               return (
@@ -368,7 +368,7 @@ const Projects = () => {
                               setShowModal(true); 
                             }} title="Edit"><Edit2 size={16} /></button>
                           )}
-                          {isAdmin && (
+                          {isAdmin() && (
                             <button className="btn-icon btn-danger" onClick={() => handleDeleteProject(p.id)} title="Delete"><Trash2 size={16} /></button>
                           )}
                         </div>
@@ -432,7 +432,7 @@ const Projects = () => {
                               setFormData({ ...formData, manager_ids: (formData.manager_ids || []).filter(id => id !== m.id) });
                             }
                           }}
-                          disabled={!isAdmin}
+                          disabled={!isAdmin()}
                           style={{ width: '16px', height: '16px', margin: 0, cursor: 'pointer' }}
                         />
                         <span style={{ fontSize: '14px', color: 'var(--text-primary)' }}>{m.name}</span>
