@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 
 const Reports = () => {
+  const navigate = useNavigate();
   const { isAdmin, isManager } = useAuthStore();
   const [reportData, setReportData] = useState([]);
   const [areaData, setAreaData] = useState([]);
@@ -135,7 +136,7 @@ const Reports = () => {
           className={`tab-item ${activeTab === 'team' ? 'active' : ''}`}
         >
           <List size={16} />
-          {isAdmin || isManager ? 'Detailed Team Activity' : 'My Detailed Activity'}
+          {isAdmin() || isManager() ? 'Detailed Team Activity' : 'My Detailed Activity'}
         </button>
       </div>
 
@@ -204,19 +205,20 @@ const Reports = () => {
           <div className="card">
             <div className="card-header">
               <h3 className="card-title">
-                {isAdmin || isManager ? 'Detailed Team Activity' : 'My Detailed Activity'}
+                {isAdmin() || isManager() ? 'Detailed Team Activity' : 'My Detailed Activity'}
               </h3>
             </div>
             <div className="table-container">
               <table className="table">
                 <thead>
                   <tr>
-                    {(isAdmin || isManager) && <th>Employee</th>}
+                    {(isAdmin() || isManager()) && <th>Employee</th>}
                     <th>Project</th>
                     <th>Date</th>
-                    <th>Hours</th>
                     <th>Status</th>
+                    <th>Actioned By</th>
                     <th>Notes</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -232,14 +234,42 @@ const Reports = () => {
                             {entry.status}
                           </span>
                         </td>
-                        <td className="text-xs text-secondary italic" style={{ maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {entry.notes || '-'}
+                        <td>
+                          {entry.approved_by_name ? (
+                            <span className="text-xs font-medium px-2 py-1 bg-slate-100 rounded border border-slate-200">
+                              {entry.approved_by_name}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-secondary italic">Pending</span>
+                          )}
+                        </td>
+                        <td style={{ maxWidth: '200px' }}>
+                          <div className="text-xs text-secondary italic" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={entry.notes}>
+                            {entry.notes || '-'}
+                          </div>
+                          {entry.status === 'REJECTED' && entry.rejection_reason && (
+                            <div style={{ marginTop: '4px', padding: '4px 8px', background: '#fff5f5', borderLeft: '2px solid #feb2b2', borderRadius: '2px' }}>
+                              <p style={{ fontSize: '10px', color: '#c53030', margin: 0, fontWeight: 600 }}>Reason:</p>
+                              <p style={{ fontSize: '11px', color: '#742a2a', margin: 0 }}>{entry.rejection_reason}</p>
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          {entry.status === 'REJECTED' && (
+                            <button 
+                              className="btn btn-sm btn-primary"
+                              onClick={() => navigate(`/timesheets?date=${entry.work_date}`)}
+                              style={{ fontSize: '11px', padding: '4px 8px' }}
+                            >
+                              Fix Entry
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={(isAdmin || isManager) ? 6 : 5} className="text-center py-8 text-secondary">
+                      <td colSpan={(isAdmin() || isManager()) ? 8 : 7} className="text-center py-8 text-secondary">
                         No activity found for this period.
                       </td>
                     </tr>

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { timeEntriesAPI, projectsAPI, usersAPI, importAPI } from '../services/api';
 import useAuthStore from '../stores/authStore';
 import { ChevronLeft, ChevronRight, Plus, AlertCircle, X, Clock, CheckCircle2, Upload, Download, MessageSquare } from 'lucide-react';
@@ -24,6 +25,7 @@ const emptyFormData = {
 
 
 const Timesheets = () => {
+  const location = useLocation();
   const [currentDate, setCurrentDate] = useState(new Date());
   const [entries, setEntries] = useState([]);
   const [projects, setProjects] = useState([]);
@@ -48,6 +50,20 @@ const Timesheets = () => {
 
   useEffect(() => {
     fetchProjects();
+    
+    // Handle date from URL (e.g. from Reports "Fix" button)
+    const params = new URLSearchParams(location.search);
+    const urlDate = params.get('date');
+    if (urlDate) {
+      setSelectedDate(urlDate);
+      setShowModal(true);
+      // Optional: switch view to that month
+      const d = new Date(urlDate);
+      if (d.getMonth() !== currentDate.getMonth() || d.getFullYear() !== currentDate.getFullYear()) {
+        setCurrentDate(d);
+      }
+    }
+
     if (isAdmin) {
       const fetchUsers = async () => {
         try {
@@ -592,7 +608,22 @@ const Timesheets = () => {
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       {getEntriesForDate(selectedDate).filter(entry => entry.status !== 'REJECTED').map(entry => (
-                        <div key={entry.id} style={{ background: entry.status === 'DRAFT' ? 'rgba(59, 130, 246, 0.05)' : 'white', padding: '10px 16px', borderRadius: '12px', fontSize: '13px', border: entry.status === 'DRAFT' ? '1px dashed var(--primary)' : '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: '0 1px 2px rgba(0,0,0,0.02)' }}>
+                        <div 
+                          key={entry.id} 
+                          onClick={() => entry.status === 'DRAFT' && handleEditEntry(entry)}
+                          style={{ 
+                            background: entry.status === 'DRAFT' ? 'rgba(59, 130, 246, 0.05)' : 'white', 
+                            padding: '10px 16px', 
+                            borderRadius: '12px', 
+                            fontSize: '13px', 
+                            border: entry.status === 'DRAFT' ? '1px dashed var(--primary)' : '1px solid var(--border)', 
+                            display: 'flex', 
+                            justifyContent: 'space-between', 
+                            alignItems: 'center', 
+                            boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+                            cursor: entry.status === 'DRAFT' ? 'pointer' : 'default'
+                          }}
+                        >
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: 1 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                               <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{entry.project_name}</span>

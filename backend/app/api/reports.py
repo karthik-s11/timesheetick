@@ -272,6 +272,7 @@ async def get_daily_report(
             "hours": float(entry.hours),
             "status": entry.status,
             "notes": entry.notes,
+            "rejection_reason": entry.rejection_reason,
             "approved_by_name": approver.name if approver else None
         })
     

@@ -106,7 +106,7 @@ const AnimatedRoutes = ({ isAuthenticated, user }) => {
                     <Route 
                       path="/reports" 
                       element={
-                        <RoleProtectedRoute allowedRoles={['ADMIN', 'MANAGER']}>
+                        <RoleProtectedRoute allowedRoles={['ADMIN', 'MANAGER', 'MEMBER']}>
                           <ErrorBoundary><AnimatedPage><Reports /></AnimatedPage></ErrorBoundary>
                         </RoleProtectedRoute>
                       } 
@@ -135,7 +135,7 @@ const AnimatedRoutes = ({ isAuthenticated, user }) => {
 };
 
 function App() {
-  const { isAuthenticated, fetchCurrentUser, token, theme: currentTheme } = useAuthStore();
+  const { isAuthenticated, fetchCurrentUser, token, user, theme: currentTheme } = useAuthStore();
   const [initializing, setInitializing] = useState(true);
 
   const muiTheme = React.useMemo(() => createTheme({

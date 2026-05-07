@@ -122,9 +122,9 @@ const Layout = ({ children }) => {
         { path: '/dashboard', icon: DashboardIcon, label: 'Dashboard' },
         { path: '/timesheets', icon: AccessTimeIcon, label: 'Timesheet' },
         { path: '/projects', icon: FolderIcon, label: 'Projects' },
+        { path: '/reports', icon: BarChartIcon, label: 'Reports' },
         ...(isAdmin() || isManager() ? [
-            { path: '/approvals', icon: AssignmentTurnedInIcon, label: 'Approvals' },
-            { path: '/reports', icon: BarChartIcon, label: 'Reports' }
+            { path: '/approvals', icon: AssignmentTurnedInIcon, label: 'Approvals' }
         ] : []),
         ...(isAdmin() ? [
             { path: '/users', icon: GroupAddIcon, label: 'User Provisioning' }
