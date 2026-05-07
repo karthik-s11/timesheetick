@@ -503,10 +503,13 @@ const Timesheets = () => {
                   </div>
                 )}
 
-                {editingEntry && (
-                  <div style={{ background: 'rgba(14, 165, 233, 0.05)', borderLeft: '4px solid #0ea5e9', padding: '16px', borderRadius: '0 8px 8px 0', marginBottom: '24px' }}>
-                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', marginBottom: '4px' }}>Rejection Reason:</div>
-                    <div style={{ fontSize: '14px', fontStyle: 'italic', color: 'var(--text-primary)' }}>{editingEntry.rejection_reason || 'No specific details provided.'}</div>
+                {editingEntry && editingEntry.status === 'REJECTED' && editingEntry.rejection_reason && (
+                  <div style={{ marginBottom: '20px', padding: '12px 16px', background: '#fff5f5', borderLeft: '4px solid #feb2b2', borderRadius: '4px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                      <AlertCircle size={16} color="#c53030" />
+                      <span style={{ fontSize: '13px', fontWeight: 600, color: '#c53030' }}>Rejection Reason</span>
+                    </div>
+                    <p style={{ fontSize: '13px', color: '#742a2a', margin: 0 }}>{editingEntry.rejection_reason}</p>
                   </div>
                 )}
 
@@ -682,7 +685,9 @@ const Timesheets = () => {
                     </button>
                   )}
                   <button type="submit" className="btn btn-primary">
-                    {editingEntry ? 'Update & Resubmit' : 'Submit Entry'}
+                    {editingEntry ? (
+                      editingEntry.status === 'REJECTED' ? 'Update and Resubmit' : 'Update and Submit'
+                    ) : 'Submit Entry'}
                   </button>
                 </div>
               </div>

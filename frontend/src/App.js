@@ -48,7 +48,7 @@ const AnimatedPage = ({ children }) => {
 };
 
 const RoleProtectedRoute = ({ children, allowedRoles }) => {
-  const { user, isAdmin, isManager } = useAuthStore();
+  const { user, isAdmin, isManager, isMember } = useAuthStore();
   
   if (!user) return <Navigate to="/" replace />;
   
@@ -56,6 +56,7 @@ const RoleProtectedRoute = ({ children, allowedRoles }) => {
   const isAllowed = allowedRoles.some(r => {
     if (r === 'ADMIN') return isAdmin();
     if (r === 'MANAGER') return isManager();
+    if (r === 'MEMBER') return isMember();
     return r === role;
   });
 

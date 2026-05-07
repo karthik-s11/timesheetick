@@ -574,11 +574,11 @@ async def update_time_entry(
                 detail="Access denied"
             )
         
-        # Allow updating PENDING entries and REJECTED entries (for resubmission)
-        if entry.status not in ["PENDING", "REJECTED"]:
+        # Allow updating DRAFT, PENDING and REJECTED entries
+        if entry.status not in ["DRAFT", "PENDING", "REJECTED"]:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot modify approved entries. Only pending or rejected entries can be edited."
+                detail="Cannot modify approved entries. Only draft, pending or rejected entries can be edited."
             )
             
         # Check locking policy
