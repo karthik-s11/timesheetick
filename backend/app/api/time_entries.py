@@ -487,10 +487,11 @@ async def create_time_entry(
         if send_fyi_to_boss:
             try:
                 asyncio.create_task(
-                    email_service.send_timesheet_submission_receipt(
-                        employee_email=reporting_manager.email,
-                        employee_name=reporting_manager.name,
-                        project_name=f"{proj_name_label} (Submitted to Project Manager)",
+                    email_service.send_boss_fyi_receipt(
+                        boss_email=reporting_manager.email,
+                        boss_name=reporting_manager.name,
+                        employee_name=emp_name,
+                        project_name=proj_name_label,
                         total_hours=float(entry.hours),
                         notes=entry.notes,
                         work_date=entry.work_date
@@ -561,6 +562,8 @@ async def update_time_entry(
 ):
     try:
         entry = db.query(TimeEntry).filter(TimeEntry.id == entry_id).first()
+        if entry:
+            previous_status = entry.status
         if not entry:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -669,9 +672,74 @@ async def update_time_entry(
             entry.approved_by_id = None
             entry.approval_date = None
         
+        # Track if we need to send notifications (Promotion from DRAFT to PENDING)
+        should_notify = (previous_status == "DRAFT" and entry.status == "PENDING")
+        
         db.add(entry)
         db.commit()
         db.refresh(entry)
+
+        if should_notify:
+            # Re-use logic from create_time_entry to send notifications
+            status_val = entry.status
+            target_user_id = entry.user_id
+            
+            # 1. Determine Approvers
+            approvers = get_activity_approvers(entry, db)
+            
+            # 2. Determine FYI Recipients
+            owner = db.query(User).get(target_user_id)
+            reporting_manager = db.query(User).get(owner.parent_id) if owner and owner.parent_id else None
+            
+            send_fyi_to_boss = (entry.project_id is not None) and (reporting_manager is not None) and (reporting_manager.id not in [a.id for a in approvers])
+            
+            emp_name = owner.name if owner else current_user.name
+            emp_email = owner.email if owner else current_user.email
+            proj_name_label = build_entry_response(entry, db)["project_name"]
+            
+            import asyncio
+            # A. Send receipt to employee
+            asyncio.create_task(
+                email_service.send_timesheet_submission_receipt(
+                    employee_email=emp_email,
+                    employee_name=emp_name,
+                    project_name=proj_name_label,
+                    total_hours=float(entry.hours),
+                    notes=entry.notes,
+                    work_date=entry.work_date
+                )
+            )
+
+            # B. Send Action Requests to Approvers
+            for approver in approvers:
+                asyncio.create_task(
+                    email_service.send_timesheet_submission_notification(
+                        manager_email=approver.email,
+                        manager_name=approver.name,
+                        employee_name=emp_name,
+                        project_name=proj_name_label,
+                        total_hours=float(entry.hours),
+                        entry_id=entry.id,
+                        notes=entry.notes,
+                        manager_id=approver.id,
+                        work_date=entry.work_date,
+                        emp_timezone=owner.timezone if owner else current_user.timezone
+                    )
+                )
+                
+            # C. Send FYI Receipt to Reporting Manager
+            if send_fyi_to_boss:
+                asyncio.create_task(
+                    email_service.send_boss_fyi_receipt(
+                        boss_email=reporting_manager.email,
+                        boss_name=reporting_manager.name,
+                        employee_name=emp_name,
+                        project_name=proj_name_label,
+                        total_hours=float(entry.hours),
+                        notes=entry.notes,
+                        work_date=entry.work_date
+                    )
+                )
         
         return {
             "status": "success",
@@ -886,6 +954,22 @@ async def reject_time_entry(
                 status=entry.status
             )
         )
+        
+        # Notify Reporting Manager of Rejection (FYI)
+        owner = db.query(User).get(entry.user_id)
+        if owner and owner.parent_id:
+            reporting_manager = db.query(User).get(owner.parent_id)
+            if reporting_manager and reporting_manager.id != current_user.id:
+                asyncio.create_task(
+                    email_service.send_boss_rejection_fyi(
+                        boss_email=reporting_manager.email,
+                        boss_name=reporting_manager.name,
+                        employee_name=owner.name,
+                        project_name=build_entry_response(entry, db)["project_name"],
+                        rejection_reason=entry.rejection_reason,
+                        manager_name=current_user.name
+                    )
+                )
     except Exception as e:
         print(f"Failed to send manager confirmation email: {e}")
 

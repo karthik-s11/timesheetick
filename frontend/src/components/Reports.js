@@ -18,6 +18,7 @@ const Reports = () => {
   const [reportData, setReportData] = useState([]);
   const [areaData, setAreaData] = useState([]);
   const [teamEntries, setTeamEntries] = useState([]); // Initialized as empty array to prevent .map crashes
+  const [employeeTotals, setEmployeeTotals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('summary');
   const [dateRange, setDateRange] = useState({
@@ -55,6 +56,17 @@ const Reports = () => {
         // Sort by id descending (proxy for newest first)
         allEntries.sort((a, b) => b.id - a.id);
         setTeamEntries(allEntries);
+
+        // Aggregate employee totals
+        const empMap = {};
+        allEntries.forEach(entry => {
+          if (!empMap[entry.user_name]) {
+            empMap[entry.user_name] = { name: entry.user_name, total: 0, projects: new Set() };
+          }
+          empMap[entry.user_name].total += entry.hours;
+          empMap[entry.user_name].projects.add(entry.project_name);
+        });
+        setEmployeeTotals(Object.values(empMap).sort((a, b) => b.total - a.total));
       }
     } catch (error) {
       console.error('Error fetching reports:', error);
@@ -139,6 +151,15 @@ const Reports = () => {
           <List size={16} />
           {isAdmin() || isManager() ? 'Detailed Team Activity' : 'My Detailed Activity'}
         </button>
+        {(isAdmin() || isManager()) && (
+          <button
+            onClick={() => setActiveTab('employees')}
+            className={`tab-item ${activeTab === 'employees' ? 'active' : ''}`}
+          >
+            <Users size={16} />
+            Team Member Summary
+          </button>
+        )}
       </div>
 
       <div className="page-content">
@@ -216,6 +237,7 @@ const Reports = () => {
                     {(isAdmin() || isManager()) && <th>Employee</th>}
                     <th>Project</th>
                     <th>Date</th>
+                    <th>Hours</th>
                     <th>Status</th>
                     <th>Actioned By</th>
                     <th>Notes</th>
@@ -226,7 +248,7 @@ const Reports = () => {
                   {teamEntries.length > 0 ? (
                     teamEntries.map((entry) => (
                       <tr key={entry.id}>
-                        {(isAdmin || isManager) && <td>{entry.user_name}</td>}
+                        {(isAdmin() || isManager()) && <td>{entry.user_name}</td>}
                         <td>{entry.project_name}</td>
                         <td>{new Date(entry.work_date).toLocaleDateString()}</td>
                         <td><span className="font-medium">{entry.hours}h</span></td>
@@ -272,6 +294,49 @@ const Reports = () => {
                     <tr>
                       <td colSpan={(isAdmin() || isManager()) ? 8 : 7} className="text-center py-8 text-secondary">
                         No activity found for this period.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+        {activeTab === 'employees' && (
+          <div className="card report-section">
+            <div className="card-header">
+              <h3 className="card-title">Team Member Performance Summary</h3>
+            </div>
+            <div className="table-container">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Projects Involved</th>
+                    <th className="text-right">Total Hours</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {employeeTotals.length > 0 ? (
+                    employeeTotals.map((emp, idx) => (
+                      <tr key={idx}>
+                        <td><b>{emp.name}</b></td>
+                        <td>
+                          <div className="flex flex-wrap gap-1">
+                            {Array.from(emp.projects).map((p, pidx) => (
+                              <span key={pidx} className="text-xs px-2 py-0.5 bg-slate-100 rounded-full border border-slate-200">
+                                {p}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="text-right font-bold text-lg text-primary">{emp.total.toFixed(1)}h</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan="3" className="text-center py-8 text-secondary">
+                        No team data found for this period.
                       </td>
                     </tr>
                   )}

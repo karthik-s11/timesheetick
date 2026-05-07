@@ -275,7 +275,13 @@ const Timesheets = () => {
         await timeEntriesAPI.update(id, updateData);
         if (!forcedStatus || forcedStatus === 'PENDING') {
            resetModal();
-           alert(editingEntry ? 'Entry resubmitted successfully!' : 'Entry submitted successfully!');
+           let msg = 'Entry submitted successfully!';
+           if (editingEntry) {
+             if (editingEntry.status === 'REJECTED') msg = 'Entry resubmitted successfully!';
+             else if (editingEntry.status === 'DRAFT') msg = 'Entry updated and submitted successfully!';
+             else msg = 'Entry updated successfully!';
+           }
+           alert(msg);
         }
         fetchEntries();
         return;
@@ -670,8 +676,34 @@ const Timesheets = () => {
                   {isSaving && <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Saving...</span>}
                   {lastAutosave && !isSaving && <span style={{ fontSize: '12px', color: 'var(--success)' }}>Autosaved {lastAutosave}</span>}
                 </div>
-                <div style={{ display: 'flex', gap: '12px' }}>
-                  <button type="button" onClick={resetModal} className="btn btn-secondary">
+                <div style={{ display: 'flex', gap: '12px', width: '100%' }}>
+                  {editingEntry && ['DRAFT', 'PENDING', 'REJECTED'].includes(editingEntry.status) && (
+                    <button 
+                      type="button" 
+                      onClick={async () => {
+                        if (window.confirm('Are you sure you want to delete this entry?')) {
+                          try {
+                            await timeEntriesAPI.delete(editingEntry.id);
+                            resetModal();
+                            fetchEntries();
+                          } catch (error) {
+                            console.error('Error deleting entry:', error);
+                            alert('Failed to delete entry');
+                          }
+                        }
+                      }}
+                      className="btn"
+                      style={{ 
+                        marginRight: 'auto',
+                        backgroundColor: 'transparent',
+                        color: '#ef4444',
+                        border: '1px solid #ef4444'
+                      }}
+                    >
+                      Delete
+                    </button>
+                  )}
+                  <button type="button" onClick={resetModal} className="btn btn-secondary" style={{ marginLeft: !editingEntry ? 'auto' : '0' }}>
                     Cancel
                   </button>
                   {!editingEntry && (

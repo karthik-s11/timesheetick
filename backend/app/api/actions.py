@@ -153,6 +153,26 @@ async def process_rejection(token: str = Query(...), reason: str = Form(...), db
     except Exception as e:
         print(f"Failed to send manager confirmation email: {e}")
     
+    # Notify Reporting Manager of Rejection (FYI)
+    try:
+        owner = db.query(User).get(entry.user_id)
+        if owner and owner.parent_id:
+            reporting_manager = db.query(User).get(owner.parent_id)
+            if reporting_manager and reporting_manager.id != manager_id:
+                import asyncio
+                asyncio.create_task(
+                    email_service.send_boss_rejection_fyi(
+                        boss_email=reporting_manager.email,
+                        boss_name=reporting_manager.name,
+                        employee_name=owner.name,
+                        project_name=build_entry_response(entry, db)["project_name"],
+                        rejection_reason=entry.rejection_reason,
+                        manager_name=manager.name if manager else "Project Manager"
+                    )
+                )
+    except Exception as e:
+        print(f"Failed to send boss rejection FYI: {e}")
+    
     return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>🚫</div><h1>Entry Rejected</h1><p>The employee has been notified of the rejection and your reason.</p><a href='{settings.FRONTEND_URL}' class='btn'>Back to Portal</a></div>")
 
 @router.get("/submit")

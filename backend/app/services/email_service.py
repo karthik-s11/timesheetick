@@ -265,6 +265,39 @@ class EmailService:
         """
         return await self.send_email(to_email=employee_email, subject=f"Timesheet Submitted: {project_name} ({total_hours}h)", html_content=html_content)
 
+    async def send_boss_fyi_receipt(self, boss_email: str, boss_name: str, employee_name: str, project_name: str, total_hours: float, notes: Optional[str] = None, work_date: Optional[dt_module.date] = None) -> bool:
+        """Send an FYI email to the reporting manager confirming their employee's submission."""
+        notes_html = ""
+        if notes:
+            notes_html = f"""
+            <div style="background: #f1f5f9; padding: 15px; border-left: 4px solid #cbd5e1; margin-bottom: 20px;">
+                <p style="margin: 0; font-size: 14px; color: #475569; font-style: italic;">"{notes}"</p>
+            </div>
+            """
+        date_str = work_date.isoformat() if work_date else "N/A"
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: #334155; padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Employee Submission (FYI)</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {boss_name},</p>
+                <p style="font-size: 16px; color: #334155;">Your employee <strong>{employee_name}</strong> has submitted a time entry for <strong>{project_name}</strong>.</p>
+                <p style="font-size: 14px; color: #64748b;">(This entry has been sent to the Project Manager for approval. This is an informational receipt for your records.)</p>
+                {notes_html}
+                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Employee:</strong> {employee_name}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Project:</strong> {project_name}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Date:</strong> {date_str}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Hours:</strong> {total_hours}h</p>
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(to_email=boss_email, subject=f"Employee Submission FYI: {employee_name} - {project_name}", html_content=html_content)
+
     async def send_timesheet_status_notification(self, employee_email: str, employee_name: str, project_name: str, status: str, manager_name: str, rejection_reason: Optional[str] = None, entry_details: Dict = None) -> bool:
         """Notify employee about approval/rejection of their timesheet."""
         status_color = "#10b981" if status == "APPROVED" else "#ef4444"
@@ -292,6 +325,28 @@ class EmailService:
         </html>
         """
         return await self.send_email(to_email=employee_email, subject=f"Timesheet {status.title()}: {project_name}", html_content=html_content)
+
+    async def send_boss_rejection_fyi(self, boss_email: str, boss_name: str, employee_name: str, project_name: str, rejection_reason: str, manager_name: str) -> bool:
+        """Notify reporting manager when their employee's time entry is rejected by a Project Manager."""
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: #ef4444; padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Employee Entry Rejected</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                <p style="font-size: 16px; color: #334155;">Hello {boss_name},</p>
+                <p style="font-size: 16px; color: #334155;">This is an FYI that <strong>{employee_name}'s</strong> time entry for <strong>{project_name}</strong> was rejected by the Project Manager ({manager_name}).</p>
+                <div style="background: #fee2e2; border-left: 4px solid #ef4444; padding: 15px; margin: 20px 0; border-radius: 4px;">
+                    <p style="margin: 0; color: #991b1b;"><strong>Rejection Reason:</strong></p>
+                    <p style="margin: 5px 0 0 0; color: #991b1b; font-style: italic;">"{rejection_reason}"</p>
+                </div>
+                <p style="font-size: 14px; color: #64748b;">The employee has been notified and asked to resubmit.</p>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(to_email=boss_email, subject=f"Employee Entry Rejected: {employee_name} - {project_name}", html_content=html_content)
 
     async def send_action_confirmation_to_manager(self, manager_email: str, manager_name: str, employee_name: str, status: str, entry_details: Dict) -> bool:
         """Send confirmation to manager after they use a magic link."""
