@@ -56,8 +56,8 @@ const RoleProtectedRoute = ({ children, allowedRoles }) => {
   const isAllowed = allowedRoles.some(r => {
     if (r === 'ADMIN') return isAdmin();
     if (r === 'MANAGER') return isManager();
-    if (r === 'MEMBER') return isMember();
-    return r === role;
+    if (r === 'MEMBER') return isMember() || isAdmin() || isManager() || user.roles?.some(role => role.value?.toLowerCase() === 'member');
+    return r === role || user.roles?.some(role => role.value?.toUpperCase() === r);
   });
 
   if (!isAllowed) {
