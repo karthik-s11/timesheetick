@@ -38,6 +38,8 @@ const Timesheets = () => {
   const [isImporting, setIsImporting] = useState(false);
   const csvInputRef = useRef(null);
   
+  const [showCommentsModal, setShowCommentsModal] = useState(false);
+  const [selectedEntryForComments, setSelectedEntryForComments] = useState(null);
   const [newComment, setNewComment] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [lastAutosave, setLastAutosave] = useState(null);
