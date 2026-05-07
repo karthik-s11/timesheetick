@@ -38,11 +38,10 @@ const Timesheets = () => {
   const [isImporting, setIsImporting] = useState(false);
   const csvInputRef = useRef(null);
   
-  const [showCommentsModal, setShowCommentsModal] = useState(false);
-  const [selectedEntryForComments, setSelectedEntryForComments] = useState(null);
   const [newComment, setNewComment] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [lastAutosave, setLastAutosave] = useState(null);
+  const [activeDraftId, setActiveDraftId] = useState(null);
   const autosaveTimerRef = useRef(null);
 
   useEffect(() => {
@@ -84,10 +83,12 @@ const Timesheets = () => {
             if (formData.project_id) payload.project_id = parseInt(formData.project_id, 10);
             if (formData.activity_type) payload.activity_type = formData.activity_type;
             
-            // Check if we already have a draft for this project/date to update instead of creating
-            // For simplicity in this first version, we just create a draft. 
-            // Better would be to track a draftId in the modal state.
-            await timeEntriesAPI.create(payload);
+            if (activeDraftId) {
+              await timeEntriesAPI.update(activeDraftId, payload);
+            } else {
+              const response = await timeEntriesAPI.create(payload);
+              setActiveDraftId(response?.data?.data?.id || response?.data?.id);
+            }
             setLastAutosave(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
             fetchEntries();
           }
@@ -134,6 +135,8 @@ const Timesheets = () => {
     setShowModal(false);
     setEditingEntry(null);
     setFormData(emptyFormData);
+    setActiveDraftId(null);
+    setLastAutosave(null);
   };
 
   const downloadSampleCsv = () => {
@@ -205,6 +208,9 @@ const Timesheets = () => {
 
   const openComments = (entry) => {
     setSelectedEntryForComments(entry);
+    // Load draft comment if exists
+    const draft = localStorage.getItem(`comment_draft_${entry.id}`);
+    setNewComment(draft || '');
     setShowCommentsModal(true);
   };
 
@@ -213,6 +219,7 @@ const Timesheets = () => {
     try {
       await timeEntriesAPI.addComment(selectedEntryForComments.id, { comment: newComment.trim() });
       setNewComment('');
+      localStorage.removeItem(`comment_draft_${selectedEntryForComments.id}`);
       // Refresh entries to immediately see the new comment
       await fetchEntries();
       
@@ -240,42 +247,19 @@ const Timesheets = () => {
     }
 
     try {
-      if (editingEntry) {
-        const updateData = { hours: hoursValue };
+      if (editingEntry || activeDraftId) {
+        const id = editingEntry ? editingEntry.id : activeDraftId;
+        const updateData = { hours: hoursValue, status: forcedStatus || 'PENDING' };
+        if (formData.notes) updateData.notes = formData.notes;
+        if (formData.project_id) updateData.project_id = parseInt(formData.project_id, 10);
+        if (formData.activity_type) updateData.activity_type = formData.activity_type;
 
-        if (formData.notes && formData.notes.trim()) {
-          updateData.notes = formData.notes.trim();
+        await timeEntriesAPI.update(id, updateData);
+        if (!forcedStatus || forcedStatus === 'PENDING') {
+           resetModal();
+           alert(editingEntry ? 'Entry resubmitted successfully!' : 'Entry submitted successfully!');
         }
-
-        if (formData.activity_type) {
-          updateData.activity_type = formData.activity_type;
-        } else if (formData.project_id && parseInt(formData.project_id, 10) !== editingEntry.project_id) {
-          updateData.project_id = parseInt(formData.project_id, 10);
-        }
-
-        await timeEntriesAPI.update(editingEntry.id, updateData);
-        resetModal();
         fetchEntries();
-        alert('Entry resubmitted successfully!');
-        return;
-      }
-
-      if (!selectedDate) {
-        alert('Please select a date on the calendar first.');
-        return;
-      }
-
-      if (!formData.project_id && !formData.activity_type) {
-        alert('Please select a project or activity.');
-        return;
-      }
-
-      const existingHours = entries
-        .filter(entry => entry.work_date === selectedDate)
-        .reduce((sum, entry) => sum + parseFloat(entry.hours), 0);
-      const totalHours = existingHours + hoursValue;
-      if (Number.isNaN(totalHours) || totalHours <= 0) {
-        alert('Please enter valid hours.');
         return;
       }
 
@@ -297,8 +281,12 @@ const Timesheets = () => {
         payload.activity_type = formData.activity_type;
       }
 
-      await timeEntriesAPI.create(payload);
-      resetModal();
+      const response = await timeEntriesAPI.create(payload);
+      if (forcedStatus === 'DRAFT') {
+          setActiveDraftId(response?.data?.data?.id || response?.data?.id);
+      } else {
+          resetModal();
+      }
       fetchEntries();
     } catch (error) {
       console.error('Time entry save failed:', error);
@@ -711,7 +699,13 @@ const Timesheets = () => {
                 rows="2" 
                 placeholder="Type a reply..."
                 value={newComment}
-                onChange={e => setNewComment(e.target.value)}
+                onChange={e => {
+                  const val = e.target.value;
+                  setNewComment(val);
+                  if (selectedEntryForComments) {
+                    localStorage.setItem(`comment_draft_${selectedEntryForComments.id}`, val);
+                  }
+                }}
                 style={{ width: '100%', resize: 'none', marginBottom: '12px', background: '#f8fafc' }}
               />
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
