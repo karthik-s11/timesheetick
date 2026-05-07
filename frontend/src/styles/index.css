@@ -684,6 +684,36 @@ body {
   margin-bottom: 4px;
 }
 
+.day-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.indicators-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.rejected-dot {
+  width: 6px;
+  height: 6px;
+  background: #ef4444;
+  border-radius: 50%;
+}
+
+.draft-indicator {
+  width: 6px;
+  height: 6px;
+  background: var(--primary);
+  border-radius: 50%;
+  opacity: 0.6;
+  border: 1px solid white;
+}
+
 .calendar-entry {
   font-size: 11px;
   padding: 2px 6px;

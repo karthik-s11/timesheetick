@@ -176,6 +176,7 @@ class TimeEntryBase(BaseModel):
 
 class TimeEntryCreate(TimeEntryBase):
     user_id: Optional[int] = None
+    status: Optional[str] = "PENDING"
 
 
 class TimeEntryUpdate(BaseModel):
@@ -184,6 +185,7 @@ class TimeEntryUpdate(BaseModel):
     work_date: Optional[date] = None
     hours: Optional[Decimal] = Field(None, ge=0.5, le=24.0)
     notes: Optional[str] = None
+    status: Optional[str] = None
     late_entry_reason: Optional[str] = None
 
     @validator('hours')

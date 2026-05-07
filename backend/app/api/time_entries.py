@@ -293,7 +293,17 @@ async def list_time_entries(
         if check_manager(current_user):
             team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
             allowed_user_ids.extend([m[0] for m in team_member_ids])
+        
+        from sqlalchemy import or_
         query = query.filter(TimeEntry.user_id.in_(allowed_user_ids))
+        
+        # Security: Only see own drafts. Team members' drafts are hidden from managers.
+        query = query.filter(
+            or_(
+                TimeEntry.user_id == current_user.id,
+                TimeEntry.status != "DRAFT"
+            )
+        )
     
     if start_date:
         query = query.filter(TimeEntry.work_date >= start_date)
@@ -396,7 +406,10 @@ async def create_time_entry(
     # Policy allowed multiple entries for same project/date
     
     is_admin_creation = (target_user_id != current_user.id) and check_admin(current_user)
-    status_val = "APPROVED" if is_admin_creation else "PENDING"
+    
+    # Use request status if provided (DRAFT), otherwise default to PENDING (or APPROVED for admins)
+    status_val = request.status if (hasattr(request, 'status') and request.status) else ("APPROVED" if is_admin_creation else "PENDING")
+    
     approved_by_id = current_user.id if is_admin_creation else None
     approval_date = datetime.utcnow() if is_admin_creation else None
 
@@ -417,6 +430,7 @@ async def create_time_entry(
     db.refresh(entry)
 
     # Submission Alert natively split between project manager and reporting manager
+    # ONLY send notifications if NOT a draft
     if status_val == "PENDING":
         # 1. Determine Approvers (Those who get Approve/Reject buttons)
         approvers = get_activity_approvers(entry, db)
@@ -643,11 +657,13 @@ async def update_time_entry(
             entry.hours = request.hours
         if request.notes is not None:
             entry.notes = request.notes
+        if hasattr(request, 'status') and request.status is not None:
+            entry.status = request.status
         if request.late_entry_reason is not None:
             entry.late_entry_reason = request.late_entry_reason
         
         # If this is a resubmission, reset status to PENDING
-        if is_resubmitting:
+        if is_resubmitting and entry.status != "DRAFT":
             entry.status = "PENDING"
             entry.rejection_reason = None
             entry.approved_by_id = None

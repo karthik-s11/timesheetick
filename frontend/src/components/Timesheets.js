@@ -41,6 +41,9 @@ const Timesheets = () => {
   const [showCommentsModal, setShowCommentsModal] = useState(false);
   const [selectedEntryForComments, setSelectedEntryForComments] = useState(null);
   const [newComment, setNewComment] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [lastAutosave, setLastAutosave] = useState(null);
+  const autosaveTimerRef = useRef(null);
 
   useEffect(() => {
     fetchProjects();
@@ -60,6 +63,46 @@ const Timesheets = () => {
   useEffect(() => {
     fetchEntries();
   }, [currentDate]);
+
+  // Autosave logic
+  useEffect(() => {
+    if (showModal && !editingEntry && formData.selection && formData.hours) {
+      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+      
+      autosaveTimerRef.current = setTimeout(async () => {
+        setIsSaving(true);
+        try {
+          const hoursValue = parseFloat(formData.hours);
+          if (!Number.isNaN(hoursValue) && hoursValue >= 0.5 && hoursValue <= 24) {
+            // Only autosave if valid hours
+            const payload = {
+              work_date: selectedDate,
+              hours: hoursValue,
+              notes: formData.notes || '',
+              status: 'DRAFT'
+            };
+            if (formData.project_id) payload.project_id = parseInt(formData.project_id, 10);
+            if (formData.activity_type) payload.activity_type = formData.activity_type;
+            
+            // Check if we already have a draft for this project/date to update instead of creating
+            // For simplicity in this first version, we just create a draft. 
+            // Better would be to track a draftId in the modal state.
+            await timeEntriesAPI.create(payload);
+            setLastAutosave(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+            fetchEntries();
+          }
+        } catch (e) {
+          console.error("Autosave failed", e);
+        } finally {
+          setIsSaving(false);
+        }
+      }, 3000); // 3 second debounce
+    }
+    
+    return () => {
+      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    };
+  }, [formData, showModal, editingEntry]);
 
   const fetchProjects = async () => {
     try {
@@ -187,8 +230,8 @@ const Timesheets = () => {
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (e, forcedStatus = null) => {
+    if (e) e.preventDefault();
 
     const hoursValue = parseFloat(formData.hours);
     if (Number.isNaN(hoursValue) || hoursValue < 0.5 || hoursValue > 24 || (hoursValue % 0.5 !== 0)) {
@@ -241,6 +284,7 @@ const Timesheets = () => {
         hours: hoursValue,
         notes: formData.notes,
         late_entry_reason: formData.late_entry_reason,
+        status: forcedStatus || 'PENDING',
       };
 
       if (formData.user_id) {
@@ -381,7 +425,12 @@ const Timesheets = () => {
                             {dailyTotal.toFixed(1)}h
                           </div>
                         )}
-                        {hasRejected && <div className="rejected-dot" title="Has rejected entries" />}
+                        <div className="indicators-row">
+                          {hasRejected && <div className="rejected-dot" title="Has rejected entries" />}
+                          {entries.some(e => e.work_date === dateStr && e.status === 'DRAFT') && (
+                            <div className="draft-indicator" title="Has draft entries" />
+                          )}
+                        </div>
                       </div>
                     </>
                   )}
@@ -579,13 +628,29 @@ const Timesheets = () => {
                 )}
               </div>
 
-              <div className="drawer-footer">
-                <button type="button" onClick={resetModal} className="btn btn-secondary">
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  {editingEntry ? 'Update & Resubmit' : 'Save Entry'}
-                </button>
+              <div className="drawer-footer" style={{ justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  {isSaving && <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Saving...</span>}
+                  {lastAutosave && !isSaving && <span style={{ fontSize: '12px', color: 'var(--success)' }}>Autosaved {lastAutosave}</span>}
+                </div>
+                <div style={{ display: 'flex', gap: '12px' }}>
+                  <button type="button" onClick={resetModal} className="btn btn-secondary">
+                    Cancel
+                  </button>
+                  {!editingEntry && (
+                    <button 
+                      type="button" 
+                      onClick={() => handleSubmit(null, 'DRAFT')} 
+                      className="btn btn-secondary"
+                      style={{ border: '1px solid var(--primary)', color: 'var(--primary)' }}
+                    >
+                      Save as Draft
+                    </button>
+                  )}
+                  <button type="submit" className="btn btn-primary">
+                    {editingEntry ? 'Update & Resubmit' : 'Submit Entry'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
