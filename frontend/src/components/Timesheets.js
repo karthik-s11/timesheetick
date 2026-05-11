@@ -108,7 +108,7 @@ const Timesheets = () => {
               setActiveDraftId(response?.data?.data?.id || response?.data?.id);
             }
             setLastAutosave(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-            fetchEntries();
+            // fetchEntries(); removed to allow silent background saving without UI interruption
           }
         } catch (e) {
           console.error("Autosave failed", e);

@@ -58,23 +58,52 @@ async def approve_time_entry(background_tasks: BackgroundTasks, token: str = Que
     entry.approval_date = datetime.utcnow()
     db.commit()
     
-    # Send Manager Confirmation
+    # Send Notifications
     try:
         from app.services.email_service import email_service
         from app.api.time_entries import build_entry_response
         manager = db.query(User).get(manager_id)
-        if manager:
-            employee_name = db.query(User).get(entry.user_id).name
+        employee = db.query(User).get(entry.user_id)
+        
+        if manager and employee:
+            project_name = build_entry_response(entry, db)["project_name"]
+            entry_details = {"project_name": project_name, "work_date": str(entry.work_date), "hours": float(entry.hours)}
+            
+            # 1. Manager Confirmation
             background_tasks.add_task(
                 email_service.send_manager_action_confirmation,
                 manager_email=manager.email,
                 manager_name=manager.name,
-                employee_name=employee_name,
-                entry_details={"project_name": build_entry_response(entry, db)["project_name"], "work_date": str(entry.work_date), "hours": float(entry.hours)},
-                status=entry.status
+                employee_name=employee.name,
+                status=entry.status,
+                entry_details=entry_details
             )
+            
+            # 2. Employee Status Notification
+            background_tasks.add_task(
+                email_service.send_timesheet_status_notification,
+                employee_email=employee.email,
+                employee_name=employee.name,
+                project_name=project_name,
+                status=entry.status,
+                manager_name=manager.name
+            )
+            
+            # 3. Boss FYI (if not the same person)
+            if employee.parent_id and employee.parent_id != manager.id:
+                reporting_manager = db.query(User).get(employee.parent_id)
+                if reporting_manager:
+                    background_tasks.add_task(
+                        email_service.send_boss_approval_fyi,
+                        boss_email=reporting_manager.email,
+                        boss_name=reporting_manager.name,
+                        employee_name=employee.name,
+                        project_name=project_name,
+                        manager_name=manager.name,
+                        entry_details=entry_details
+                    )
     except Exception as e:
-        print(f"Failed to send manager confirmation email: {e}")
+        print(f"Failed to send approval notifications: {e}")
     
     return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>✅</div><h1>Entry Approved</h1><p>The time entry for <b>{entry.work_date}</b> has been successfully approved.</p><a href='{settings.FRONTEND_URL}' class='btn'>Back to Portal</a></div>")
 
@@ -131,41 +160,52 @@ async def process_rejection(background_tasks: BackgroundTasks, token: str = Quer
     entry.approval_date = datetime.utcnow()
     db.commit()
     
-    # Send Manager Confirmation
+    # Send Notifications
     try:
         from app.services.email_service import email_service
         from app.api.time_entries import build_entry_response
         manager = db.query(User).get(manager_id)
-        if manager:
-            employee_name = db.query(User).get(entry.user_id).name
+        employee = db.query(User).get(entry.user_id)
+        
+        if manager and employee:
+            project_name = build_entry_response(entry, db)["project_name"]
+            
+            # 1. Manager Confirmation
             background_tasks.add_task(
                 email_service.send_manager_action_confirmation,
                 manager_email=manager.email,
                 manager_name=manager.name,
-                employee_name=employee_name,
-                entry_details={"project_name": build_entry_response(entry, db)["project_name"], "work_date": str(entry.work_date), "hours": float(entry.hours)},
-                status=entry.status
+                employee_name=employee.name,
+                status=entry.status,
+                entry_details={"project_name": project_name, "work_date": str(entry.work_date), "hours": float(entry.hours)}
             )
+            
+            # 2. Employee Status Notification
+            background_tasks.add_task(
+                email_service.send_timesheet_status_notification,
+                employee_email=employee.email,
+                employee_name=employee.name,
+                project_name=project_name,
+                status=entry.status,
+                manager_name=manager.name,
+                rejection_reason=entry.rejection_reason
+            )
+            
+            # 3. Boss FYI (if not the same person)
+            if employee.parent_id and employee.parent_id != manager.id:
+                reporting_manager = db.query(User).get(employee.parent_id)
+                if reporting_manager:
+                    background_tasks.add_task(
+                        email_service.send_boss_rejection_fyi,
+                        boss_email=reporting_manager.email,
+                        boss_name=reporting_manager.name,
+                        employee_name=employee.name,
+                        project_name=project_name,
+                        rejection_reason=entry.rejection_reason,
+                        manager_name=manager.name
+                    )
     except Exception as e:
-        print(f"Failed to send manager confirmation email: {e}")
-    
-    # Notify Reporting Manager of Rejection (FYI)
-    try:
-        owner = db.query(User).get(entry.user_id)
-        if owner and owner.parent_id:
-            reporting_manager = db.query(User).get(owner.parent_id)
-            if reporting_manager and reporting_manager.id != manager_id:
-                background_tasks.add_task(
-                    email_service.send_boss_rejection_fyi,
-                    boss_email=reporting_manager.email,
-                    boss_name=reporting_manager.name,
-                    employee_name=owner.name,
-                    project_name=build_entry_response(entry, db)["project_name"],
-                    rejection_reason=entry.rejection_reason,
-                    manager_name=manager.name if manager else "Project Manager"
-                )
-    except Exception as e:
-        print(f"Failed to send boss rejection FYI: {e}")
+        print(f"Failed to send rejection notifications: {e}")
     
     return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>🚫</div><h1>Entry Rejected</h1><p>The employee has been notified of the rejection and your reason.</p><a href='{settings.FRONTEND_URL}' class='btn'>Back to Portal</a></div>")
 
@@ -180,7 +220,7 @@ async def magic_login_submit(token: str = Query(...), db: Session = Depends(get_
 
 
 @router.get("/bulk-approve")
-async def bulk_approve(token: str = Query(...), db: Session = Depends(get_db)):
+async def bulk_approve(background_tasks: BackgroundTasks, token: str = Query(...), db: Session = Depends(get_db)):
     payload = decode_action_token(token)
     if not payload or payload.get("action") != "BULK_APPROVE":
         return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon error'>⚠️</div><h1>Invalid Link</h1><p>This link is expired or invalid.</p></div>", status_code=400)
@@ -197,14 +237,62 @@ async def bulk_approve(token: str = Query(...), db: Session = Depends(get_db)):
 
     count = 0
     now = datetime.utcnow()
+    from app.services.email_service import email_service
+    from app.api.time_entries import build_entry_response
+    manager = db.query(User).get(manager_id)
+    
     for entry in pending_entries:
         entry.status = "APPROVED"
         entry.approved_by_id = manager_id
         entry.approval_date = now
         count += 1
+        
+        # Notifications for each entry
+        try:
+            employee = db.query(User).get(entry.user_id)
+            if employee:
+                project_name = build_entry_response(entry, db)["project_name"]
+                
+                # 1. Employee Status Notification
+                background_tasks.add_task(
+                    email_service.send_timesheet_status_notification,
+                    employee_email=employee.email,
+                    employee_name=employee.name,
+                    project_name=project_name,
+                    status="APPROVED",
+                    manager_name=manager.name if manager else "Project Manager"
+                )
+                
+                # 2. Boss FYI
+                if employee.parent_id and employee.parent_id != manager_id:
+                    reporting_manager = db.query(User).get(employee.parent_id)
+                    if reporting_manager:
+                        background_tasks.add_task(
+                            email_service.send_boss_approval_fyi,
+                            boss_email=reporting_manager.email,
+                            boss_name=reporting_manager.name,
+                            employee_name=employee.name,
+                            project_name=project_name,
+                            manager_name=manager.name if manager else "Project Manager",
+                            entry_details={"work_date": str(entry.work_date), "hours": float(entry.hours)}
+                        )
+        except Exception as e:
+            print(f"Failed to send bulk approval notification for entry {entry.id}: {e}")
     
     db.commit()
     
+    # Optional: Send a summary confirmation to the manager
+    if manager and count > 0:
+        try:
+            background_tasks.add_task(
+                email_service.send_general_notification_email,
+                email=manager.email,
+                name=manager.name,
+                title="Bulk Approval Confirmation",
+                message=f"You have successfully approved {count} pending time entries via the magic link bulk action."
+            )
+        except: pass
+
     return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>✨</div><h1>Bulk Approval Successful</h1><p>Successfully approved <b>{count}</b> time entries for your projects.</p><a href='{settings.FRONTEND_URL}' class='btn'>Back to Portal</a></div>")
 
 

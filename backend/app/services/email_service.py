@@ -348,7 +348,31 @@ class EmailService:
         """
         return await self.send_email(to_email=boss_email, subject=f"Employee Entry Rejected: {employee_name} - {project_name}", html_content=html_content)
 
-    async def send_action_confirmation_to_manager(self, manager_email: str, manager_name: str, employee_name: str, status: str, entry_details: Dict) -> bool:
+    async def send_boss_approval_fyi(self, boss_email: str, boss_name: str, employee_name: str, project_name: str, manager_name: str, entry_details: Dict) -> bool:
+        """Notify reporting manager when their employee's time entry is approved by a Project Manager."""
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: #10b981; padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Employee Entry Approved</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #e2e8f0;">
+                <p style="font-size: 16px; color: #334155;">Hello {boss_name},</p>
+                <p style="font-size: 16px; color: #334155;">This is an FYI that <strong>{employee_name}'s</strong> time entry for <strong>{project_name}</strong> has been approved by the Project Manager ({manager_name}).</p>
+                
+                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Employee:</strong> {employee_name}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Date:</strong> {entry_details.get('work_date', 'N/A')}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Hours:</strong> {entry_details.get('hours', 0)}h</p>
+                    <p style="margin: 5px 0; color: #10b981; font-weight: bold;"><strong>Status:</strong> APPROVED</p>
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(to_email=boss_email, subject=f"Employee Entry Approved: {employee_name} - {project_name}", html_content=html_content)
+
+    async def send_manager_action_confirmation(self, manager_email: str, manager_name: str, employee_name: str, status: str, entry_details: Dict) -> bool:
         """Send confirmation to manager after they use a magic link."""
         status_text = "Approved" if status == "APPROVED" else "Rejected"
         status_color = "#10b981" if status == "APPROVED" else "#ef4444"
