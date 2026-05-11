@@ -92,7 +92,7 @@ async def reject_form(token: str = Query(...), db: Session = Depends(get_db)):
     if entry.status != "PENDING":
         return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>✅</div><h1>Entry Already Processed</h1><p>The time entry for <b>{entry.work_date}</b> has already been <b>{entry.status}</b>. Links for this entry are no longer active.</p><a href='{settings.FRONTEND_URL}' class='btn'>Back to Portal</a></div>")
 
-    return HTMLResponse(content=f\"\"\"
+    return HTMLResponse(content=f"""
     {BASE_STYLE}
     <div class='card'>
         <div class='icon error'>🚫</div>
@@ -106,7 +106,7 @@ async def reject_form(token: str = Query(...), db: Session = Depends(get_db)):
             <button type='submit' class='btn' style='background: #ef4444;'>Confirm Rejection</button>
         </form>
     </div>
-    \"\"\")
+    """)
 
 @router.post("/reject")
 async def process_rejection(background_tasks: BackgroundTasks, token: str = Query(...), reason: str = Form(...), db: Session = Depends(get_db)):
