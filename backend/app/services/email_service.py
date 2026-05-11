@@ -76,10 +76,10 @@ class EmailService:
             )
             db.add(new_email)
             db.commit()
-            print(f"📦 Email queued in DB for {to_email}: {subject}")
+            print(f"Email queued in DB for {to_email}: {subject}")
             return True
         except Exception as e:
-            print(f"✗ Failed to queue email: {e}")
+            print(f"Failed to queue email: {e}")
             db.rollback()
             return False
         finally:

@@ -355,6 +355,7 @@ async def list_time_entries(
 @router.post("")
 async def create_time_entry(
     request: TimeEntryCreate,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -450,15 +451,14 @@ async def create_time_entry(
 
         # A. Send receipt to employee
         try:
-            asyncio.create_task(
-                email_service.send_timesheet_submission_receipt(
-                    employee_email=emp_email,
-                    employee_name=emp_name,
-                    project_name=proj_name_label,
-                    total_hours=float(entry.hours),
-                    notes=entry.notes,
-                    work_date=entry.work_date
-                )
+            background_tasks.add_task(
+                email_service.send_timesheet_submission_receipt,
+                employee_email=emp_email,
+                employee_name=emp_name,
+                project_name=proj_name_label,
+                total_hours=float(entry.hours),
+                notes=entry.notes,
+                work_date=entry.work_date
             )
         except Exception as e:
             print(f"Failed to send employee receipt email: {e}")
@@ -466,19 +466,18 @@ async def create_time_entry(
         # B. Send Action Requests (with Approve/Reject links) to Approvers
         for approver in approvers:
             try:
-                asyncio.create_task(
-                    email_service.send_timesheet_submission_notification(
-                        manager_email=approver.email,
-                        manager_name=approver.name,
-                        employee_name=emp_name,
-                        project_name=proj_name_label,
-                        total_hours=float(entry.hours),
-                        entry_id=entry.id,
-                        notes=entry.notes,
-                        manager_id=approver.id,
-                        work_date=entry.work_date,
-                        emp_timezone=owner.timezone if owner else current_user.timezone
-                    )
+                background_tasks.add_task(
+                    email_service.send_timesheet_submission_notification,
+                    manager_email=approver.email,
+                    manager_name=approver.name,
+                    employee_name=emp_name,
+                    project_name=proj_name_label,
+                    total_hours=float(entry.hours),
+                    entry_id=entry.id,
+                    notes=entry.notes,
+                    manager_id=approver.id,
+                    work_date=entry.work_date,
+                    emp_timezone=owner.timezone if owner else current_user.timezone
                 )
             except Exception as e:
                 print(f"Failed to send submission email: {e}")
@@ -486,30 +485,24 @@ async def create_time_entry(
         # C. Send FYI Receipt (No buttons) to Reporting Manager if applicable
         if send_fyi_to_boss:
             try:
-                asyncio.create_task(
-                    email_service.send_boss_fyi_receipt(
-                        boss_email=reporting_manager.email,
-                        boss_name=reporting_manager.name,
-                        employee_name=emp_name,
-                        project_name=proj_name_label,
-                        total_hours=float(entry.hours),
-                        notes=entry.notes,
-                        work_date=entry.work_date
-                    )
+                background_tasks.add_task(
+                    email_service.send_boss_fyi_receipt,
+                    boss_email=reporting_manager.email,
+                    boss_name=reporting_manager.name,
+                    employee_name=emp_name,
+                    project_name=proj_name_label,
+                    total_hours=float(entry.hours),
+                    notes=entry.notes,
+                    work_date=entry.work_date
                 )
-            except Exception as e:
-                print(f"Failed to send boss FYI email: {e}")
-            try:
-                import asyncio
-                asyncio.create_task(
-                    email_service.send_timesheet_submission_receipt(
-                        employee_email=reporting_manager.email,
-                        employee_name=reporting_manager.name,
-                        project_name=proj_name_label,
-                        total_hours=float(entry.hours),
-                        notes=f"(FYI: Submitted by {emp_name}) " + (entry.notes or ""),
-                        work_date=entry.work_date
-                    )
+                background_tasks.add_task(
+                    email_service.send_timesheet_submission_receipt,
+                    employee_email=reporting_manager.email,
+                    employee_name=reporting_manager.name,
+                    project_name=proj_name_label,
+                    total_hours=float(entry.hours),
+                    notes=f"(FYI: Submitted by {emp_name}) " + (entry.notes or ""),
+                    work_date=entry.work_date
                 )
             except Exception as e:
                 print(f"Failed to send FYI email to reporting manager: {e}")
@@ -557,6 +550,7 @@ async def get_time_entry(
 async def update_time_entry(
     entry_id: int,
     request: TimeEntryUpdate,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -697,34 +691,31 @@ async def update_time_entry(
             emp_email = owner.email if owner else current_user.email
             proj_name_label = build_entry_response(entry, db)["project_name"]
             
-            import asyncio
             # A. Send receipt to employee
-            asyncio.create_task(
-                email_service.send_timesheet_submission_receipt(
-                    employee_email=emp_email,
-                    employee_name=emp_name,
-                    project_name=proj_name_label,
-                    total_hours=float(entry.hours),
-                    notes=entry.notes,
-                    work_date=entry.work_date
-                )
+            background_tasks.add_task(
+                email_service.send_timesheet_submission_receipt,
+                employee_email=emp_email,
+                employee_name=emp_name,
+                project_name=proj_name_label,
+                total_hours=float(entry.hours),
+                notes=entry.notes,
+                work_date=entry.work_date
             )
 
             # B. Send Action Requests to Approvers
             for approver in approvers:
-                asyncio.create_task(
-                    email_service.send_timesheet_submission_notification(
-                        manager_email=approver.email,
-                        manager_name=approver.name,
-                        employee_name=emp_name,
-                        project_name=proj_name_label,
-                        total_hours=float(entry.hours),
-                        entry_id=entry.id,
-                        notes=entry.notes,
-                        manager_id=approver.id,
-                        work_date=entry.work_date,
-                        emp_timezone=owner.timezone if owner else current_user.timezone
-                    )
+                background_tasks.add_task(
+                    email_service.send_timesheet_submission_notification,
+                    manager_email=approver.email,
+                    manager_name=approver.name,
+                    employee_name=emp_name,
+                    project_name=proj_name_label,
+                    total_hours=float(entry.hours),
+                    entry_id=entry.id,
+                    notes=entry.notes,
+                    manager_id=approver.id,
+                    work_date=entry.work_date,
+                    emp_timezone=owner.timezone if owner else current_user.timezone
                 )
                 
             # C. Send FYI Receipt to Reporting Manager
@@ -808,6 +799,7 @@ async def delete_time_entry(
 async def approve_time_entry(
     entry_id: int,
     request: TimeEntryApproval,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -850,15 +842,13 @@ async def approve_time_entry(
     if current_user:
         try:
             employee_name = db.query(User).get(entry.user_id).name
-            import asyncio
-            asyncio.create_task(
-                email_service.send_manager_action_confirmation(
-                    manager_email=current_user.email,
-                    manager_name=current_user.name,
-                    employee_name=employee_name,
-                    entry_details={"project_name": build_entry_response(entry, db)["project_name"], "work_date": str(entry.work_date), "hours": float(entry.hours)},
-                    status=entry.status
-                )
+            background_tasks.add_task(
+                email_service.send_manager_action_confirmation,
+                manager_email=current_user.email,
+                manager_name=current_user.name,
+                employee_name=employee_name,
+                entry_details={"project_name": build_entry_response(entry, db)["project_name"], "work_date": str(entry.work_date), "hours": float(entry.hours)},
+                status=entry.status
             )
         except Exception as e:
             print(f"Failed to send manager confirmation email: {e}")
@@ -867,16 +857,14 @@ async def approve_time_entry(
     employee = db.query(User).get(entry.user_id)
     if employee:
         try:
-            import asyncio
-            asyncio.create_task(
-                email_service.send_timesheet_status_notification(
-                    employee_email=employee.email,
-                    employee_name=employee.name,
-                    project_name=build_entry_response(entry, db)["project_name"],
-                    status=entry.status,
-                    manager_name=current_user.name,
-                    rejection_reason=entry.rejection_reason
-                )
+            background_tasks.add_task(
+                email_service.send_timesheet_status_notification,
+                employee_email=employee.email,
+                employee_name=employee.name,
+                project_name=build_entry_response(entry, db)["project_name"],
+                status=entry.status,
+                manager_name=current_user.name,
+                rejection_reason=entry.rejection_reason
             )
         except Exception as e:
             print(f"Failed to send status notification email: {e}")
@@ -911,6 +899,7 @@ async def approve_time_entry(
 async def reject_time_entry(
     entry_id: int,
     request: TimeEntryRejection,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -944,15 +933,13 @@ async def reject_time_entry(
     # Manager Confirmation Email
     try:
         employee_name = db.query(User).get(entry.user_id).name
-        import asyncio
-        asyncio.create_task(
-            email_service.send_manager_action_confirmation(
-                manager_email=current_user.email,
-                manager_name=current_user.name,
-                employee_name=employee_name,
-                entry_details={"project_name": build_entry_response(entry, db)["project_name"], "work_date": str(entry.work_date), "hours": float(entry.hours)},
-                status=entry.status
-            )
+        background_tasks.add_task(
+            email_service.send_manager_action_confirmation,
+            manager_email=current_user.email,
+            manager_name=current_user.name,
+            employee_name=employee_name,
+            entry_details={"project_name": build_entry_response(entry, db)["project_name"], "work_date": str(entry.work_date), "hours": float(entry.hours)},
+            status=entry.status
         )
         
         # Notify Reporting Manager of Rejection (FYI)
@@ -960,15 +947,14 @@ async def reject_time_entry(
         if owner and owner.parent_id:
             reporting_manager = db.query(User).get(owner.parent_id)
             if reporting_manager and reporting_manager.id != current_user.id:
-                asyncio.create_task(
-                    email_service.send_boss_rejection_fyi(
-                        boss_email=reporting_manager.email,
-                        boss_name=reporting_manager.name,
-                        employee_name=owner.name,
-                        project_name=build_entry_response(entry, db)["project_name"],
-                        rejection_reason=entry.rejection_reason,
-                        manager_name=current_user.name
-                    )
+                background_tasks.add_task(
+                    email_service.send_boss_rejection_fyi,
+                    boss_email=reporting_manager.email,
+                    boss_name=reporting_manager.name,
+                    employee_name=owner.name,
+                    project_name=build_entry_response(entry, db)["project_name"],
+                    rejection_reason=entry.rejection_reason,
+                    manager_name=current_user.name
                 )
     except Exception as e:
         print(f"Failed to send manager confirmation email: {e}")
@@ -977,16 +963,14 @@ async def reject_time_entry(
     employee = db.query(User).get(entry.user_id)
     if employee:
         try:
-            import asyncio
-            asyncio.create_task(
-                email_service.send_timesheet_status_notification(
-                    employee_email=employee.email,
-                    employee_name=employee.name,
-                    project_name=build_entry_response(entry, db)["project_name"],
-                    status=entry.status,
-                    manager_name=current_user.name,
-                    rejection_reason=entry.rejection_reason
-                )
+            background_tasks.add_task(
+                email_service.send_timesheet_status_notification,
+                employee_email=employee.email,
+                employee_name=employee.name,
+                project_name=build_entry_response(entry, db)["project_name"],
+                status=entry.status,
+                manager_name=current_user.name,
+                rejection_reason=entry.rejection_reason
             )
         except Exception as e:
             print(f"Failed to send status notification email: {e}")
@@ -1014,6 +998,7 @@ async def reject_time_entry(
 async def resubmit_time_entry(
     entry_id: int,
     request: TimeEntryResubmit,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -1058,17 +1043,15 @@ async def resubmit_time_entry(
     
     # 1. Send receipt to employee
     try:
-        import asyncio
-        asyncio.create_task(
-            email_service.send_timesheet_submission_receipt(
-                employee_email=current_user.email,
-                employee_name=emp_name,
-                project_name=proj_name_label,
-                total_hours=float(entry.hours),
-                notes=entry.resubmission_notes,
-                work_date=entry.work_date
-            )
-        )
+    background_tasks.add_task(
+        email_service.send_timesheet_submission_receipt,
+        employee_email=current_user.email,
+        employee_name=emp_name,
+        project_name=proj_name_label,
+        total_hours=float(entry.hours),
+        notes=entry.resubmission_notes,
+        work_date=entry.work_date
+    )
     except Exception as e:
         print(f"Failed to send employee resubmit receipt email: {e}")
 
@@ -1076,20 +1059,18 @@ async def resubmit_time_entry(
     if approver:
         for apprv in approver:
             try:
-                import asyncio
-                asyncio.create_task(
-                    email_service.send_timesheet_submission_notification(
-                        manager_email=apprv.email,
-                        manager_name=apprv.name,
-                        employee_name=emp_name,
-                        project_name=proj_name_label,
-                        total_hours=float(entry.hours),
-                        entry_id=entry.id,
-                        notes="[RESUBMITTED] " + (entry.resubmission_notes or ""),
-                        manager_id=apprv.id,
-                        work_date=entry.work_date,
-                        emp_timezone=current_user.timezone
-                    )
+                background_tasks.add_task(
+                    email_service.send_timesheet_submission_notification,
+                    manager_email=apprv.email,
+                    manager_name=apprv.name,
+                    employee_name=emp_name,
+                    project_name=proj_name_label,
+                    total_hours=float(entry.hours),
+                    entry_id=entry.id,
+                    notes="[RESUBMITTED] " + (entry.resubmission_notes or ""),
+                    manager_id=apprv.id,
+                    work_date=entry.work_date,
+                    emp_timezone=current_user.timezone
                 )
             except Exception as e:
                 print(f"Failed to send resubmission email: {e}")
@@ -1106,6 +1087,7 @@ async def resubmit_time_entry(
 @router.post("/bulk-reject")
 async def bulk_reject_entries(
     request: TimeEntryBulkRejection,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -1135,15 +1117,14 @@ async def bulk_reject_entries(
             # Add Email Notification
             employee = db.query(User).get(entry.user_id)
             if employee:
-                asyncio.create_task(
-                    email_service.send_timesheet_status_notification(
-                        employee_email=employee.email,
-                        employee_name=employee.name,
-                        project_name=build_entry_response(entry, db)["project_name"],
-                        status=entry.status,
-                        manager_name=current_user.name,
-                        rejection_reason=entry.rejection_reason
-                    )
+                background_tasks.add_task(
+                    email_service.send_timesheet_status_notification,
+                    employee_email=employee.email,
+                    employee_name=employee.name,
+                    project_name=build_entry_response(entry, db)["project_name"],
+                    status=entry.status,
+                    manager_name=current_user.name,
+                    rejection_reason=entry.rejection_reason
                 )
 
     db.commit()
@@ -1158,6 +1139,7 @@ async def bulk_reject_entries(
 @router.post("/bulk-approve")
 async def bulk_approve_entries(
     request: TimeEntryBulkApproval,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -1192,14 +1174,13 @@ async def bulk_approve_entries(
             # Add Email Notification
             employee = db.query(User).get(entry.user_id)
             if employee:
-                asyncio.create_task(
-                    email_service.send_timesheet_status_notification(
-                        employee_email=employee.email,
-                        employee_name=employee.name,
-                        project_name=build_entry_response(entry, db)["project_name"],
-                        status=entry.status,
-                        manager_name=current_user.name
-                    )
+                background_tasks.add_task(
+                    email_service.send_timesheet_status_notification,
+                    employee_email=employee.email,
+                    employee_name=employee.name,
+                    project_name=build_entry_response(entry, db)["project_name"],
+                    status=entry.status,
+                    manager_name=current_user.name
                 )
 
     db.commit()
@@ -1213,6 +1194,7 @@ async def bulk_approve_entries(
 
 @router.post("/bulk-approve-filtered")
 async def bulk_approve_filtered(
+    background_tasks: BackgroundTasks,
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     project_id: Optional[int] = None,
@@ -1265,14 +1247,17 @@ async def bulk_approve_filtered(
             entry.approval_date = now
             count += 1
             
-            await create_notification(
-                db=db,
-                user_id=entry.user_id,
-                title="Time Entry Approved",
-                message=f"Your time entry for {entry.work_date} has been approved.",
-                type="APPROVED",
-                link="/timesheets"
-            )
+            # Email Notification
+            employee = db.query(User).get(entry.user_id)
+            if employee:
+                background_tasks.add_task(
+                    email_service.send_timesheet_status_notification,
+                    employee_email=employee.email,
+                    employee_name=employee.name,
+                    project_name=build_entry_response(entry, db)["project_name"],
+                    status=entry.status,
+                    manager_name=current_user.name
+                )
 
     db.commit()
     return {"status": "success", "message": f"Approved {count} entries matching filters", "count": count}
@@ -1610,7 +1595,23 @@ async def import_time_entries(
         ).all()
         for entry in pending_entries:
             approvers = get_activity_approvers(entry, db)
+            proj_name = build_entry_response(entry, db)["project_name"]
             for approver in approvers:
+                try:
+                    background_tasks.add_task(
+                        email_service.send_timesheet_submission_notification,
+                        manager_email=approver.email,
+                        manager_name=approver.name,
+                        employee_name=current_user.name,
+                        project_name=proj_name,
+                        total_hours=float(entry.hours),
+                        entry_id=entry.id,
+                        notes=entry.notes,
+                        manager_id=approver.id,
+                        work_date=entry.work_date,
+                        emp_timezone=current_user.timezone
+                    )
+                except Exception as e:
                     print(f"Failed email to {approver.email}: {e}")
 
     return {

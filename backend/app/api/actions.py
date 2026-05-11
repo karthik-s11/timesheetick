@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Form
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Form, BackgroundTasks
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 from jose import jwt, JWTError
@@ -37,7 +37,7 @@ BASE_STYLE = """
 """
 
 @router.get("/approve")
-async def approve_time_entry(token: str = Query(...), db: Session = Depends(get_db)):
+async def approve_time_entry(background_tasks: BackgroundTasks, token: str = Query(...), db: Session = Depends(get_db)):
     payload = decode_action_token(token)
     if not payload or payload.get("action") != "APPROVE_ENTRY":
         return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon error'>⚠️</div><h1>Invalid Link</h1><p>This link is expired or invalid. Please log in to the portal to manage entries.</p></div>", status_code=400)
@@ -65,15 +65,13 @@ async def approve_time_entry(token: str = Query(...), db: Session = Depends(get_
         manager = db.query(User).get(manager_id)
         if manager:
             employee_name = db.query(User).get(entry.user_id).name
-            import asyncio
-            asyncio.create_task(
-                email_service.send_manager_action_confirmation(
-                    manager_email=manager.email,
-                    manager_name=manager.name,
-                    employee_name=employee_name,
-                    entry_details={"project_name": build_entry_response(entry, db)["project_name"], "work_date": str(entry.work_date), "hours": float(entry.hours)},
-                    status=entry.status
-                )
+            background_tasks.add_task(
+                email_service.send_manager_action_confirmation,
+                manager_email=manager.email,
+                manager_name=manager.name,
+                employee_name=employee_name,
+                entry_details={"project_name": build_entry_response(entry, db)["project_name"], "work_date": str(entry.work_date), "hours": float(entry.hours)},
+                status=entry.status
             )
     except Exception as e:
         print(f"Failed to send manager confirmation email: {e}")
@@ -94,7 +92,7 @@ async def reject_form(token: str = Query(...), db: Session = Depends(get_db)):
     if entry.status != "PENDING":
         return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>✅</div><h1>Entry Already Processed</h1><p>The time entry for <b>{entry.work_date}</b> has already been <b>{entry.status}</b>. Links for this entry are no longer active.</p><a href='{settings.FRONTEND_URL}' class='btn'>Back to Portal</a></div>")
 
-    return HTMLResponse(content=f"""
+    return HTMLResponse(content=f\"\"\"
     {BASE_STYLE}
     <div class='card'>
         <div class='icon error'>🚫</div>
@@ -108,10 +106,10 @@ async def reject_form(token: str = Query(...), db: Session = Depends(get_db)):
             <button type='submit' class='btn' style='background: #ef4444;'>Confirm Rejection</button>
         </form>
     </div>
-    """)
+    \"\"\")
 
 @router.post("/reject")
-async def process_rejection(token: str = Query(...), reason: str = Form(...), db: Session = Depends(get_db)):
+async def process_rejection(background_tasks: BackgroundTasks, token: str = Query(...), reason: str = Form(...), db: Session = Depends(get_db)):
     payload = decode_action_token(token)
     if not payload or payload.get("action") != "REJECT_ENTRY":
          return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon error'>⚠️</div><h1>Invalid Link</h1><p>Invalid or expired session.</p></div>", status_code=400)
@@ -140,15 +138,13 @@ async def process_rejection(token: str = Query(...), reason: str = Form(...), db
         manager = db.query(User).get(manager_id)
         if manager:
             employee_name = db.query(User).get(entry.user_id).name
-            import asyncio
-            asyncio.create_task(
-                email_service.send_manager_action_confirmation(
-                    manager_email=manager.email,
-                    manager_name=manager.name,
-                    employee_name=employee_name,
-                    entry_details={"project_name": build_entry_response(entry, db)["project_name"], "work_date": str(entry.work_date), "hours": float(entry.hours)},
-                    status=entry.status
-                )
+            background_tasks.add_task(
+                email_service.send_manager_action_confirmation,
+                manager_email=manager.email,
+                manager_name=manager.name,
+                employee_name=employee_name,
+                entry_details={"project_name": build_entry_response(entry, db)["project_name"], "work_date": str(entry.work_date), "hours": float(entry.hours)},
+                status=entry.status
             )
     except Exception as e:
         print(f"Failed to send manager confirmation email: {e}")
@@ -159,16 +155,14 @@ async def process_rejection(token: str = Query(...), reason: str = Form(...), db
         if owner and owner.parent_id:
             reporting_manager = db.query(User).get(owner.parent_id)
             if reporting_manager and reporting_manager.id != manager_id:
-                import asyncio
-                asyncio.create_task(
-                    email_service.send_boss_rejection_fyi(
-                        boss_email=reporting_manager.email,
-                        boss_name=reporting_manager.name,
-                        employee_name=owner.name,
-                        project_name=build_entry_response(entry, db)["project_name"],
-                        rejection_reason=entry.rejection_reason,
-                        manager_name=manager.name if manager else "Project Manager"
-                    )
+                background_tasks.add_task(
+                    email_service.send_boss_rejection_fyi,
+                    boss_email=reporting_manager.email,
+                    boss_name=reporting_manager.name,
+                    employee_name=owner.name,
+                    project_name=build_entry_response(entry, db)["project_name"],
+                    rejection_reason=entry.rejection_reason,
+                    manager_name=manager.name if manager else "Project Manager"
                 )
     except Exception as e:
         print(f"Failed to send boss rejection FYI: {e}")
@@ -182,9 +176,6 @@ async def magic_login_submit(token: str = Query(...), db: Session = Depends(get_
         return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon error'>⚠️</div><h1>Expired Link</h1><p>Your magic link has expired for security. Please use the notification bell in the portal or request a new daily reminder.</p></div>", status_code=400)
     
     user_id = payload.get("id")
-    # In a real app, you would issue a temporary cookie or redirect with a login token.
-    # For now, we'll redirect to the frontend with a simple query param that the frontend can use to auto-fill or log in
-    # However, for pure security, it's better to redirect to a special 'magic-login' route on frontend.
     return HTMLResponse(content=f"{BASE_STYLE}<div class='card'><div class='icon success'>🚀</div><h1>Magic Link Verified</h1><p>Redirecting you to your timesheet...</p><script>setTimeout(() => {{ window.location.href = '{settings.FRONTEND_URL}/timesheets?magic_token={token}'; }}, 1500);</script></div>")
 
 

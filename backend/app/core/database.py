@@ -1,4 +1,4 @@
-﻿from sqlalchemy import create_engine
+from sqlalchemy import create_engine
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from app.core.config import settings
@@ -16,11 +16,11 @@ try:
             echo=settings.ENVIRONMENT == "development"
         )
         SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-        print("✓ Database engine initialized")
+        print("Database engine initialized")
     else:
-        print("⚠ DATABASE_URL not configured - API will run but database features unavailable")
+        print("DATABASE_URL not configured - API will run but database features unavailable")
 except Exception as e:
-    print(f"✗ Database initialization error: {str(e)}")
+    print(f"Database initialization error: {str(e)}")
     print("  API will still start but database operations will fail")
 
 Base = declarative_base()
