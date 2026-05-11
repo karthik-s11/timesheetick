@@ -213,7 +213,7 @@ const Reports = () => {
                       <tr key={project.project_id}>
                         <td><b>{project.project_name}</b></td>
                         <td>{project.client}</td>
-                        <td><span className="font-bold">{project.total_hours}h</span></td>
+                        <td><span className="font-bold">{parseFloat(project.total_hours).toFixed(1)}h</span></td>
                       </tr>
                     ))}
                   </tbody>
@@ -235,56 +235,62 @@ const Reports = () => {
                 <thead>
                   <tr>
                     {(isAdmin() || isManager()) && <th>Employee</th>}
-                    <th>Project</th>
+                    <th>Project / Activity</th>
                     <th>Date</th>
-                    <th>Hours</th>
+                    <th className="text-center">Hours</th>
                     <th>Status</th>
-                    <th>Actioned By</th>
                     <th>Notes</th>
-                    <th>Actions</th>
+                    <th className="text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {teamEntries.length > 0 ? (
                     teamEntries.map((entry) => (
                       <tr key={entry.id}>
-                        {(isAdmin() || isManager()) && <td>{entry.user_name}</td>}
-                        <td>{entry.project_name}</td>
-                        <td>{new Date(entry.work_date).toLocaleDateString()}</td>
-                        <td><span className="font-medium">{entry.hours}h</span></td>
+                        {(isAdmin() || isManager()) && (
+                          <td className="font-medium text-slate-900">{entry.user_name}</td>
+                        )}
                         <td>
-                          <span className={`status-label ${entry.status.toLowerCase()}`}>
-                            {entry.status}
-                          </span>
-                        </td>
-                        <td>
-                          {entry.approved_by_name ? (
-                            <span className="text-xs font-medium px-2 py-1 bg-slate-100 rounded border border-slate-200">
-                              {entry.approved_by_name}
-                            </span>
-                          ) : (
-                            <span className="text-xs text-secondary italic">Pending</span>
+                          <div className="font-medium">{entry.project_name}</div>
+                          {entry.activity_type && (
+                            <div className="text-[10px] text-slate-400 uppercase tracking-wider">{entry.activity_type.replace('_', ' ')}</div>
                           )}
                         </td>
-                        <td style={{ maxWidth: '200px' }}>
-                          <div className="text-xs text-secondary italic" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={entry.notes}>
-                            {entry.notes || '-'}
+                        <td className="whitespace-nowrap text-slate-600">
+                          {new Date(entry.work_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                        </td>
+                        <td className="text-center font-bold text-slate-700">{parseFloat(entry.hours).toFixed(1)}h</td>
+                        <td>
+                          <div className="flex flex-col gap-1">
+                            <span className={`status-label ${entry.status.toLowerCase()}`}>
+                              {entry.status}
+                            </span>
+                            {entry.approved_by_name && (
+                              <span className="text-[10px] text-slate-500 italic">
+                                by {entry.approved_by_name}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td style={{ maxWidth: '300px' }}>
+                          <div className="text-sm text-slate-600 leading-relaxed" title={entry.notes}>
+                            {entry.notes || <span className="text-slate-300 italic">No notes</span>}
                           </div>
                           {entry.status === 'REJECTED' && entry.rejection_reason && (
-                            <div style={{ marginTop: '4px', padding: '4px 8px', background: '#fff5f5', borderLeft: '2px solid #feb2b2', borderRadius: '2px' }}>
-                              <p style={{ fontSize: '10px', color: '#c53030', margin: 0, fontWeight: 600 }}>Reason:</p>
-                              <p style={{ fontSize: '11px', color: '#742a2a', margin: 0 }}>{entry.rejection_reason}</p>
+                            <div className="mt-2 p-2 bg-red-50 border-l-2 border-red-400 rounded-r shadow-sm">
+                              <p className="text-[10px] text-red-600 font-bold uppercase tracking-tight">Rejection Reason:</p>
+                              <p className="text-xs text-red-800">{entry.rejection_reason}</p>
                             </div>
                           )}
                         </td>
-                        <td>
-                          {entry.status === 'REJECTED' && (
+                        <td className="text-right">
+                          {entry.status === 'REJECTED' && entry.user_id === useAuthStore.getState().user?.id && (
                             <button 
                               className="btn btn-sm btn-primary"
                               onClick={() => navigate(`/timesheets?date=${entry.work_date}`)}
-                              style={{ fontSize: '11px', padding: '4px 8px' }}
+                              style={{ fontSize: '11px', padding: '4px 10px' }}
                             >
-                              Fix Entry
+                              Fix & Resubmit
                             </button>
                           )}
                         </td>
@@ -292,7 +298,7 @@ const Reports = () => {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={(isAdmin() || isManager()) ? 8 : 7} className="text-center py-8 text-secondary">
+                      <td colSpan={(isAdmin() || isManager()) ? 7 : 6} className="text-center py-8 text-secondary">
                         No activity found for this period.
                       </td>
                     </tr>
