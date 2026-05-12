@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.venv
+env/
+venv/
+ENV/
+*.log
+*.pot
+*.pyc
+attendance_automation.py
+sync_greythr_employees.py
+migrate_greythr.py
+employees_deep.json
+attendance_debug.png
+attendance_error.png

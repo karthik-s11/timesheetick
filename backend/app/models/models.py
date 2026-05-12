@@ -24,6 +24,13 @@ class User(Base):
     otp_expires_at = Column(DateTime, nullable=True)
     timezone = Column(String(100), nullable=False, default="Asia/Kolkata")
     deleted_at = Column(DateTime, nullable=True) # For 30-day retention
+    
+    # greytHR Static Fields
+    greythr_id = Column(String(50), nullable=True, unique=True, index=True)
+    greythr_manager_id = Column(String(50), nullable=True)
+    joining_date = Column(Date, nullable=True)
+    department = Column(String(100), nullable=True)
+    designation = Column(String(100), nullable=True)
 
     # Relationships
     manager = relationship("User", remote_side=[id], backref="subordinates")

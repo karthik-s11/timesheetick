@@ -90,6 +90,7 @@ app.include_router(reports.router, prefix="/api/reports", tags=["Reports"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["Notifications"])
 app.include_router(actions.router, prefix="/api/actions", tags=["Magic Links"])
 app.include_router(support.router, prefix="/api/support", tags=["Support"])
+app.include_router(external.router, prefix="/api/external", tags=["External Integrations"])
 
 
 @app.on_event("startup")
