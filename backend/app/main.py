@@ -3,7 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import auth, notifications, projects, reports, time_entries, users, actions, support
+from app.api import auth, notifications, projects, reports, time_entries, users, actions, support, external
 from app.core.database import Base, engine
 from app.core.responses import api_response, error_response
 from app.api.users import generate_default_username

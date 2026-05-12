@@ -1,6 +1,7 @@
 import os
 import subprocess
 import json
+import sys
 from fastapi import APIRouter, Header, HTTPException, BackgroundTasks
 from pydantic import BaseModel
 from app.core.database import SessionLocal
@@ -36,10 +37,10 @@ async def trigger_sync(
             env["GREYTHR_PASSWORD_SYNC"] = p
             # 1. Scrape
             print("Running scraper...")
-            subprocess.run(["python", "scrape_greythr.py"], env=env, capture_output=True, text=True)
+            subprocess.run([sys.executable, "scrape_greythr.py"], env=env, capture_output=True, text=True)
             # 2. Sync
             print("Running sync...")
-            subprocess.run(["python", "sync_greythr_employees.py", "employees_deep.json"], capture_output=True, text=True)
+            subprocess.run([sys.executable, "sync_greythr_employees.py", "employees_deep.json"], capture_output=True, text=True)
         except Exception as e:
             print(f"Error during full sync: {e}")
 
@@ -60,7 +61,7 @@ async def trigger_attendance(
             env = os.environ.copy()
             env["GREYTHR_USERNAME"] = username
             env["GREYTHR_PASSWORD"] = password
-            subprocess.run(["python", "attendance_automation.py"], env=env, capture_output=True, text=True)
+            subprocess.run([sys.executable, "attendance_automation.py"], env=env, capture_output=True, text=True)
         except Exception as e:
             print(f"Error calling attendance script: {e}")
 
@@ -82,7 +83,7 @@ async def trigger_attendance_magic(
             env = os.environ.copy()
             env["GREYTHR_USERNAME"] = u
             env["GREYTHR_PASSWORD"] = p
-            subprocess.run(["python", "attendance_automation.py"], env=env, capture_output=True, text=True)
+            subprocess.run([sys.executable, "attendance_automation.py"], env=env, capture_output=True, text=True)
         except Exception as e:
             print(f"Error calling attendance script: {e}")
 
