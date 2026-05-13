@@ -33,7 +33,15 @@ def build_project_response(project: Project, db: Session = None, members_map: di
         members = members_map.get(project.id, [])
     elif db is not None:
         raw = db.query(ProjectMember).filter(ProjectMember.project_id == project.id).all()
-        members = [{"user_id": m.user_id, "user_name": m.user.name if m.user else str(m.user_id), "bill_rate": float(m.bill_rate) if m.bill_rate else None} for m in raw]
+        members = [
+            {
+                "user_id": m.user_id, 
+                "user_name": m.user.name if m.user else str(m.user_id),
+                "user_email": m.user.email if m.user else None,
+                "user_username": m.user.username if m.user else None,
+                "bill_rate": float(m.bill_rate) if m.bill_rate else None
+            } for m in raw
+        ]
     else:
         members = []
 
@@ -119,6 +127,7 @@ async def list_projects(
                 "user_id": pd.user_id,
                 "user_name": pd.user.name if pd.user else str(pd.user_id),
                 "user_email": pd.user.email if pd.user else None,
+                "user_username": pd.user.username if pd.user else None,
                 "bill_rate": float(pd.bill_rate) if pd.bill_rate else None
             }
             for pd in p.member_details
@@ -372,6 +381,7 @@ async def list_project_members(
             "user_id": user.id,
             "user_name": user.name,
             "user_email": user.email,
+            "user_username": user.username,
             "bill_rate": float(pm.bill_rate) if pm.bill_rate else None
         }
         for pm, user in rows

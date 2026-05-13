@@ -152,6 +152,7 @@ class ProjectMemberResponse(BaseModel):
     user_id: int
     user_name: str
     user_email: str
+    user_username: Optional[str] = None
     bill_rate: Optional[Decimal]
 
     class Config:

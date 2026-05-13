@@ -1,18 +1,49 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
+from sqlalchemy.orm import Session
 from app.schemas.schemas import FeedbackCreate, APIResponse
 from app.services.email_service import email_service
+from app.services.ai_service import ai_service
+from app.core.database import get_db
+from app.models.models import User
 
 router = APIRouter()
 
-@router.post("/feedback", response_model=APIResponse)
-async def submit_feedback(request: FeedbackCreate):
+async def process_ai_feedback(name: str, email: str, category: str, message: str, is_admin: bool):
+    """Generate and send AI response in background."""
+    ai_message = await ai_service.generate_feedback_response(name, category, message, is_admin)
+    if ai_message:
+        await email_service.send_ai_feedback_response(email, name, ai_message)
+
+@router.post("/feedback", response_model=APIResponse, include_in_schema=False)
+async def submit_feedback(
+    request: FeedbackCreate, 
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db)
+):
     """Submit support request or feedback."""
+    # Check if user is an admin
+    user = db.query(User).filter(User.email == request.email).first()
+    is_admin = False
+    if user:
+        is_admin = any(role.name == "Admin" for role in user.roles)
+
     success = await email_service.send_support_feedback_email(
         name=request.name,
         email=request.email,
         category=request.category,
         message=request.message
     )
+    
+    if success:
+        # Trigger AI response in background
+        background_tasks.add_task(
+            process_ai_feedback,
+            request.name,
+            request.email,
+            request.category,
+            request.message,
+            is_admin
+        )
     
     if not success:
         return APIResponse(
