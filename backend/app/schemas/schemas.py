@@ -165,7 +165,7 @@ class TimeEntryBase(BaseModel):
     activity_type: Optional[str] = None
     work_date: date
     hours: Decimal = Field(..., ge=0.5, le=24.0)
-    notes: Optional[str] = None
+    notes: str = Field(..., min_length=1)
     late_entry_reason: Optional[str] = None
 
     @validator('hours')
@@ -319,6 +319,7 @@ class NotificationResponse(BaseModel):
     message: str
     type: Optional[str]
     is_read: bool
+    is_cleared: bool
     link: Optional[str]
     created_at: datetime
 

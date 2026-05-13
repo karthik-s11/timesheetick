@@ -25,6 +25,8 @@ const Reports = () => {
     start_date: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
     end_date: new Date().toISOString().split('T')[0],
   });
+  const [hoveredNote, setHoveredNote] = useState(null);
+  const [blurbPos, setBlurbPos] = useState({ x: 0, y: 0 });
 
   useEffect(() => {
     fetchReports();
@@ -272,10 +274,43 @@ const Reports = () => {
                             )}
                           </div>
                         </td>
-                        <td style={{ maxWidth: '300px' }}>
-                          <div className="text-sm text-slate-600 leading-relaxed" title={entry.notes}>
+                        <td 
+                          style={{ maxWidth: '300px', position: 'relative' }}
+                          onMouseEnter={(e) => {
+                            if (entry.notes) {
+                              setHoveredNote(entry.id);
+                              setBlurbPos({ x: e.clientX, y: e.clientY });
+                            }
+                          }}
+                          onMouseLeave={() => setHoveredNote(null)}
+                        >
+                          <div className="text-sm text-slate-600 leading-relaxed truncate" style={{ maxWidth: '250px' }}>
                             {entry.notes || <span className="text-slate-300 italic">No notes</span>}
                           </div>
+                          {hoveredNote === entry.id && entry.notes && (
+                            <div 
+                              style={{ 
+                                position: 'fixed', 
+                                left: blurbPos.x + 10, 
+                                top: blurbPos.y + 10, 
+                                background: 'white', 
+                                border: '1px solid var(--border)', 
+                                borderRadius: '8px', 
+                                boxShadow: 'var(--shadow-lg)', 
+                                padding: '12px', 
+                                zIndex: 1000, 
+                                maxWidth: '350px',
+                                fontSize: '13px',
+                                color: 'var(--text-primary)',
+                                pointerEvents: 'none',
+                                whiteSpace: 'pre-wrap',
+                                wordBreak: 'break-word'
+                              }}
+                            >
+                              <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px', textTransform: 'uppercase' }}>Full Activity Notes</div>
+                              {entry.notes}
+                            </div>
+                          )}
                           {entry.status === 'REJECTED' && entry.rejection_reason && (
                             <div className="mt-2 p-2 bg-red-50 border-l-2 border-red-400 rounded-r shadow-sm">
                               <p className="text-[10px] text-red-600 font-bold uppercase tracking-tight">Rejection Reason:</p>

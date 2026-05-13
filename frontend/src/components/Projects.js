@@ -17,6 +17,8 @@ const Projects = () => {
   const [modalMembers, setModalMembers] = useState([]);
   const [error, setError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [hoveredProject, setHoveredProject] = useState(null);
+  const [blurbPos, setBlurbPos] = useState({ x: 0, y: 0 });
 
   useEffect(() => {
     fetchProjects();
@@ -312,7 +314,16 @@ const Projects = () => {
                     <tr key={p.id}>
                       <td><div className="font-bold">{p.name}</div><div className="text-xs text-secondary">{p.client}</div></td>
                       <td>{(p.managers || []).map(m => m.name).join(', ')}</td>
-                      <td>
+                      <td 
+                        onMouseEnter={(e) => {
+                          if (projectMembers.length > 0) {
+                            setHoveredProject(p.id);
+                            setBlurbPos({ x: e.clientX, y: e.clientY });
+                          }
+                        }}
+                        onMouseLeave={() => setHoveredProject(null)}
+                        style={{ position: 'relative' }}
+                      >
                         <div className="flex flex-wrap gap-2 items-center">
                           {/* Show member names if: admin, manager, or employee assigned to this project */}
                           {(() => {
@@ -356,6 +367,33 @@ const Projects = () => {
                             </select>
                           )}
                         </div>
+                        {hoveredProject === p.id && projectMembers.length > 0 && (
+                          <div 
+                            style={{ 
+                              position: 'fixed', 
+                              left: blurbPos.x + 10, 
+                              top: blurbPos.y + 10, 
+                              background: 'white', 
+                              border: '1px solid var(--border)', 
+                              borderRadius: '8px', 
+                              boxShadow: 'var(--shadow-lg)', 
+                              padding: '12px', 
+                              zIndex: 1000, 
+                              minWidth: '200px',
+                              pointerEvents: 'none'
+                            }}
+                          >
+                            <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px', textTransform: 'uppercase' }}>Full Team List</div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                              {projectMembers.map(m => (
+                                <div key={m.user_id} style={{ fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                  <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--primary)' }}></div>
+                                  {m.user_name}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </td>
                       <td>
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>

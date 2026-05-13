@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Header
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.core.database import get_db
-from app.models.models import User, Project, TimeEntry, Role, UserRole
+from app.models.models import User, Project, TimeEntry, Role, UserRole, Notification
 from app.services.email_service import email_service
 from datetime import datetime, timedelta
 import os
@@ -134,6 +134,10 @@ async def run_data_cleanup(
         
     # 3. Purge old time entries (6-month rule)
     purged_entries = db.query(TimeEntry).filter(TimeEntry.work_date < entries_purge_date).delete()
+
+    # 4. Purge old notifications (7-day rule)
+    notification_purge_date = now - timedelta(days=7)
+    purged_notifications = db.query(Notification).filter(Notification.created_at < notification_purge_date).delete()
     
     db.commit()
     
@@ -141,7 +145,8 @@ async def run_data_cleanup(
         "status": "success",
         "deleted_users": user_count,
         "deleted_projects": project_count,
-        "purged_time_entries": purged_entries
+        "purged_time_entries": purged_entries,
+        "purged_notifications": purged_notifications
     }
 
 @router.post("/finalize-week")

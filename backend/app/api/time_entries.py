@@ -911,7 +911,7 @@ async def approve_time_entry(
             title=ctitle,
             message=cmsg,
             type=entry.status,
-            link="/timesheets"
+            link=f"/timesheets?entry_id={entry.id}"
         )
 
     return {
@@ -1010,7 +1010,7 @@ async def reject_time_entry(
         title="Time Entry Rejected",
         message=f"Your time entry for {entry.work_date} has been rejected. Reason: {request.rejection_reason}",
         type="REJECTED",
-        link="/timesheets"
+        link=f"/timesheets?entry_id={entry.id}"
     )
 
     return {
@@ -1140,7 +1140,7 @@ async def bulk_reject_entries(
                 title="Time Entry Rejected",
                 message=f"Your time entry for {entry.work_date} has been rejected (Bulk). Reason: {request.rejection_reason}",
                 type="REJECTED",
-                link="/timesheets"
+                link=f"/timesheets?entry_id={entry.id}"
             )
             # Add Email Notification
             employee = db.query(User).get(entry.user_id)
@@ -1211,7 +1211,7 @@ async def bulk_approve_entries(
                 title="Time Entry Approved",
                 message=f"Your time entry for {entry.work_date} has been approved in bulk.",
                 type="APPROVED",
-                link="/timesheets"
+                link=f"/timesheets?entry_id={entry.id}"
             )
             # Add Email Notification
             employee = db.query(User).get(entry.user_id)

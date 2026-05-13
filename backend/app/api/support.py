@@ -10,9 +10,16 @@ router = APIRouter()
 
 async def process_ai_feedback(name: str, email: str, category: str, message: str, is_admin: bool):
     """Generate and send AI response in background."""
-    ai_message = await ai_service.generate_feedback_response(name, category, message, is_admin)
-    if ai_message:
-        await email_service.send_ai_feedback_response(email, name, ai_message)
+    print(f"DEBUG: Processing AI feedback for {email} (is_admin={is_admin})")
+    try:
+        ai_message = await ai_service.generate_feedback_response(name, category, message, is_admin)
+        if ai_message:
+            print(f"DEBUG: AI response generated, queuing email to {email}")
+            await email_service.send_ai_feedback_response(email, name, ai_message)
+        else:
+            print(f"DEBUG: AI service returned no message (check API key or limits)")
+    except Exception as e:
+        print(f"DEBUG: AI process_ai_feedback failed: {e}")
 
 @router.post("/feedback", response_model=APIResponse, include_in_schema=False)
 async def submit_feedback(

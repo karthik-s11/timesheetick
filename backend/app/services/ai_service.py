@@ -23,8 +23,10 @@ class AIService:
 
     async def generate_feedback_response(self, name: str, category: str, message: str, is_admin: bool = False) -> Optional[str]:
         if not self.model:
+            print("DEBUG: AI model not initialized. Check GEMINI_API_KEY.")
             return None
             
+        print(f"DEBUG: Generating AI content with Gemini (Admin={is_admin})...")
         system_prompt = f"""
         You are the 'Tickmarks AI Support Engineer'. Use the TECHNICAL MANUAL below for context.
         

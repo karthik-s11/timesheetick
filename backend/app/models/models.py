@@ -169,6 +169,7 @@ class Notification(Base):
     message = Column(Text, nullable=False)
     type = Column(String(50), nullable=True) # e.g., 'APPROVAL', 'REJECTION'
     is_read = Column(Boolean, default=False)
+    is_cleared = Column(Boolean, default=False)
     link = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 

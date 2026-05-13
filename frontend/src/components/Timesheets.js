@@ -33,6 +33,7 @@ const Timesheets = () => {
   const [showModal, setShowModal] = useState(false);
   const [selectedDate, setSelectedDate] = useState(null);
   const [editingEntry, setEditingEntry] = useState(null);
+  const [isViewOnly, setIsViewOnly] = useState(false);
   const [formData, setFormData] = useState(emptyFormData);
   const { user: currentUser, isAdmin: checkIsAdmin } = useAuthStore();
   const isAdmin = checkIsAdmin();
@@ -51,17 +52,21 @@ const Timesheets = () => {
   useEffect(() => {
     fetchProjects();
     
-    // Handle date from URL (e.g. from Reports "Fix" button)
+    // Handle date or entry_id from URL (e.g. from Notifications)
     const params = new URLSearchParams(location.search);
     const urlDate = params.get('date');
+    const urlEntryId = params.get('entry_id');
+    
     if (urlDate) {
       setSelectedDate(urlDate);
       setShowModal(true);
-      // Optional: switch view to that month
       const d = new Date(urlDate);
       if (d.getMonth() !== currentDate.getMonth() || d.getFullYear() !== currentDate.getFullYear()) {
         setCurrentDate(d);
       }
+    } else if (urlEntryId) {
+      // If we have an entry_id, we need to find its date first
+      // This is handled in fetchEntries if needed, but for now we assume entry is in current view or fetched soon
     }
 
     if (isAdmin) {
@@ -141,7 +146,26 @@ const Timesheets = () => {
         start_date: toLocalDateString(new Date(year, month, 1)),
         end_date: toLocalDateString(new Date(year, month + 1, 0)),
       });
-      setEntries(response?.data?.data?.entries || []);
+      const fetchedEntries = response?.data?.data?.entries || [];
+      setEntries(fetchedEntries);
+      
+      // Deep link support: if urlEntryId exists, open that entry
+      const params = new URLSearchParams(location.search);
+      const urlEntryId = params.get('entry_id');
+      if (urlEntryId && fetchedEntries.length > 0) {
+        const entry = fetchedEntries.find(e => e.id.toString() === urlEntryId);
+        if (entry) {
+          setSelectedDate(entry.work_date);
+          if (entry.status === 'DRAFT') {
+            handleEditEntry(entry);
+          } else {
+            handleViewEntry(entry);
+          }
+          setShowModal(true);
+          // Clean up URL to prevent re-opening on every refresh
+          window.history.replaceState({}, '', window.location.pathname);
+        }
+      }
     } catch (error) {
       console.error(error);
     } finally {
@@ -152,6 +176,7 @@ const Timesheets = () => {
   const resetModal = () => {
     setShowModal(false);
     setEditingEntry(null);
+    setIsViewOnly(false);
     setFormData(emptyFormData);
     setActiveDraftId(null);
     setLastAutosave(null);
@@ -345,9 +370,24 @@ const Timesheets = () => {
 
   const handleEditEntry = (entry) => {
     setEditingEntry(entry);
+    setIsViewOnly(false);
     if (entry.status === 'DRAFT') {
       setActiveDraftId(entry.id);
     }
+    setFormData({
+      selection: entry.activity_type ? `activity:${entry.activity_type}` : `project:${entry.project_id}`,
+      project_id: entry.project_id ? entry.project_id.toString() : '',
+      activity_type: entry.activity_type || '',
+      hours: entry.hours ? entry.hours.toString() : '',
+      notes: entry.notes || '',
+      user_id: '',
+      late_entry_reason: entry.late_entry_reason || '',
+    });
+  };
+
+  const handleViewEntry = (entry) => {
+    setEditingEntry(entry);
+    setIsViewOnly(true);
     setFormData({
       selection: entry.activity_type ? `activity:${entry.activity_type}` : `project:${entry.project_id}`,
       project_id: entry.project_id ? entry.project_id.toString() : '',
@@ -537,7 +577,7 @@ const Timesheets = () => {
                         className="form-select"
                         value={formData.selection}
                         onChange={e => handleSelectionChange(e.target.value)}
-                        disabled={editingEntry}
+                        disabled={editingEntry || isViewOnly}
                         required
                       >
                         <option value="">Choose project or activity...</option>
@@ -573,6 +613,7 @@ const Timesheets = () => {
                             e.preventDefault();
                           }
                         }}
+                        disabled={isViewOnly}
                         required 
                       />
                     </div>
@@ -586,6 +627,7 @@ const Timesheets = () => {
                       rows="3"
                       value={formData.notes}
                       onChange={e => setFormData(prev => ({ ...prev, notes: e.target.value }))}
+                      disabled={isViewOnly}
                       required
                       style={{ resize: 'none' }}
                     />
@@ -603,6 +645,7 @@ const Timesheets = () => {
                         rows="2"
                         value={formData.late_entry_reason}
                         onChange={e => setFormData(prev => ({ ...prev, late_entry_reason: e.target.value }))}
+                        disabled={isViewOnly}
                         required
                         style={{ resize: 'none', border: '1px solid var(--warning)', background: 'rgba(245, 158, 11, 0.02)' }}
                       />
@@ -619,7 +662,7 @@ const Timesheets = () => {
                       {getEntriesForDate(selectedDate).filter(entry => entry.status !== 'REJECTED').map(entry => (
                         <div 
                           key={entry.id} 
-                          onClick={() => entry.status === 'DRAFT' && handleEditEntry(entry)}
+                          onClick={() => entry.status === 'DRAFT' ? handleEditEntry(entry) : handleViewEntry(entry)}
                           style={{ 
                             background: entry.status === 'DRAFT' ? 'rgba(59, 130, 246, 0.05)' : 'white', 
                             padding: '10px 16px', 
@@ -630,7 +673,7 @@ const Timesheets = () => {
                             justifyContent: 'space-between', 
                             alignItems: 'center', 
                             boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
-                            cursor: entry.status === 'DRAFT' ? 'pointer' : 'default'
+                            cursor: 'pointer'
                           }}
                         >
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: 1 }}>
