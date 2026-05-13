@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     
     FRONTEND_URL: str = "https://timesheetick.vercel.app"
     BACKEND_URL: str = "https://timetracker-api-m8k7.onrender.com"
+    GEMINI_API_KEY: Optional[str] = None
     
     # SMTP
     SMTP_HOST: str = "smtp.gmail.com"

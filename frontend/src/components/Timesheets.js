@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { timeEntriesAPI, projectsAPI, usersAPI, importAPI } from '../services/api';
 import useAuthStore from '../stores/authStore';
-import { ChevronLeft, ChevronRight, Plus, AlertCircle, X, Clock, CheckCircle2, Upload, Download, MessageSquare } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, AlertCircle, X, Clock, CheckCircle2, Upload, Download, MessageSquare, Eye } from 'lucide-react';
 import { toLocalDateString, isDateEditable, getDaysInMonth } from '../utils/dateUtils';
 
 const SPECIAL_ACTIVITY_OPTIONS = [
@@ -500,7 +500,7 @@ const Timesheets = () => {
         <div className="premium-drawer-overlay" onClick={resetModal}>
           <div className="premium-drawer" onClick={e => e.stopPropagation()}>
             <div className="drawer-header">
-              <h3>{editingEntry ? 'Edit Entry' : 'Log Time'}</h3>
+              <h3>{isViewOnly ? 'View Entry' : (editingEntry ? 'Edit Entry' : 'Log Time')}</h3>
               <button className="btn btn-icon" onClick={resetModal}>
                 <X size={24} />
               </button>
@@ -663,23 +663,27 @@ const Timesheets = () => {
                         <div 
                           key={entry.id} 
                           onClick={() => entry.status === 'DRAFT' ? handleEditEntry(entry) : handleViewEntry(entry)}
+                          className="clickable-entry"
                           style={{ 
-                            background: entry.status === 'DRAFT' ? 'rgba(59, 130, 246, 0.05)' : 'white', 
-                            padding: '10px 16px', 
+                            background: entry.status === 'DRAFT' ? 'rgba(59, 130, 246, 0.05)' : (editingEntry?.id === entry.id ? 'rgba(13, 148, 136, 0.05)' : 'white'), 
+                            padding: '12px 16px', 
                             borderRadius: '12px', 
                             fontSize: '13px', 
-                            border: entry.status === 'DRAFT' ? '1px dashed var(--primary)' : '1px solid var(--border)', 
+                            border: editingEntry?.id === entry.id ? '2px solid var(--primary)' : (entry.status === 'DRAFT' ? '1px dashed var(--primary)' : '1px solid var(--border)'), 
                             display: 'flex', 
                             justifyContent: 'space-between', 
                             alignItems: 'center', 
                             boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
-                            cursor: 'pointer'
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease',
+                            opacity: (editingEntry && editingEntry.id !== entry.id) ? 0.7 : 1
                           }}
                         >
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: 1 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                               <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{entry.project_name}</span>
                               {entry.status === 'DRAFT' && <span style={{ fontSize: '10px', background: 'rgba(59, 130, 246, 0.1)', color: '#3b82f6', padding: '2px 6px', borderRadius: '4px', fontWeight: 700 }}>DRAFT</span>}
+                              {entry.status === 'APPROVED' && <span style={{ fontSize: '10px', background: 'rgba(16, 185, 129, 0.1)', color: 'var(--success)', padding: '2px 6px', borderRadius: '4px', fontWeight: 700 }}>APPROVED</span>}
                             </div>
                             {entry.activity_type && <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>{entry.activity_type.replace('_', ' ')}</span>}
                           </div>
@@ -689,6 +693,11 @@ const Timesheets = () => {
                               {entry.status === 'DRAFT' && (
                                 <button type="button" onClick={() => handleEditEntry(entry)} className="btn-icon" title="Resume/Edit Draft" style={{ color: 'var(--primary)' }}>
                                   <Clock size={18} />
+                                </button>
+                              )}
+                              {entry.status !== 'DRAFT' && (
+                                <button type="button" onClick={() => handleViewEntry(entry)} className="btn-icon" title="View Entry" style={{ color: 'var(--text-secondary)' }}>
+                                  <Eye size={18} />
                                 </button>
                               )}
                               <button

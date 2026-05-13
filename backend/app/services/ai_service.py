@@ -2,13 +2,21 @@ import os
 import google.generativeai as genai
 from typing import Optional
 
+from app.core.config import settings
+
 class AIService:
     def __init__(self):
-        self.api_key = os.getenv("GEMINI_API_KEY")
+        self.api_key = settings.GEMINI_API_KEY
         if self.api_key:
-            genai.configure(api_key=self.api_key)
-            self.model = genai.GenerativeModel('gemini-pro')
+            try:
+                genai.configure(api_key=self.api_key)
+                self.model = genai.GenerativeModel('gemini-pro')
+                print("DEBUG: AI Service initialized successfully.")
+            except Exception as e:
+                print(f"DEBUG: AI Service configuration failed: {e}")
+                self.model = None
         else:
+            print("DEBUG: AI Service NOT initialized. GEMINI_API_KEY missing in settings.")
             self.model = None
             
         # Load Technical Manual for RAG
@@ -51,9 +59,13 @@ class AIService:
         
         try:
             response = self.model.generate_content(system_prompt)
-            return response.text
+            if response and response.text:
+                return response.text
+            else:
+                print(f"DEBUG: AI returned empty response for {name}")
+                return None
         except Exception as e:
-            print(f"AI Generation Error: {e}")
+            print(f"DEBUG: AI Generation Error for {name}: {str(e)}")
             return None
 
 ai_service = AIService()

@@ -378,7 +378,7 @@ const Projects = () => {
                               borderRadius: '8px', 
                               boxShadow: 'var(--shadow-lg)', 
                               padding: '12px', 
-                              zIndex: 1000, 
+                              zIndex: 9999, 
                               minWidth: '200px',
                               pointerEvents: 'none'
                             }}

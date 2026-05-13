@@ -298,7 +298,7 @@ const Reports = () => {
                                 borderRadius: '8px', 
                                 boxShadow: 'var(--shadow-lg)', 
                                 padding: '12px', 
-                                zIndex: 1000, 
+                                zIndex: 9999, 
                                 maxWidth: '350px',
                                 fontSize: '13px',
                                 color: 'var(--text-primary)',
