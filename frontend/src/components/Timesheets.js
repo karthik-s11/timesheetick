@@ -768,11 +768,13 @@ const Timesheets = () => {
                       Save as Draft
                     </button>
                   )}
-                  <button type="submit" className="btn btn-primary">
-                    {editingEntry ? (
-                      editingEntry.status === 'REJECTED' ? 'Update and Resubmit' : 'Update and Submit'
-                    ) : 'Submit Entry'}
-                  </button>
+                  {!isViewOnly && (
+                    <button type="submit" className="btn btn-primary">
+                      {editingEntry ? (
+                        editingEntry.status === 'REJECTED' ? 'Update and Resubmit' : 'Update and Submit'
+                      ) : 'Submit Entry'}
+                    </button>
+                  )}
                 </div>
               </div>
             </form>

@@ -869,39 +869,70 @@ async def approve_time_entry(
             print(f"Failed to send status notification email: {e}")
             
     # Boss FYI (Reporting Manager)
-    if employee and employee.parent_id:
+    if employee:
         try:
-            reporting_manager = db.query(User).get(employee.parent_id)
-            # Only send FYI if the reporting manager is NOT the one who just approved/rejected
-            if reporting_manager and reporting_manager.id != current_user.id:
-                if entry.status == "APPROVED":
-                    background_tasks.add_task(
-                        email_service.send_boss_approval_fyi,
-                        boss_email=reporting_manager.email,
-                        boss_name=reporting_manager.name,
-                        employee_name=employee.name,
-                        project_name=build_entry_response(entry, db)["project_name"],
-                        manager_name=current_user.name,
-                        entry_details={"work_date": str(entry.work_date), "hours": float(entry.hours)}
-                    )
-                elif entry.status == "REJECTED":
-                    background_tasks.add_task(
-                        email_service.send_boss_rejection_fyi,
-                        boss_email=reporting_manager.email,
-                        boss_name=reporting_manager.name,
-                        employee_name=employee.name,
-                        project_name=build_entry_response(entry, db)["project_name"],
-                        rejection_reason=entry.rejection_reason,
-                        manager_name=current_user.name
-                    )
+            notified_emails = {current_user.email, employee.email}
+            if employee.parent_id:
+                reporting_manager = db.query(User).get(employee.parent_id)
+                # Only send FYI if the reporting manager is NOT the one who just approved/rejected
+                if reporting_manager and reporting_manager.id != current_user.id:
+                    if entry.status == "APPROVED":
+                        background_tasks.add_task(
+                            email_service.send_boss_approval_fyi,
+                            boss_email=reporting_manager.email,
+                            boss_name=reporting_manager.name,
+                            employee_name=employee.name,
+                            project_name=build_entry_response(entry, db)["project_name"],
+                            manager_name=current_user.name,
+                            entry_details={"work_date": str(entry.work_date), "hours": float(entry.hours)}
+                        )
+                    elif entry.status == "REJECTED":
+                        background_tasks.add_task(
+                            email_service.send_boss_rejection_fyi,
+                            boss_email=reporting_manager.email,
+                            boss_name=reporting_manager.name,
+                            employee_name=employee.name,
+                            project_name=build_entry_response(entry, db)["project_name"],
+                            rejection_reason=entry.rejection_reason,
+                            manager_name=current_user.name
+                        )
+                    notified_emails.add(reporting_manager.email)
+            
+            # Other Project Managers FYI
+            if entry.project_id:
+                project = db.query(Project).get(entry.project_id)
+                if project:
+                    for proj_mgr in project.managers:
+                        if proj_mgr.email not in notified_emails:
+                            if entry.status == "APPROVED":
+                                background_tasks.add_task(
+                                    email_service.send_boss_approval_fyi,
+                                    boss_email=proj_mgr.email,
+                                    boss_name=proj_mgr.name,
+                                    employee_name=employee.name,
+                                    project_name=build_entry_response(entry, db)["project_name"],
+                                    manager_name=current_user.name,
+                                    entry_details={"work_date": str(entry.work_date), "hours": float(entry.hours)}
+                                )
+                            elif entry.status == "REJECTED":
+                                background_tasks.add_task(
+                                    email_service.send_boss_rejection_fyi,
+                                    boss_email=proj_mgr.email,
+                                    boss_name=proj_mgr.name,
+                                    employee_name=employee.name,
+                                    project_name=build_entry_response(entry, db)["project_name"],
+                                    rejection_reason=entry.rejection_reason,
+                                    manager_name=current_user.name
+                                )
+                            notified_emails.add(proj_mgr.email)
         except Exception as e:
-            print(f"Failed to send boss FYI email: {e}")
+            print(f"Failed to send boss/manager FYI email: {e}")
     
     # Centralized Notification with Email
     user = db.query(User).filter(User.id == entry.user_id).first()
     if user:
         ctitle = "Time Entry Approved" if entry.status == "APPROVED" else "Time Entry Rejected"
-        cmsg = f"Your time entry for {entry.work_date} has been {entry.status.lower()}."
+        cmsg = f"Your time entry for {entry.work_date} has been {entry.status.lower()} by {current_user.name}."
         if entry.rejection_reason:
             cmsg += f" Reason: {entry.rejection_reason}"
             
@@ -970,20 +1001,39 @@ async def reject_time_entry(
             status=entry.status
         )
         
-        # Notify Reporting Manager of Rejection (FYI)
+        # Notify Reporting Manager and other Project Managers of Rejection (FYI)
         owner = db.query(User).get(entry.user_id)
-        if owner and owner.parent_id:
-            reporting_manager = db.query(User).get(owner.parent_id)
-            if reporting_manager and reporting_manager.id != current_user.id:
-                background_tasks.add_task(
-                    email_service.send_boss_rejection_fyi,
-                    boss_email=reporting_manager.email,
-                    boss_name=reporting_manager.name,
-                    employee_name=owner.name,
-                    project_name=build_entry_response(entry, db)["project_name"],
-                    rejection_reason=entry.rejection_reason,
-                    manager_name=current_user.name
-                )
+        if owner:
+            notified_emails = {current_user.email, owner.email}
+            if owner.parent_id:
+                reporting_manager = db.query(User).get(owner.parent_id)
+                if reporting_manager and reporting_manager.id != current_user.id:
+                    background_tasks.add_task(
+                        email_service.send_boss_rejection_fyi,
+                        boss_email=reporting_manager.email,
+                        boss_name=reporting_manager.name,
+                        employee_name=owner.name,
+                        project_name=build_entry_response(entry, db)["project_name"],
+                        rejection_reason=entry.rejection_reason,
+                        manager_name=current_user.name
+                    )
+                    notified_emails.add(reporting_manager.email)
+            
+            if entry.project_id:
+                project = db.query(Project).get(entry.project_id)
+                if project:
+                    for proj_mgr in project.managers:
+                        if proj_mgr.email not in notified_emails:
+                            background_tasks.add_task(
+                                email_service.send_boss_rejection_fyi,
+                                boss_email=proj_mgr.email,
+                                boss_name=proj_mgr.name,
+                                employee_name=owner.name,
+                                project_name=build_entry_response(entry, db)["project_name"],
+                                rejection_reason=entry.rejection_reason,
+                                manager_name=current_user.name
+                            )
+                            notified_emails.add(proj_mgr.email)
     except Exception as e:
         print(f"Failed to send manager confirmation email: {e}")
 
@@ -1008,7 +1058,7 @@ async def reject_time_entry(
         db=db,
         user_id=entry.user_id,
         title="Time Entry Rejected",
-        message=f"Your time entry for {entry.work_date} has been rejected. Reason: {request.rejection_reason}",
+        message=f"Your time entry for {entry.work_date} has been rejected by {current_user.name}. Reason: {request.rejection_reason}",
         type="REJECTED",
         link=f"/timesheets?entry_id={entry.id}"
     )
@@ -1138,7 +1188,7 @@ async def bulk_reject_entries(
                 db=db,
                 user_id=entry.user_id,
                 title="Time Entry Rejected",
-                message=f"Your time entry for {entry.work_date} has been rejected (Bulk). Reason: {request.rejection_reason}",
+                message=f"Your time entry for {entry.work_date} has been rejected by {current_user.name} (Bulk). Reason: {request.rejection_reason}",
                 type="REJECTED",
                 link=f"/timesheets?entry_id={entry.id}"
             )
@@ -1209,7 +1259,7 @@ async def bulk_approve_entries(
                 db=db,
                 user_id=entry.user_id,
                 title="Time Entry Approved",
-                message=f"Your time entry for {entry.work_date} has been approved in bulk.",
+                message=f"Your time entry for {entry.work_date} has been approved by {current_user.name} in bulk.",
                 type="APPROVED",
                 link=f"/timesheets?entry_id={entry.id}"
             )

@@ -3326,6 +3326,7 @@ html, body {
     overflow-x: hidden;
     position: relative;
     border-right: 1px solid var(--border);
+    background-color: #f8fafc; /* Slight grey background */
     transition: width 0.3s ease;
     scrollbar-width: thin;
     scrollbar-color: var(--primary) transparent;
@@ -3419,7 +3420,7 @@ body.dark-theme .menu-list li.active {
 
 /* Timesheet Modern Styles */
 .calendar-card {
-    background: var(--surface);
+    background: #f4f6f8; /* Slightly grey, close to sidebar */
     border-radius: 12px;
     box-shadow: 0 4px 20px rgba(0,0,0,0.05);
     border: 1px solid var(--border);
@@ -3450,6 +3451,7 @@ body.dark-theme .menu-list li.active {
 .calendar-day {
     min-height: 120px;
     padding: 12px;
+    background: #ffffff; /* Normal days are white */
     border-right: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
     transition: all 0.2s;
@@ -3459,7 +3461,11 @@ body.dark-theme .menu-list li.active {
 
 .calendar-day:nth-child(7n) { border-right: none; }
 .calendar-day.empty { background: #fdfdfd; cursor: default; }
-.calendar-day.disabled { opacity: 0.4; cursor: not-allowed; }
+.calendar-day.disabled { 
+    opacity: 0.6; 
+    cursor: not-allowed; 
+    background: repeating-linear-gradient(45deg, #f8fafc, #f8fafc 10px, #e2e8f0 10px, #e2e8f0 20px); 
+}
 .calendar-day:hover:not(.empty):not(.disabled) { background: rgba(13, 148, 136, 0.05); }
 
 .day-header {

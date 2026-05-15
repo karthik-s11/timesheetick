@@ -89,6 +89,8 @@ async def approve_time_entry(background_tasks: BackgroundTasks, token: str = Que
                 manager_name=manager.name
             )
             
+            notified_emails = {manager.email, employee.email}
+            
             # 3. Boss FYI (if not the same person)
             if employee.parent_id and employee.parent_id != manager.id:
                 reporting_manager = db.query(User).get(employee.parent_id)
@@ -102,6 +104,24 @@ async def approve_time_entry(background_tasks: BackgroundTasks, token: str = Que
                         manager_name=manager.name,
                         entry_details=entry_details
                     )
+                    notified_emails.add(reporting_manager.email)
+            
+            # 4. Other Project Managers FYI
+            if entry.project_id:
+                project = db.query(Project).get(entry.project_id)
+                if project:
+                    for proj_mgr in project.managers:
+                        if proj_mgr.email not in notified_emails:
+                            background_tasks.add_task(
+                                email_service.send_boss_approval_fyi,
+                                boss_email=proj_mgr.email,
+                                boss_name=proj_mgr.name,
+                                employee_name=employee.name,
+                                project_name=project_name,
+                                manager_name=manager.name,
+                                entry_details=entry_details
+                            )
+                            notified_emails.add(proj_mgr.email)
     except Exception as e:
         print(f"Failed to send approval notifications: {e}")
     
@@ -191,6 +211,8 @@ async def process_rejection(background_tasks: BackgroundTasks, token: str = Quer
                 rejection_reason=entry.rejection_reason
             )
             
+            notified_emails = {manager.email, employee.email}
+            
             # 3. Boss FYI (if not the same person)
             if employee.parent_id and employee.parent_id != manager.id:
                 reporting_manager = db.query(User).get(employee.parent_id)
@@ -204,6 +226,24 @@ async def process_rejection(background_tasks: BackgroundTasks, token: str = Quer
                         rejection_reason=entry.rejection_reason,
                         manager_name=manager.name
                     )
+                    notified_emails.add(reporting_manager.email)
+            
+            # 4. Other Project Managers FYI
+            if entry.project_id:
+                project = db.query(Project).get(entry.project_id)
+                if project:
+                    for proj_mgr in project.managers:
+                        if proj_mgr.email not in notified_emails:
+                            background_tasks.add_task(
+                                email_service.send_boss_rejection_fyi,
+                                boss_email=proj_mgr.email,
+                                boss_name=proj_mgr.name,
+                                employee_name=employee.name,
+                                project_name=project_name,
+                                rejection_reason=entry.rejection_reason,
+                                manager_name=manager.name
+                            )
+                            notified_emails.add(proj_mgr.email)
     except Exception as e:
         print(f"Failed to send rejection notifications: {e}")
     
