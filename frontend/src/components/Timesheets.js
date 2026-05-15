@@ -628,9 +628,14 @@ const Timesheets = () => {
                       value={formData.notes}
                       onChange={e => setFormData(prev => ({ ...prev, notes: e.target.value }))}
                       disabled={isViewOnly}
+                      maxLength={1000}
                       required
                       style={{ resize: 'none' }}
                     />
+                    <div className="flex justify-between" style={{ fontSize: '11px', marginTop: '4px', color: '#64748b' }}>
+                      <span>Required</span>
+                      <span>{formData.notes.length}/1000 characters</span>
+                    </div>
                   </div>
 
                   {/* Show late reason if date is locked OR if admin is logging for someone else */}

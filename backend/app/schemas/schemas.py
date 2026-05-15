@@ -165,7 +165,7 @@ class TimeEntryBase(BaseModel):
     activity_type: Optional[str] = None
     work_date: date
     hours: Decimal = Field(..., ge=0.5, le=24.0)
-    notes: str = Field(..., min_length=1)
+    notes: str = Field(..., min_length=1, max_length=1000)
     late_entry_reason: Optional[str] = None
 
     @validator('hours')
