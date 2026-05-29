@@ -1,13 +1,20 @@
 import os
-import google.generativeai as genai
 from typing import Optional
 
 from app.core.config import settings
 
+try:
+    import google.generativeai as genai
+except ImportError:
+    genai = None
+
 class AIService:
     def __init__(self):
         self.api_key = settings.GEMINI_API_KEY
-        if self.api_key:
+        if genai is None:
+            print("DEBUG: AI Service NOT initialized. google-generativeai package missing.")
+            self.model = None
+        elif self.api_key:
             try:
                 genai.configure(api_key=self.api_key)
                 self.model = genai.GenerativeModel('gemini-pro')

@@ -8,22 +8,26 @@ from app.core.database import get_db
 from app.api.auth import get_current_user
 from app.models.models import User, Project, ProjectMember, TimeEntry, Notification
 from app.schemas.schemas import (
-    TimeEntryCreate, TimeEntryUpdate, TimeEntryApproval, TimeEntryRejection, TimeEntryResubmit, TimeEntryBulkApproval, TimeEntryBulkRejection
+    TimeEntryCreate,
+    TimeEntryUpdate,
+    TimeEntryApproval,
+    TimeEntryRejection,
+    TimeEntryResubmit,
+    TimeEntryBulkApproval,
+    TimeEntryBulkRejection,
+    TimeEntryCommentCreate,
 )
 import math
 from app.services.email_service import email_service
 from app.services.notification_service import create_notification
-from app.models.models import ProjectManager
+from app.models.models import ProjectManager, TimeEntryComment
+from app.core.time_entry_activities import (
+    SPECIAL_ACTIVITY_LABELS,
+    normalize_activity_type,
+    format_activity_label,
+)
 
 router = APIRouter()
-
-SPECIAL_ACTIVITY_LABELS = {
-    "IDLE_TIME": "Idle Time",
-    "TRAINING_TIME": "Training Time",
-    "MEETING_TIME": "Meeting Time",
-    "ADMIN_WORK": "Admin Work",
-}
-
 
 from app.api.auth import check_admin, check_manager, check_admin_or_manager
 
@@ -106,28 +110,6 @@ def can_user_approve_entry(entry: TimeEntry, user: User, db: Session) -> bool:
         return False
         
     return True
-
-
-def normalize_activity_type(activity_type: Optional[str]) -> Optional[str]:
-    if not activity_type:
-        return None
-    normalized = activity_type.strip().upper().replace(" ", "_")
-    if normalized not in SPECIAL_ACTIVITY_LABELS:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "Invalid activity type. Allowed values: "
-                + ", ".join(SPECIAL_ACTIVITY_LABELS.keys())
-            ),
-        )
-    return normalized
-
-
-def format_activity_label(activity_type: Optional[str]) -> Optional[str]:
-    if not activity_type:
-        return None
-    normalized = activity_type.strip().upper().replace(" ", "_")
-    return SPECIAL_ACTIVITY_LABELS.get(normalized, normalized.replace("_", " ").title())
 
 
 def get_entry_label(entry: TimeEntry, db: Session) -> tuple[Optional[int], str, Optional[str]]:
@@ -1446,9 +1428,6 @@ async def get_pending_approvals(
         "data": build_entries_bulk(entries, db, current_user=current_user),
         "errors": []
     }
-
-from app.models.models import TimeEntryComment
-from app.schemas.schemas import TimeEntryCommentCreate
 
 @router.post("/{entry_id}/comments")
 async def add_time_entry_comment(
