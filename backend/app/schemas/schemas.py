@@ -217,6 +217,11 @@ class TimeEntryResubmit(BaseModel):
     resubmission_notes: Optional[str] = None
 
 
+class TimeEntryRejection(TimeEntryResubmit):
+    """Alias schema used for rejected timesheet resubmission payloads."""
+    pass
+
+
 # Report Schemas
 class ReportFilter(BaseModel):
     start_date: Optional[date] = None
