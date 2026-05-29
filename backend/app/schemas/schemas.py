@@ -232,6 +232,10 @@ class TimeEntryRejection(TimeEntryResubmit):
     pass
 
 
+class TimeEntryCommentCreate(BaseModel):
+    comment: str
+
+
 # Report Schemas
 class ReportFilter(BaseModel):
     start_date: Optional[date] = None
