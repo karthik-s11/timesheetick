@@ -216,15 +216,15 @@ class TimeEntryBulkApproval(TimeEntryApproval):
     pass
 
 
-class TimeEntryBulkRejection(TimeEntryResubmit):
-    """Legacy/alias schema for bulk rejection API payloads."""
-    pass
-
-
 class TimeEntryResubmit(BaseModel):
     hours: Optional[Decimal] = None
     notes: Optional[str] = None
     resubmission_notes: Optional[str] = None
+
+
+class TimeEntryBulkRejection(TimeEntryResubmit):
+    """Legacy/alias schema for bulk rejection API payloads."""
+    pass
 
 
 class TimeEntryRejection(TimeEntryResubmit):
