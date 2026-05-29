@@ -211,6 +211,11 @@ class TimeEntryApproval(BaseModel):
     rejection_reason: Optional[str] = None
 
 
+class TimeEntryBulkApproval(TimeEntryApproval):
+    """Legacy/alias schema for bulk approval API payloads."""
+    pass
+
+
 class TimeEntryResubmit(BaseModel):
     hours: Optional[Decimal] = None
     notes: Optional[str] = None
