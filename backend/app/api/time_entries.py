@@ -1527,7 +1527,7 @@ async def add_time_entry_comment(
                     title=notification_title,
                     message=notification_msg,
                     type="COMMENT",
-                    link="/timesheets"
+                    link=f"/timesheets?entry_id={entry.id}"
                 )
     
     return {

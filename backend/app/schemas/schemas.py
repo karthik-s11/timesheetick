@@ -1,6 +1,6 @@
 from datetime import datetime, date
 from typing import Optional, List
-from pydantic import BaseModel, EmailStr, Field, validator
+from pydantic import BaseModel, EmailStr
 from decimal import Decimal
 
 
@@ -29,16 +29,17 @@ class UserBase(BaseModel):
 
 
 class UserCreate(UserBase):
-    password: Optional[str] = None
     username: Optional[str] = None
+    password: Optional[str] = None  # Make password optional
     parent_id: Optional[int] = None
     roles: List[str] = []
+    timezone: Optional[str] = "Asia/Kolkata"
 
 
 class UserUpdate(BaseModel):
     name: Optional[str] = None
-    email: Optional[EmailStr] = None
     username: Optional[str] = None
+    email: Optional[EmailStr] = None
     status: Optional[bool] = None
     parent_id: Optional[int] = None
     timezone: Optional[str] = None
@@ -47,13 +48,13 @@ class UserUpdate(BaseModel):
 class UserResponse(BaseModel):
     id: int
     name: str
-    email: str
     username: Optional[str] = None
+    email: str
     status: bool
     parent_id: Optional[int]
     manager_name: Optional[str] = None
-    timezone: Optional[str] = None
     created_at: datetime
+    timezone: str
     roles: List[RoleValueResponse] = []
 
     class Config:
@@ -63,13 +64,13 @@ class UserResponse(BaseModel):
 class UserProfileResponse(BaseModel):
     id: int
     name: str
-    email: str
     username: Optional[str] = None
+    email: str
     status: bool
     parent_id: Optional[int]
     manager_name: Optional[str] = None
-    timezone: Optional[str] = None
     created_at: datetime
+    timezone: str
     roles: List[RoleValueResponse] = []
 
     class Config:
@@ -78,18 +79,21 @@ class UserProfileResponse(BaseModel):
 
 # Auth Schemas
 class LoginRequest(BaseModel):
-    identifier: str  # accepts email or username
+    email: EmailStr
     password: str
+    timezone: Optional[str] = None
 
 
 class RegisterRequest(BaseModel):
     name: str
     email: EmailStr
     password: str
+    parent_id: Optional[int] = None
+    roles: List[str] = []
 
 
 class FirstLoginOTPRequest(BaseModel):
-    identifier: str
+    email: EmailStr
     otp: str
     new_password: str
 
@@ -105,13 +109,14 @@ class LoginResponse(BaseModel):
     message: str
     data: Optional[TokenResponse]
     errors: List[str] = []
+    warnings: List[str] = []
 
 
 # Project Schemas
 class ProjectBase(BaseModel):
     name: str
     client: str
-    manager_ids: List[int]
+    manager_id: int
     reporting_area: Optional[str] = None
 
 
@@ -123,7 +128,7 @@ class ProjectUpdate(BaseModel):
     name: Optional[str] = None
     client: Optional[str] = None
     status: Optional[bool] = None
-    manager_ids: Optional[List[int]] = None
+    manager_id: Optional[int] = None
     reporting_area: Optional[str] = None
 
 
@@ -132,8 +137,8 @@ class ProjectResponse(BaseModel):
     name: str
     client: str
     status: bool
-    manager_ids: List[int] = []
-    managers: List[UserResponse] = []
+    manager_id: int
+    manager_name: Optional[str] = None
     reporting_area: Optional[str] = None
     created_at: datetime
 
@@ -147,12 +152,9 @@ class ProjectMemberAdd(BaseModel):
 
 
 class ProjectMemberResponse(BaseModel):
-    project_id: int
-    project_name: str
     user_id: int
     user_name: str
     user_email: str
-    user_username: Optional[str] = None
     bill_rate: Optional[Decimal]
 
     class Config:
@@ -161,40 +163,21 @@ class ProjectMemberResponse(BaseModel):
 
 # Time Entry Schemas
 class TimeEntryBase(BaseModel):
-    project_id: Optional[int] = None
-    activity_type: Optional[str] = None
+    project_id: int
     work_date: date
-    hours: Decimal = Field(..., ge=0.5, le=24.0)
-    notes: str = Field(..., min_length=1, max_length=1000)
-    late_entry_reason: Optional[str] = None
-
-    @validator('hours')
-    def validate_hours_increment(cls, v):
-        if v % Decimal('0.5') != 0:
-            raise ValueError('Hours must be in increments of 0.5')
-        return v
+    hours: Decimal
+    notes: Optional[str] = None
 
 
 class TimeEntryCreate(TimeEntryBase):
     user_id: Optional[int] = None
-    status: Optional[str] = "PENDING"
 
 
 class TimeEntryUpdate(BaseModel):
     project_id: Optional[int] = None
-    activity_type: Optional[str] = None
     work_date: Optional[date] = None
-    hours: Optional[Decimal] = Field(None, ge=0.5, le=24.0)
+    hours: Optional[Decimal] = None
     notes: Optional[str] = None
-    status: Optional[str] = None
-    late_entry_reason: Optional[str] = None
-
-    @validator('hours')
-    def validate_hours_increment(cls, v):
-        if v is not None:
-            if v % Decimal('0.5') != 0:
-                raise ValueError('Hours must be in increments of 0.5')
-        return v
     
     class Config:
         json_encoders = {
@@ -202,29 +185,12 @@ class TimeEntryUpdate(BaseModel):
         }
 
 
-class TimeEntryCommentResponse(BaseModel):
-    id: int
-    time_entry_id: int
-    user_id: int
-    user_name: str
-    comment: str
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
-
-
-class TimeEntryCommentCreate(BaseModel):
-    comment: str
-
-
 class TimeEntryResponse(BaseModel):
     id: int
     user_id: int
     user_name: str
-    project_id: Optional[int]
+    project_id: int
     project_name: str
-    activity_type: Optional[str] = None
     work_date: date
     hours: Decimal
     notes: Optional[str]
@@ -234,9 +200,7 @@ class TimeEntryResponse(BaseModel):
     approval_date: Optional[datetime]
     rejection_reason: Optional[str]
     resubmission_notes: Optional[str]
-    late_entry_reason: Optional[str] = None
     created_at: datetime
-    comments: List[TimeEntryCommentResponse] = []
 
     class Config:
         from_attributes = True
@@ -247,30 +211,10 @@ class TimeEntryApproval(BaseModel):
     rejection_reason: Optional[str] = None
 
 
-class TimeEntryRejection(BaseModel):
-    rejection_reason: str
-
-
-class TimeEntryBulkApproval(BaseModel):
-    entry_ids: List[int]
-
-
-class TimeEntryBulkRejection(BaseModel):
-    entry_ids: List[int]
-    rejection_reason: str
-
-
 class TimeEntryResubmit(BaseModel):
-    hours: Optional[Decimal] = Field(None, ge=0.5, le=24.0)
+    hours: Optional[Decimal] = None
     notes: Optional[str] = None
     resubmission_notes: Optional[str] = None
-
-    @validator('hours')
-    def validate_hours_increment(cls, v):
-        if v is not None:
-            if v % Decimal('0.5') != 0:
-                raise ValueError('Hours must be in increments of 0.5')
-        return v
 
 
 # Report Schemas
@@ -319,7 +263,6 @@ class NotificationResponse(BaseModel):
     message: str
     type: Optional[str]
     is_read: bool
-    is_cleared: bool
     link: Optional[str]
     created_at: datetime
 
@@ -347,3 +290,6 @@ class FeedbackCreate(BaseModel):
     email: EmailStr
     category: str
     message: str
+
+
+

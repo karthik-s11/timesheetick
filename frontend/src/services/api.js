@@ -118,9 +118,10 @@ export const reportsAPI = {
 
 // Notifications API
 export const notificationsAPI = {
-  getNotifications: () => api.get('/notifications'),
+  getNotifications: (params) => api.get('/notifications', { params }),
   markAsRead: (id) => api.patch(`/notifications/${id}/read`),
   markAllAsRead: () => api.post('/notifications/read-all'),
+  clearAll: () => api.post('/notifications/clear-all'),
 };
 
 export const importAPI = {

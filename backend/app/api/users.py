@@ -18,18 +18,20 @@ def generate_default_username(email: str, user_id: int) -> str:
         username = f'user{user_id}'
     return f"{username}.{user_id}"
 
-from app.api.auth import check_admin, check_admin_or_manager
+def check_admin_or_manager(user: User) -> bool:
+    return any(role.name in ["Admin", "Manager"] for role in user.roles)
 
 
-def build_user_response(user: User, db: Session, manager_map: dict = None) -> dict:
+def check_admin(user: User) -> bool:
+    return any(role.name == "Admin" for role in user.roles)
+
+
+def build_user_response(user: User, db: Session) -> dict:
     manager_name = None
     if user.parent_id:
-        if manager_map is not None:
-            manager_name = manager_map.get(user.parent_id)
-        else:
-            manager = db.query(User).filter(User.id == user.parent_id).first()
-            if manager:
-                manager_name = manager.name
+        manager = db.query(User).filter(User.id == user.parent_id).first()
+        if manager:
+            manager_name = manager.name
     
     roles = [{"id": str(r.id), "value": r.name} for r in user.roles]
     
@@ -114,7 +116,7 @@ async def update_my_timezone(
 @router.get("")
 async def list_users(
     page: int = Query(1, ge=1),
-    size: int = Query(100, ge=1, le=100),
+    size: int = Query(100, ge=1, le=1000),
     status_filter: Optional[bool] = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -131,19 +133,14 @@ async def list_users(
         query = query.filter(User.status == status_filter)
     
     total = query.count()
-    from sqlalchemy.orm import joinedload
-    users = query.options(joinedload(User.roles)).offset((page - 1) * size).limit(size).all()
-    
-    parent_ids = {u.parent_id for u in users if u.parent_id}
-    managers = db.query(User).filter(User.id.in_(parent_ids)).all() if parent_ids else []
-    manager_map = {m.id: m.name for m in managers}
+    users = query.offset((page - 1) * size).limit(size).all()
     
     return {
         "status": "success",
         "statusCode": 200,
         "message": "Users retrieved successfully",
         "data": {
-            "users": [build_user_response(u, db, manager_map) for u in users],
+            "users": [build_user_response(u, db) for u in users],
             "total": total,
             "page": page,
             "size": size
@@ -164,6 +161,9 @@ async def create_user(
             detail="Admin access required"
         )
     
+    # Normalize the username field so empty input is treated as unset
+    requested_username = request.username.strip() if request.username else None
+
     # Check email exists
     existing = db.query(User).filter(User.email == request.email).first()
     if existing:
@@ -174,18 +174,28 @@ async def create_user(
             "data": None,
             "errors": ["Email already registered"]
         }
+
+    if requested_username:
+        existing_username = db.query(User).filter(User.username == requested_username).first()
+        if existing_username:
+            return {
+                "status": "error",
+                "statusCode": 400,
+                "message": "Username already taken",
+                "data": None,
+                "errors": ["Username already taken"]
+            }
     
     from app.core.security import hash_password
     
-    from app.core.config import settings
     # Use default password if not provided
-    default_password = settings.DEFAULT_PASSWORD
+    default_password = "Tickmarks@123"
     
     user = User(
         name=request.name,
-        username=request.username,
+        username=requested_username,
         email=request.email,
-        password_hash=hash_password(request.password or settings.DEFAULT_PASSWORD),
+        password_hash=hash_password(request.password or default_password),
         status=True,
         email_verified=True,  # ← AUTO-VERIFIED (admin created them)
         timezone=request.timezone or "Asia/Kolkata",
@@ -194,6 +204,11 @@ async def create_user(
     db.add(user)
     db.commit()
     db.refresh(user)
+
+    if not user.username:
+        user.username = generate_default_username(user.email, user.id)
+        db.commit()
+        db.refresh(user)
 
     # Assign roles
     for role_name in request.roles:
@@ -213,7 +228,7 @@ async def create_user(
     return {
         "status": "success",
         "statusCode": 201,
-        "message": f"User created successfully with default password '{settings.DEFAULT_PASSWORD}'",
+        "message": "User created successfully with default password 'Tickmarks@123'",
         "data": build_user_response(user, db),
         "errors": []
     }

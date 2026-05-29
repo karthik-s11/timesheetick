@@ -35,7 +35,7 @@ const Layout = ({ children }) => {
         theme, setTheme, 
         notificationsEnabled, setNotificationsEnabled 
     } = useAuthStore();
-    const { notifications, unreadCount, fetchNotifications, markAsRead, markAllAsRead } = useNotificationStore();
+    const { notifications, unreadCount, fetchNotifications, markAsRead, markAllAsRead, clearAllNotifications } = useNotificationStore();
 
     // UI State
     const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -237,9 +237,21 @@ const Layout = ({ children }) => {
                                 <div className="dropdown-header">
                                     <span>Notifications</span>
                                     {notifications.length > 0 && (
-                                        <button className="clear-btn" onClick={() => markAllAsRead()}>
-                                            Clear All
-                                        </button>
+                                        <div style={{ display: 'flex', gap: '10px' }}>
+                                            <span 
+                                                className="pointer" 
+                                                style={{ fontSize: '12px', color: '#0d9488', textDecoration: 'underline' }}
+                                                onClick={() => {
+                                                    navigate('/notifications');
+                                                    setShowNotifications(false);
+                                                }}
+                                            >
+                                                See All
+                                            </span>
+                                            <button className="clear-btn" onClick={() => clearAllNotifications()}>
+                                                Clear All
+                                            </button>
+                                        </div>
                                     )}
                                 </div>
                                 <div className="notif-list">

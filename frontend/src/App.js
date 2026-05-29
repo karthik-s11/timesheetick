@@ -17,6 +17,7 @@ import UserProvisioning from './components/UserProvisioning';
 import Layout from './components/Layout';
 import Support from './components/Support';
 import Profile from './components/Profile';
+import NotificationsPage from './components/NotificationsPage';
 import FloatingSupport from './components/FloatingSupport';
 import ErrorBoundary from './components/ErrorBoundary';
 
@@ -121,6 +122,7 @@ const AnimatedRoutes = ({ isAuthenticated, user }) => {
                       } 
                     />
                     <Route path="/profile" element={<ErrorBoundary><AnimatedPage><Profile /></AnimatedPage></ErrorBoundary>} />
+                    <Route path="/notifications" element={<ErrorBoundary><AnimatedPage><NotificationsPage /></AnimatedPage></ErrorBoundary>} />
                     <Route path="/support" element={<ErrorBoundary><AnimatedPage><Support /></AnimatedPage></ErrorBoundary>} />
                   </Routes>
                 </AnimatePresence>

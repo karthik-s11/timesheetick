@@ -7,10 +7,10 @@ const useNotificationStore = create((set, get) => ({
   loading: false,
   error: null,
 
-  fetchNotifications: async () => {
+  fetchNotifications: async (params = {}) => {
     set({ loading: true });
     try {
-      const response = await notificationsAPI.getNotifications();
+      const response = await notificationsAPI.getNotifications(params);
       const { notifications, unread_count } = response.data.data;
       set({ 
         notifications, 
@@ -53,6 +53,21 @@ const useNotificationStore = create((set, get) => ({
       });
     } catch (error) {
       console.error('Failed to mark all notifications as read:', error);
+    }
+  },
+
+  clearAllNotifications: async () => {
+    try {
+      await notificationsAPI.clearAll();
+      // Remove cleared notifications from the local state array
+      const { notifications } = get();
+      const updatedNotifications = notifications.map(n => ({ ...n, is_cleared: true }));
+      set({ 
+        notifications: updatedNotifications.filter(n => !n.is_cleared),
+        unreadCount: 0
+      });
+    } catch (error) {
+      console.error('Failed to clear notifications:', error);
     }
   },
 
