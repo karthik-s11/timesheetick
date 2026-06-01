@@ -79,7 +79,7 @@ class UserProfileResponse(BaseModel):
 
 # Auth Schemas
 class LoginRequest(BaseModel):
-    email: EmailStr
+    identifier: str
     password: str
     timezone: Optional[str] = None
 
@@ -93,7 +93,7 @@ class RegisterRequest(BaseModel):
 
 
 class FirstLoginOTPRequest(BaseModel):
-    email: EmailStr
+    identifier: str
     otp: str
     new_password: str
 
