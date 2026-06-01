@@ -21,6 +21,8 @@ const Reports = () => {
   const [employeeTotals, setEmployeeTotals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('summary');
+  const [teamSort, setTeamSort] = useState('recent');
+  const [employeeSort, setEmployeeSort] = useState('active');
   const [dateRange, setDateRange] = useState({
     start_date: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
     end_date: new Date().toISOString().split('T')[0],
@@ -227,10 +229,23 @@ const Reports = () => {
 
         {activeTab === 'team' && (
           <div className="card">
-            <div className="card-header">
+            <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 className="card-title">
                 {isAdmin() || isManager() ? 'Detailed Team Activity' : 'My Detailed Activity'}
               </h3>
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                <span className="text-xs text-secondary font-medium">Sort By:</span>
+                <select 
+                  className="form-input" 
+                  style={{ padding: '4px 8px', fontSize: '13px', width: 'auto' }}
+                  value={teamSort}
+                  onChange={(e) => setTeamSort(e.target.value)}
+                >
+                  <option value="recent">Most Recent</option>
+                  <option value="alphabetical">Alphabetical (A-Z)</option>
+                  <option value="hours">Hours (High to Low)</option>
+                </select>
+              </div>
             </div>
             <div className="table-container">
               <table className="table">
@@ -247,7 +262,17 @@ const Reports = () => {
                 </thead>
                 <tbody>
                   {teamEntries.length > 0 ? (
-                    teamEntries.map((entry) => (
+                    [...teamEntries].sort((a, b) => {
+                      if (teamSort === 'alphabetical') {
+                        const nameA = a.user_name || '';
+                        const nameB = b.user_name || '';
+                        return nameA.localeCompare(nameB);
+                      }
+                      if (teamSort === 'hours') {
+                        return b.hours - a.hours;
+                      }
+                      return b.id - a.id;
+                    }).map((entry) => (
                       <tr key={entry.id}>
                         {(isAdmin() || isManager()) && (
                           <td className="font-medium text-slate-900">{entry.user_name}</td>
@@ -345,8 +370,20 @@ const Reports = () => {
         )}
         {activeTab === 'employees' && (
           <div className="card report-section">
-            <div className="card-header">
+            <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 className="card-title">Team Member Performance Summary</h3>
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                <span className="text-xs text-secondary font-medium">Sort By:</span>
+                <select 
+                  className="form-input" 
+                  style={{ padding: '4px 8px', fontSize: '13px', width: 'auto' }}
+                  value={employeeSort}
+                  onChange={(e) => setEmployeeSort(e.target.value)}
+                >
+                  <option value="active">Most Active (Hours)</option>
+                  <option value="alphabetical">Alphabetical (A-Z)</option>
+                </select>
+              </div>
             </div>
             <div className="table-container">
               <table className="table">
@@ -359,7 +396,10 @@ const Reports = () => {
                 </thead>
                 <tbody>
                   {employeeTotals.length > 0 ? (
-                    employeeTotals.map((emp, idx) => (
+                    [...employeeTotals].sort((a, b) => {
+                      if (employeeSort === 'alphabetical') return a.name.localeCompare(b.name);
+                      return b.total - a.total;
+                    }).map((emp, idx) => (
                       <tr key={idx}>
                         <td><b>{emp.name}</b></td>
                         <td>

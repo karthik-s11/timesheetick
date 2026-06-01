@@ -1,7 +1,7 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query, File, UploadFile, BackgroundTasks
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import text
+from sqlalchemy import text, or_, desc, asc
 from app.core.database import get_db
 from app.api.auth import get_current_user, check_admin, check_manager, check_admin_or_manager
 from app.models.models import User, Role, Project, ProjectMember, TimeEntry
@@ -99,6 +99,9 @@ async def list_projects(
     page: int = Query(1, ge=1),
     size: int = Query(100, ge=1, le=100),
     status_filter: Optional[bool] = None,
+    sort_by: Optional[str] = Query("name"),
+    sort_dir: Optional[str] = Query("asc"),
+    search: Optional[str] = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -116,6 +119,29 @@ async def list_projects(
     
     if status_filter is not None:
         query = query.filter(Project.status == status_filter)
+        
+    if search:
+        search_term = f"%{search}%"
+        query = query.filter(
+            or_(
+                Project.name.ilike(search_term),
+                Project.client.ilike(search_term),
+                Project.reporting_area.ilike(search_term)
+            )
+        )
+        
+    if sort_by == "created_at":
+        order_col = Project.created_at
+    elif sort_by == "active":
+        # Using ID as proxy for newest/active for now
+        order_col = Project.id
+    else:
+        order_col = Project.name
+        
+    if sort_dir == "desc":
+        query = query.order_by(desc(order_col))
+    else:
+        query = query.order_by(asc(order_col))
     
     total = query.count()
     projects = query.offset((page - 1) * size).limit(size).all()

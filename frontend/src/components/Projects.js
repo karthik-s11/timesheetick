@@ -11,6 +11,11 @@ const Projects = () => {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
+  const [sortBy, setSortBy] = useState('name');
+  const [sortDir, setSortDir] = useState('asc');
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [formData, setFormData] = useState({ name: '', client: '', client_id: '', manager_ids: [], reporting_area: '' });
   const [selectedProject, setSelectedProject] = useState(null);
@@ -21,9 +26,21 @@ const Projects = () => {
   const [blurbPos, setBlurbPos] = useState({ x: 0, y: 0 });
 
   useEffect(() => {
-    fetchProjects();
     fetchInitialData();
   }, []);
+
+  // Debounce search term
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchTerm), 500);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  // Fetch when dependencies change
+  useEffect(() => {
+    setPage(1);
+    setProjects([]);
+    fetchProjects(1, debouncedSearch, sortBy, sortDir, true);
+  }, [debouncedSearch, sortBy, sortDir]);
 
   const handleFileChange = async (e) => {
     const file = e.target.files[0];
@@ -59,35 +76,48 @@ const Projects = () => {
     }
   };
 
-  const fetchProjects = async () => {
-    setLoading(true);
+  const fetchProjects = async (pageNum = page, search = debouncedSearch, sort = sortBy, dir = sortDir, reset = false) => {
+    if (pageNum === 1) setLoading(true);
     setError(null);
     try {
-      const response = await projectsAPI.list();
+      const response = await projectsAPI.list({
+          page: pageNum,
+          size: 50,
+          search: search || undefined,
+          sort_by: sort,
+          sort_dir: dir
+      });
       const projectsList = response?.data?.data?.projects || response?.data?.data || response?.data || [];
       const projectsArray = Array.isArray(projectsList) ? projectsList : [];
-      // Members are now included in the list response - no per-project API calls needed
-      setProjects(projectsArray);
+      
+      if (reset) {
+          setProjects(projectsArray);
+      } else {
+          setProjects(prev => {
+              const existingIds = new Set(prev.map(p => p.id));
+              return [...prev, ...projectsArray.filter(p => !existingIds.has(p.id))];
+          });
+      }
+      
+      setHasMore(projectsArray.length === 50);
     } catch (error) {
       console.error('Error fetching projects:', error.message, error.response?.data);
       setError(`Failed to load projects: ${error.response?.data?.message || error.message}`);
-      setProjects([]);
     } finally {
       setLoading(false);
     }
   };
 
-  const sortedProjects = [...projects].sort((a, b) => {
-    // Show managed projects first
-    if (a.is_managed_by_me && !b.is_managed_by_me) return -1;
-    if (!a.is_managed_by_me && b.is_managed_by_me) return 1;
-    return a.name.localeCompare(b.name);
-  });
+  const loadMore = () => {
+    if (!loading && hasMore) {
+        const nextPage = page + 1;
+        setPage(nextPage);
+        fetchProjects(nextPage, debouncedSearch, sortBy, sortDir, false);
+    }
+  };
 
-  const filteredProjects = sortedProjects.filter(project => 
-    project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    project.client.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // Backend handles filtering and sorting
+  const filteredProjects = projects;
 
   const fetchInitialData = async () => {
     try {
@@ -260,6 +290,24 @@ const Projects = () => {
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
+          <div className="search-container" style={{ minWidth: '180px' }}>
+              <select 
+                  className="form-input" 
+                  style={{ paddingLeft: '10px' }}
+                  value={`${sortBy}-${sortDir}`}
+                  onChange={(e) => {
+                      const [newSortBy, newSortDir] = e.target.value.split('-');
+                      setSortBy(newSortBy);
+                      setSortDir(newSortDir);
+                  }}
+              >
+                  <option value="name-asc">Alphabetical (A-Z)</option>
+                  <option value="name-desc">Alphabetical (Z-A)</option>
+                  <option value="created_at-desc">Date Added (Newest)</option>
+                  <option value="created_at-asc">Date Added (Oldest)</option>
+                  <option value="active-desc">Most Active</option>
+              </select>
+          </div>
           {(isAdmin() || isManager()) && (
             <>
               <button
@@ -416,6 +464,17 @@ const Projects = () => {
                 })}
               </tbody>
             </table>
+            {hasMore && (
+                <div className="flex justify-center p-4">
+                    <button 
+                        className="btn btn-secondary" 
+                        onClick={loadMore}
+                        disabled={loading}
+                    >
+                        {loading ? 'Loading...' : 'Load More Projects'}
+                    </button>
+                </div>
+            )}
           </div>
         )}
       </div>

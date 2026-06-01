@@ -9,6 +9,8 @@ import {
   Shield,
   UserPlus,
   Search,
+  ChevronDown,
+  Filter
 } from 'lucide-react';
 
 const TIMEZONES = [
@@ -33,6 +35,11 @@ const UserProvisioning = () => {
     const [showModal, setShowModal] = useState(false);
     const [selectedUser, setSelectedUser] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
+    const [page, setPage] = useState(1);
+    const [hasMore, setHasMore] = useState(true);
+    const [sortBy, setSortBy] = useState('name');
+    const [sortDir, setSortDir] = useState('asc');
     const [showBulkModal, setShowBulkModal] = useState(false);
     const [formData, setFormData] = useState({
         name: '',
@@ -45,20 +52,54 @@ const UserProvisioning = () => {
         timezone: 'Asia/Kolkata',
     });
 
+    // Debounce search term
     useEffect(() => {
-        fetchUsers();
-        fetchManagers();
-    }, []);
+        const timer = setTimeout(() => setDebouncedSearch(searchTerm), 500);
+        return () => clearTimeout(timer);
+    }, [searchTerm]);
 
-    const fetchUsers = async () => {
-        setLoading(true);
+    // Fetch when dependencies change
+    useEffect(() => {
+        setPage(1);
+        setUsers([]);
+        fetchUsers(1, debouncedSearch, sortBy, sortDir, true);
+    }, [debouncedSearch, sortBy, sortDir]);
+
+    const fetchUsers = async (pageNum = page, search = debouncedSearch, sort = sortBy, dir = sortDir, reset = false) => {
+        if (pageNum === 1) setLoading(true);
         try {
-            const response = await usersAPI.list();
-            setUsers(response.data.data.users || []);
+            const response = await usersAPI.list({
+                page: pageNum,
+                size: 50,
+                search: search || undefined,
+                sort_by: sort,
+                sort_dir: dir
+            });
+            const newUsers = response.data.data.users || [];
+            
+            if (reset) {
+                setUsers(newUsers);
+            } else {
+                setUsers(prev => {
+                    // Prevent duplicates in case of race condition
+                    const existingIds = new Set(prev.map(u => u.id));
+                    return [...prev, ...newUsers.filter(u => !existingIds.has(u.id))];
+                });
+            }
+            
+            setHasMore(newUsers.length === 50);
         } catch (error) {
             console.error('Error fetching users:', error);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const loadMore = () => {
+        if (!loading && hasMore) {
+            const nextPage = page + 1;
+            setPage(nextPage);
+            fetchUsers(nextPage, debouncedSearch, sortBy, sortDir, false);
         }
     };
 
@@ -177,10 +218,8 @@ const UserProvisioning = () => {
         setFormData({ ...formData, roles: currentRoles });
     };
 
-    const filteredUsers = users.filter(user =>
-        user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        user.email.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    // Users are already filtered and sorted by backend
+    const filteredUsers = users;
 
     const getRoleBadgeClass = (role) => {
         switch (role) {
@@ -190,7 +229,7 @@ const UserProvisioning = () => {
         }
     };
 
-    if (loading) {
+    if (loading && page === 1) {
         return <div className="loading-container"><div className="spinner"></div></div>;
     }
 
@@ -211,6 +250,24 @@ const UserProvisioning = () => {
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                         />
+                    </div>
+                    <div className="search-container" style={{ minWidth: '180px' }}>
+                        <select 
+                            className="form-input" 
+                            style={{ paddingLeft: '10px' }}
+                            value={`${sortBy}-${sortDir}`}
+                            onChange={(e) => {
+                                const [newSortBy, newSortDir] = e.target.value.split('-');
+                                setSortBy(newSortBy);
+                                setSortDir(newSortDir);
+                            }}
+                        >
+                            <option value="name-asc">Alphabetical (A-Z)</option>
+                            <option value="name-desc">Alphabetical (Z-A)</option>
+                            <option value="created_at-desc">Date Added (Newest)</option>
+                            <option value="created_at-asc">Date Added (Oldest)</option>
+                            <option value="active-desc">Most Active</option>
+                        </select>
                     </div>
                     <button className="btn btn-secondary" onClick={() => setShowBulkModal(true)}><Plus size={18} /> Bulk Import (CSV)</button>
                     <button className="btn btn-primary" onClick={() => {
@@ -271,6 +328,17 @@ const UserProvisioning = () => {
                                 ))}
                             </tbody>
                         </table>
+                        {hasMore && (
+                            <div className="flex justify-center p-4">
+                                <button 
+                                    className="btn btn-secondary" 
+                                    onClick={loadMore}
+                                    disabled={loading}
+                                >
+                                    {loading ? 'Loading...' : 'Load More Users'}
+                                </button>
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>

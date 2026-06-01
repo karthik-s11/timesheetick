@@ -1,7 +1,8 @@
 import re
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Body
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import or_, desc, asc
 from app.core.database import get_db
 from app.api.auth import get_current_user
 from app.models.models import User, Role, UserRole, Notification
@@ -26,12 +27,15 @@ def check_admin(user: User) -> bool:
     return any(role.name == "Admin" for role in user.roles)
 
 
-def build_user_response(user: User, db: Session) -> dict:
+def build_user_response(user: User, db: Session, managers_map: dict = None) -> dict:
     manager_name = None
     if user.parent_id:
-        manager = db.query(User).filter(User.id == user.parent_id).first()
-        if manager:
-            manager_name = manager.name
+        if managers_map is not None:
+            manager_name = managers_map.get(user.parent_id)
+        else:
+            manager = db.query(User).filter(User.id == user.parent_id).first()
+            if manager:
+                manager_name = manager.name
     
     roles = [{"id": str(r.id), "value": r.name} for r in user.roles]
     
@@ -118,6 +122,9 @@ async def list_users(
     page: int = Query(1, ge=1),
     size: int = Query(100, ge=1, le=1000),
     status_filter: Optional[bool] = None,
+    sort_by: Optional[str] = Query("name"),
+    sort_dir: Optional[str] = Query("asc"),
+    search: Optional[str] = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -127,20 +134,51 @@ async def list_users(
             detail="Admin or Manager access required"
         )
     
-    query = db.query(User)
+    query = db.query(User).options(joinedload(User.roles))
     
     if status_filter is not None:
         query = query.filter(User.status == status_filter)
+        
+    if search:
+        search_term = f"%{search}%"
+        query = query.filter(
+            or_(
+                User.name.ilike(search_term),
+                User.email.ilike(search_term),
+                User.username.ilike(search_term)
+            )
+        )
+        
+    if sort_by == "created_at":
+        order_col = User.created_at
+    elif sort_by == "active":
+        # Sort by most recently active or just use created_at as proxy if no activity track
+        # Alternatively, we can use ID as proxy for "newest"
+        order_col = User.id
+    else:
+        order_col = User.name
+        
+    if sort_dir == "desc":
+        query = query.order_by(desc(order_col))
+    else:
+        query = query.order_by(asc(order_col))
     
     total = query.count()
     users = query.offset((page - 1) * size).limit(size).all()
+    
+    # Pre-fetch managers to avoid N+1
+    manager_ids = list({u.parent_id for u in users if u.parent_id})
+    managers_map = {}
+    if manager_ids:
+        managers = db.query(User).filter(User.id.in_(manager_ids)).all()
+        managers_map = {m.id: m.name for m in managers}
     
     return {
         "status": "success",
         "statusCode": 200,
         "message": "Users retrieved successfully",
         "data": {
-            "users": [build_user_response(u, db) for u in users],
+            "users": [build_user_response(u, db, managers_map) for u in users],
             "total": total,
             "page": page,
             "size": size
