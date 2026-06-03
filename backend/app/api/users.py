@@ -305,6 +305,24 @@ async def create_user(
     }
 
 
+@router.get("/managers/list")
+async def list_managers(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    managers = db.query(User).join(UserRole).join(Role).filter(
+        Role.name.in_(["Admin", "Manager"])
+    ).distinct().all()
+    
+    return {
+        "status": "success",
+        "statusCode": 200,
+        "message": "Managers retrieved successfully",
+        "data": [{"id": m.id, "name": m.name, "email": m.email} for m in managers],
+        "errors": []
+    }
+
+
 @router.get("/{user_id}")
 async def get_user(
     user_id: int,
@@ -478,24 +496,6 @@ async def update_user_roles(
         "statusCode": 200,
         "message": "User roles updated successfully",
         "data": build_user_response(user, db),
-        "errors": []
-    }
-
-
-@router.get("/managers/list")
-async def list_managers(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    managers = db.query(User).join(UserRole).join(Role).filter(
-        Role.name.in_(["Admin", "Manager"])
-    ).distinct().all()
-    
-    return {
-        "status": "success",
-        "statusCode": 200,
-        "message": "Managers retrieved successfully",
-        "data": [{"id": m.id, "name": m.name, "email": m.email} for m in managers],
         "errors": []
     }
 
