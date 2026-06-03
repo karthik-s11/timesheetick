@@ -241,13 +241,13 @@ class TimeEntryResubmit(BaseModel):
     resubmission_notes: Optional[str] = None
 
 
-class TimeEntryBulkRejection(TimeEntryResubmit):
-    """Legacy/alias schema for bulk rejection API payloads."""
+class TimeEntryBulkRejection(TimeEntryApproval):
+    """Alias schema for bulk rejection payloads."""
     pass
 
 
-class TimeEntryRejection(TimeEntryResubmit):
-    """Alias schema used for rejected timesheet resubmission payloads."""
+class TimeEntryRejection(TimeEntryApproval):
+    """Alias schema for single-entry rejection payloads."""
     pass
 
 

@@ -462,7 +462,13 @@ const Projects = () => {
                               return (
                                 <>
                                   {projectMembers.slice(0, 2).map(m => (
-                                    <span key={m.user_id} className="px-2 py-1 bg-slate-100 rounded text-xs border border-slate-200">{m.user_name}</span>
+                                    <span
+                                      key={m.user_id}
+                                      className="px-2 py-1 bg-slate-100 rounded text-xs border border-slate-200"
+                                      title={m.user_username ? `${m.user_name} (@${m.user_username})` : m.user_name}
+                                    >
+                                      {m.user_name}
+                                    </span>
                                   ))}
                                   {projectMembers.length > 2 && (
                                     <span className="px-2 py-1 bg-slate-200 rounded text-xs border border-slate-300 font-semibold">+{projectMembers.length - 2}</span>
@@ -509,9 +515,14 @@ const Projects = () => {
                             <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px', textTransform: 'uppercase' }}>Full Team List</div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                               {projectMembers.map(m => (
-                                <div key={m.user_id} style={{ fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <div key={m.user_id} style={{ fontSize: '13px', display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
                                   <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--primary)' }}></div>
-                                  {m.user_name}
+                                  <div>
+                                    <div>{m.user_name}</div>
+                                    {m.user_username && (
+                                      <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>@{m.user_username}</div>
+                                    )}
+                                  </div>
                                 </div>
                               ))}
                             </div>

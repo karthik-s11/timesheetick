@@ -16,6 +16,7 @@ const TIMEZONES = [
   { value: 'Australia/Sydney', label: 'Australia (Sydney)' },
   { value: 'UTC', label: 'UTC' },
 ];
+const USERNAME_PATTERN = /^[a-z0-9][a-z0-9_.-]{2,49}$/;
 
 const Profile = () => {
   const { user, setUser } = useAuthStore();
@@ -64,16 +65,26 @@ const Profile = () => {
 
   const handleSaveUsername = async () => {
     if (!newUsername.trim()) return;
+    const normalizedUsername = newUsername.trim().toLowerCase();
+    if (!USERNAME_PATTERN.test(normalizedUsername)) {
+      setUsernameStatus({
+        type: 'error',
+        message: 'Use 3-50 characters: letters, numbers, dots, underscores, and hyphens only.',
+      });
+      setTimeout(() => setUsernameStatus({ type: '', message: '' }), 4000);
+      return;
+    }
     try {
-      await usersAPI.updateMyUsername(newUsername.trim());
-      setProfile(p => ({ ...p, username: newUsername.trim() }));
+      await usersAPI.updateMyUsername(normalizedUsername);
+      setProfile(p => ({ ...p, username: normalizedUsername }));
       setUsernameStatus({ type: 'success', message: 'Username updated successfully!' });
       setEditingUsername(false);
       // Update the local auth store too
-      const updatedUser = { ...user, username: newUsername.trim() };
+      const updatedUser = { ...user, username: normalizedUsername };
+      setUser(updatedUser);
       localStorage.setItem('user', JSON.stringify(updatedUser));
     } catch (err) {
-      setUsernameStatus({ type: 'error', message: err.response?.data?.detail || 'Username already taken.' });
+      setUsernameStatus({ type: 'error', message: err.response?.data?.detail || 'Username update failed.' });
     }
     setTimeout(() => setUsernameStatus({ type: '', message: '' }), 4000);
   };
@@ -162,6 +173,11 @@ const Profile = () => {
                 {usernameStatus.message && (
                   <p style={{ fontSize: '12px', color: usernameStatus.type === 'success' ? 'var(--success)' : 'var(--error)', marginTop: '4px' }}>
                     {usernameStatus.message}
+                  </p>
+                )}
+                {editingUsername && !usernameStatus.message && (
+                  <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                    Allowed: letters, numbers, <code>.</code>, <code>_</code>, <code>-</code>. No spaces or <code>@</code>.
                   </p>
                 )}
               </div>

@@ -2,7 +2,7 @@ import re
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Body
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import or_, desc, asc
+from sqlalchemy import or_, desc, asc, func
 from app.core.database import get_db
 from app.api.auth import get_current_user
 from app.models.models import User, Role, UserRole, Notification
@@ -11,6 +11,7 @@ from app.schemas.schemas import (
 )
 
 router = APIRouter()
+USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,49}$")
 
 def generate_default_username(email: str, user_id: int) -> str:
     base = email.split('@')[0]
@@ -18,6 +19,36 @@ def generate_default_username(email: str, user_id: int) -> str:
     if not username:
         username = f'user{user_id}'
     return f"{username}.{user_id}"
+
+
+def normalize_username(username: str) -> str:
+    return username.strip().lower()
+
+
+def validate_username(username: str) -> str:
+    normalized = normalize_username(username)
+    if not normalized:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Username is required"
+        )
+    if not USERNAME_PATTERN.fullmatch(normalized):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Username must be 3-50 characters and may only contain letters, numbers, dots, underscores, and hyphens"
+        )
+    return normalized
+
+
+def ensure_username_available(db: Session, username: str, exclude_user_id: Optional[int] = None):
+    query = db.query(User).filter(func.lower(User.username) == username.lower())
+    if exclude_user_id is not None:
+        query = query.filter(User.id != exclude_user_id)
+    if query.first():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Username already taken"
+        )
 
 def check_admin_or_manager(user: User) -> bool:
     return any(role.name in ["Admin", "Manager"] for role in user.roles)
@@ -69,17 +100,16 @@ async def get_current_user_info(
 
 @router.patch("/me/username")
 async def update_my_username(
-    username: str = Body(...),
+    username: Optional[str] = Query(None),
+    username_body: Optional[str] = Body(None, embed=False),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    if not username:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Username is required"
-        )
+    requested_username = username if username is not None else username_body
+    normalized_username = validate_username(requested_username or "")
+    ensure_username_available(db, normalized_username, exclude_user_id=current_user.id)
 
-    current_user.username = username
+    current_user.username = normalized_username
     db.commit()
     db.refresh(current_user)
 
@@ -94,17 +124,19 @@ async def update_my_username(
 
 @router.patch("/me/timezone")
 async def update_my_timezone(
-    timezone: str = Body(...),
+    timezone: Optional[str] = Query(None),
+    timezone_body: Optional[str] = Body(None, embed=False),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    if not timezone:
+    requested_timezone = timezone if timezone is not None else timezone_body
+    if not requested_timezone:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Timezone is required"
         )
 
-    current_user.timezone = timezone
+    current_user.timezone = requested_timezone
     db.commit()
     db.refresh(current_user)
 
@@ -200,7 +232,7 @@ async def create_user(
         )
     
     # Normalize the username field so empty input is treated as unset
-    requested_username = request.username.strip() if request.username else None
+    requested_username = validate_username(request.username) if request.username else None
 
     # Check email exists
     existing = db.query(User).filter(User.email == request.email).first()
@@ -214,14 +246,15 @@ async def create_user(
         }
 
     if requested_username:
-        existing_username = db.query(User).filter(User.username == requested_username).first()
-        if existing_username:
+        try:
+            ensure_username_available(db, requested_username)
+        except HTTPException as exc:
             return {
                 "status": "error",
-                "statusCode": 400,
-                "message": "Username already taken",
+                "statusCode": exc.status_code,
+                "message": exc.detail,
                 "data": None,
-                "errors": ["Username already taken"]
+                "errors": [exc.detail]
             }
     
     from app.core.security import hash_password
@@ -321,8 +354,10 @@ async def update_user(
         changes.append(f"Name changed to {request.name}")
         user.name = request.name
     if request.username is not None and request.username != user.username:
-        changes.append(f"Username changed to {request.username}")
-        user.username = request.username
+        normalized_username = validate_username(request.username)
+        ensure_username_available(db, normalized_username, exclude_user_id=user.id)
+        changes.append(f"Username changed to {normalized_username}")
+        user.username = normalized_username
     if request.email is not None and request.email != user.email:
         changes.append(f"Email changed to {request.email}")
         user.email = request.email
