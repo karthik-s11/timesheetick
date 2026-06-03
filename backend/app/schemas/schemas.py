@@ -1,6 +1,6 @@
 from datetime import datetime, date
 from typing import Optional, List
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field, model_validator
 from decimal import Decimal
 
 
@@ -116,8 +116,17 @@ class LoginResponse(BaseModel):
 class ProjectBase(BaseModel):
     name: str
     client: str
-    manager_id: int
+    manager_id: Optional[int] = None
+    manager_ids: List[int] = Field(default_factory=list)
     reporting_area: Optional[str] = None
+
+    @model_validator(mode="after")
+    def sync_manager_fields(self):
+        if not self.manager_ids and self.manager_id is not None:
+            self.manager_ids = [self.manager_id]
+        elif self.manager_ids:
+            self.manager_id = self.manager_ids[0]
+        return self
 
 
 class ProjectCreate(ProjectBase):
@@ -129,7 +138,17 @@ class ProjectUpdate(BaseModel):
     client: Optional[str] = None
     status: Optional[bool] = None
     manager_id: Optional[int] = None
+    manager_ids: Optional[List[int]] = None
     reporting_area: Optional[str] = None
+
+    @model_validator(mode="after")
+    def sync_manager_fields(self):
+        if self.manager_ids is None:
+            if self.manager_id is not None:
+                self.manager_ids = [self.manager_id]
+        elif self.manager_ids:
+            self.manager_id = self.manager_ids[0]
+        return self
 
 
 class ProjectResponse(BaseModel):

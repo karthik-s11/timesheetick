@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { projectsAPI, usersAPI, importAPI } from '../services/api';
 import useAuthStore from '../stores/authStore';
-import { Plus, Edit2, Trash2, X, Search, FolderPlus } from 'lucide-react';
+import { Plus, Edit2, Trash2, X, Search, FolderPlus, UserPlus } from 'lucide-react';
 
 const Projects = () => {
   const { user, isAdmin, isManager } = useAuthStore();
@@ -24,6 +24,30 @@ const Projects = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [hoveredProject, setHoveredProject] = useState(null);
   const [blurbPos, setBlurbPos] = useState({ x: 0, y: 0 });
+
+  // Member search combobox state
+  const [memberSearchInput, setMemberSearchInput] = useState('');
+  const [memberSuggestions, setMemberSuggestions] = useState([]);
+  const [memberSearchLoading, setMemberSearchLoading] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [highlightedIdx, setHighlightedIdx] = useState(-1);
+  const memberSearchRef = useRef(null);
+  const suggestionsRef = useRef(null);
+
+  // Observer for infinite scrolling
+  const observer = useRef();
+  const lastElementRef = useCallback(node => {
+      if (loading) return;
+      if (observer.current) observer.current.disconnect();
+      observer.current = new IntersectionObserver(entries => {
+          if (entries[0].isIntersecting && hasMore) {
+              const nextPage = page + 1;
+              setPage(nextPage);
+              fetchProjects(nextPage, debouncedSearch, sortBy, sortDir, false);
+          }
+      }, { rootMargin: '100px' });
+      if (node) observer.current.observe(node);
+  }, [loading, hasMore, page, debouncedSearch, sortBy, sortDir]);
 
   useEffect(() => {
     fetchInitialData();
@@ -119,37 +143,44 @@ const Projects = () => {
   // Backend handles filtering and sorting
   const filteredProjects = projects;
 
+  const extractUsersList = (raw) => {
+    if (!raw) return [];
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === 'object') {
+      if (raw.users && Array.isArray(raw.users)) return raw.users;
+      const vals = Object.values(raw);
+      const arr = vals.find(v => Array.isArray(v) && v[0]?.id);
+      if (arr) return arr;
+    }
+    return [];
+  };
+
+  // Fetch ALL users across pages for the allUsers list
+  const fetchAllUsers = async () => {
+    let page = 1;
+    const pageSize = 200;
+    let collected = [];
+    while (true) {
+      try {
+        const res = await usersAPI.list({ page, size: pageSize, sort_by: 'name', sort_dir: 'asc' });
+        const raw = res?.data?.data || [];
+        const batch = extractUsersList(raw);
+        collected = [...collected, ...batch];
+        if (batch.length < pageSize) break;
+        page++;
+      } catch (e) {
+        break;
+      }
+    }
+    return collected;
+  };
+
   const fetchInitialData = async () => {
     try {
-      const [mgrRes, userRes] = await Promise.all([usersAPI.getManagers(), usersAPI.list()]);
-      
+      const [mgrRes, allFetched] = await Promise.all([usersAPI.getManagers(), fetchAllUsers()]);
       let managersList = mgrRes?.data?.data || [];
-      let usersList = userRes?.data?.data || [];
-      
-      // Handle nested response structure from backend
-      if (usersList && typeof usersList === 'object' && !Array.isArray(usersList)) {
-        // If data has "users" property, extract it
-        if (usersList.users) {
-          usersList = usersList.users;
-        } else {
-          // Otherwise try to find array in object values
-          const values = Object.values(usersList);
-          if (Array.isArray(values[0]) && values[0].length > 0 && values[0][0]?.id) {
-            usersList = values[0];
-          } else {
-            usersList = values.filter(v => Array.isArray(v) && v[0]?.id);
-            if (usersList.length > 0) {
-              usersList = usersList[0];
-            }
-          }
-        }
-      }
-      
-      console.log('Processed managers:', managersList);
-      console.log('Processed users:', usersList);
-      
       setManagers(Array.isArray(managersList) ? managersList : []);
-      setAllUsers(Array.isArray(usersList) ? usersList : []);
+      setAllUsers(allFetched);
     } catch (error) {
       console.error('Error fetching data:', error.message, error.response?.data);
       setManagers([]);
@@ -157,16 +188,66 @@ const Projects = () => {
     }
   };
 
-  const handleAddMember = async (projectId, userId) => {
-    if (!userId) return;
-    try {
-      await projectsAPI.addMember(projectId, { user_id: parseInt(userId), bill_rate: 0 });
-      await fetchProjects();
-      // Reset the select by triggering a re-render
-    } catch (error) {
-      console.error('Error assigning member:', error);
-      alert('Failed to assign member');
+  // Live search for member combobox (server-side)
+  const searchUsers = useCallback(async (query) => {
+    if (!query || query.trim().length < 1) {
+      // Show first 30 alphabetically when empty
+      const sorted = [...allUsers].sort((a, b) =>
+        (a.username || a.name || '').localeCompare(b.username || b.name || '')
+      );
+      setMemberSuggestions(sorted.slice(0, 30));
+      return;
     }
+    setMemberSearchLoading(true);
+    try {
+      const res = await usersAPI.list({ search: query.trim(), size: 30, sort_by: 'name', sort_dir: 'asc' });
+      const raw = res?.data?.data || [];
+      const results = extractUsersList(raw);
+      setMemberSuggestions(Array.isArray(results) ? results : []);
+    } catch (e) {
+      // Fallback to client-side filter
+      const q = query.toLowerCase();
+      const filtered = allUsers.filter(u =>
+        (u.username || '').toLowerCase().includes(q) ||
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q)
+      ).slice(0, 30);
+      setMemberSuggestions(filtered);
+    } finally {
+      setMemberSearchLoading(false);
+    }
+  }, [allUsers]);
+
+  const resetMemberPicker = () => {
+    setMemberSearchInput('');
+    setMemberSuggestions([]);
+    setShowSuggestions(false);
+    setHighlightedIdx(-1);
+  };
+
+  const openProjectModal = (project = null) => {
+    resetMemberPicker();
+
+    if (project) {
+      setSelectedProject(project);
+      setFormData({
+        ...project,
+        manager_ids: Array.isArray(project.manager_ids) ? project.manager_ids : [],
+      });
+      setModalMembers(Array.isArray(project.members) ? project.members : []);
+    } else {
+      setSelectedProject(null);
+      setFormData({
+        name: '',
+        client: '',
+        client_id: '',
+        manager_ids: isAdmin() ? [] : [user?.id],
+        reporting_area: '',
+      });
+      setModalMembers([]);
+    }
+
+    setShowModal(true);
   };
 
   const handleSubmit = async (e) => {
@@ -318,12 +399,7 @@ const Projects = () => {
               </button>
               <button 
                 className="btn btn-primary" 
-                onClick={() => { 
-                  setSelectedProject(null); 
-                  setFormData({ name: '', client: '', manager_id: isAdmin() ? '' : user?.id, reporting_area: '' }); 
-                  setModalMembers([]);
-                  setShowModal(true); 
-                }}
+                onClick={() => openProjectModal()}
               >
                 <Plus size={18} /> Add Project
               </button>
@@ -343,25 +419,29 @@ const Projects = () => {
         ) : filteredProjects.length === 0 ? (
           <div className="text-center py-8 text-secondary">No projects found</div>
         ) : (
-          <div className="table-container">
-            <table className="table">
+          <div className="table-container" style={{ overflowX: 'auto', width: '100%' }}>
+            <table className="table" style={{ width: '100%', minWidth: '800px', tableLayout: 'auto' }}>
               <thead>
                 <tr>
-                  <th>Project / Client</th>
-                  <th>Manager</th>
-                  <th>Team Allocation</th>
-                  <th>Actions</th>
+                  <th style={{ width: '30%' }}>Project / Client</th>
+                  <th style={{ width: '25%' }}>Manager</th>
+                  <th style={{ width: '35%' }}>Team Allocation</th>
+                  <th style={{ width: '10%' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredProjects.map(p => {
+                {filteredProjects.map((p, index) => {
+                  const isLast = index === filteredProjects.length - 1;
                   const canManage = isAdmin() || p.is_managed_by_me;
                   const projectMembers = Array.isArray(p?.members) ? p.members : [];
-                  const availableUsers = (Array.isArray(allUsers) ? allUsers : []).filter(u => !projectMembers.some(m => m.user_id === u.id));
                   return (
-                    <tr key={p.id}>
-                      <td><div className="font-bold">{p.name}</div><div className="text-xs text-secondary">{p.client}</div></td>
-                      <td>{(p.managers || []).map(m => m.name).join(', ')}</td>
+                    <tr key={p.id} ref={isLast ? lastElementRef : null}>
+                      <td>
+                        <div className="font-bold" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '200px' }}>{p.name}</div>
+                        <div className="text-xs text-secondary" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '200px' }}>{p.client}</div>
+                        <div className="text-xs" style={{ color: 'var(--text-muted, #94a3b8)', marginTop: '2px' }}>ID: #{p.id}</div>
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '150px' }}>{(p.managers || []).map(m => m.name).join(', ')}</td>
                       <td 
                         onMouseEnter={(e) => {
                           if (projectMembers.length > 0) {
@@ -398,21 +478,16 @@ const Projects = () => {
                               );
                             }
                           })()}
-                          {canManage && availableUsers.length > 0 && (
-                            <select 
-                              className="form-select text-xs py-1 px-2" 
-                              onChange={(e) => {
-                                if (e.target.value) {
-                                  handleAddMember(p.id, e.target.value);
-                                  e.target.value = '';
-                                }
-                              }} 
-                              value=""
-                              defaultValue=""
+                          {canManage && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              style={{ padding: '6px 10px', fontSize: '12px' }}
+                              onClick={() => openProjectModal(p)}
+                              title="Add or remove team members"
                             >
-                              <option value="" disabled>+ Assign</option>
-                              {availableUsers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-                            </select>
+                              <UserPlus size={14} /> Manage Team
+                            </button>
                           )}
                         </div>
                         {hoveredProject === p.id && projectMembers.length > 0 && (
@@ -446,13 +521,7 @@ const Projects = () => {
                       <td>
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                           {canManage && (
-                            <button className="btn-icon" onClick={() => { 
-                              console.log('Opening edit modal. allUsers:', allUsers);
-                              setSelectedProject(p); 
-                              setFormData({ ...p, manager_ids: p.manager_ids || [] }); 
-                              setModalMembers(Array.isArray(p.members) ? p.members : []); 
-                              setShowModal(true); 
-                            }} title="Edit"><Edit2 size={16} /></button>
+                            <button className="btn-icon" onClick={() => openProjectModal(p)} title="Edit"><Edit2 size={16} /></button>
                           )}
                           {isAdmin() && (
                             <button className="btn-icon btn-danger" onClick={() => handleDeleteProject(p.id)} title="Delete"><Trash2 size={16} /></button>
@@ -481,11 +550,11 @@ const Projects = () => {
 
       {/* Add/Edit Project Drawer */}
       {showModal && (
-        <div className="premium-drawer-overlay" onClick={() => { setShowModal(false); setModalMembers([]); }}>
+        <div className="premium-drawer-overlay" onClick={() => { setShowModal(false); setModalMembers([]); resetMemberPicker(); }}>
           <div className="premium-drawer" onClick={e => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>{selectedProject ? 'Edit' : 'Create'} Project</h3>
-              <button className="btn btn-icon" onClick={() => { setShowModal(false); setModalMembers([]); }}>
+              <button className="btn btn-icon" onClick={() => { setShowModal(false); setModalMembers([]); resetMemberPicker(); }}>
                 <X size={24} />
               </button>
             </div>
@@ -569,36 +638,167 @@ const Projects = () => {
                       )}
                     </div>
                     
-                    {/* Add Members */}
-                    <div className="form-group">
-                      <select 
-                        className="form-select" 
-                        onChange={(e) => {
-                          if (e.target.value) {
-                            handleAddMemberToModal(e.target.value);
-                            e.target.value = '';
-                          }
-                        }}
-                        value=""
-                        defaultValue=""
-                      >
-                        <option value="" disabled>+ Add Team Member</option>
-                        {(allUsers || []).map(u => {
-                          const isAssigned = modalMembers.some(m => m.user_id === u.id);
-                          return (
-                            <option key={u.id} value={u.id} disabled={isAssigned}>
-                              {u.name} {isAssigned ? '(assigned)' : ''}
-                            </option>
-                          );
-                        })}
-                      </select>
+                    {/* Add Members — Searchable Combobox */}
+                    <div className="form-group" style={{ position: 'relative' }}>
+                      <label style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px', display: 'block' }}>
+                        Add Members
+                      </label>
+                      {/* Help text */}
+                      <p style={{ fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '8px', lineHeight: 1.4 }}>
+                        Search by username / name / email. You can also type multiple usernames or emails
+                        separated by commas and press <kbd style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '3px', padding: '0 4px', fontSize: '10px' }}>Enter</kbd>.
+                      </p>
+                      <div style={{ position: 'relative' }}>
+                        <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)', pointerEvents: 'none' }} />
+                        <input
+                          ref={memberSearchRef}
+                          type="text"
+                          className="form-input"
+                          placeholder="username, email, or name..."
+                          value={memberSearchInput}
+                          style={{ paddingLeft: '32px', paddingRight: '36px' }}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setMemberSearchInput(val);
+                            setHighlightedIdx(-1);
+                            // Get the last segment after last comma for live search
+                            const parts = val.split(',');
+                            const lastPart = parts[parts.length - 1].trim();
+                            searchUsers(lastPart);
+                            setShowSuggestions(true);
+                          }}
+                          onFocus={() => {
+                            const parts = memberSearchInput.split(',');
+                            const lastPart = parts[parts.length - 1].trim();
+                            searchUsers(lastPart);
+                            setShowSuggestions(true);
+                          }}
+                          onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
+                          onKeyDown={(e) => {
+                            if (!showSuggestions) return;
+                            const visible = memberSuggestions.filter(u => !modalMembers.some(m => m.user_id === u.id));
+                            if (e.key === 'ArrowDown') {
+                              e.preventDefault();
+                              setHighlightedIdx(i => Math.min(i + 1, visible.length - 1));
+                            } else if (e.key === 'ArrowUp') {
+                              e.preventDefault();
+                              setHighlightedIdx(i => Math.max(i - 1, 0));
+                            } else if (e.key === 'Enter') {
+                              e.preventDefault();
+                              if (highlightedIdx >= 0 && visible[highlightedIdx]) {
+                                // Pick highlighted suggestion
+                                handleAddMemberToModal(String(visible[highlightedIdx].id));
+                                setMemberSearchInput('');
+                                setShowSuggestions(false);
+                                setHighlightedIdx(-1);
+                              } else {
+                                // Parse comma-separated input
+                                const parts = memberSearchInput.split(',').map(p => p.trim()).filter(Boolean);
+                                let added = 0;
+                                parts.forEach(part => {
+                                  const match = allUsers.find(u =>
+                                    (u.username || '').toLowerCase() === part.toLowerCase() ||
+                                    (u.email || '').toLowerCase() === part.toLowerCase() ||
+                                    (u.name || '').toLowerCase() === part.toLowerCase()
+                                  );
+                                  if (match) { handleAddMemberToModal(String(match.id)); added++; }
+                                });
+                                if (added > 0) {
+                                  setMemberSearchInput('');
+                                  setShowSuggestions(false);
+                                }
+                              }
+                            } else if (e.key === 'Escape') {
+                              setShowSuggestions(false);
+                            }
+                          }}
+                        />
+                        {memberSearchInput && (
+                          <button
+                            type="button"
+                            onClick={() => { setMemberSearchInput(''); setShowSuggestions(false); }}
+                            style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)', padding: '4px', lineHeight: 1 }}
+                          >
+                            <X size={14} />
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Suggestions dropdown */}
+                      {showSuggestions && (() => {
+                        const visible = memberSuggestions.filter(u => !modalMembers.some(m => m.user_id === u.id));
+                        return visible.length > 0 ? (
+                          <div
+                            ref={suggestionsRef}
+                            style={{
+                              position: 'absolute',
+                              top: '100%',
+                              left: 0,
+                              right: 0,
+                              background: 'var(--bg-card, white)',
+                              border: '1px solid var(--border)',
+                              borderRadius: '10px',
+                              boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
+                              zIndex: 1000,
+                              maxHeight: '220px',
+                              overflowY: 'auto',
+                              marginTop: '4px',
+                            }}
+                          >
+                            {memberSearchLoading && (
+                              <div style={{ padding: '8px 14px', fontSize: '12px', color: 'var(--text-secondary)' }}>Searching...</div>
+                            )}
+                            {visible.map((u, idx) => (
+                              <div
+                                key={u.id}
+                                onMouseDown={() => {
+                                  handleAddMemberToModal(String(u.id));
+                                  setMemberSearchInput('');
+                                  setShowSuggestions(false);
+                                  setHighlightedIdx(-1);
+                                }}
+                                style={{
+                                  padding: '9px 14px',
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '10px',
+                                  background: idx === highlightedIdx ? 'rgba(13,148,136,0.08)' : 'transparent',
+                                  borderBottom: idx < visible.length - 1 ? '1px solid var(--border)' : 'none',
+                                  transition: 'background 0.1s',
+                                }}
+                                onMouseEnter={() => setHighlightedIdx(idx)}
+                              >
+                                <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'linear-gradient(135deg, var(--primary), var(--secondary))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 700, color: 'white', flexShrink: 0 }}>
+                                  {(u.name || u.username || '?').split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
+                                </div>
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                    {u.username || u.name}
+                                  </div>
+                                  <div style={{ fontSize: '11px', color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                    {u.name}{u.email ? ` · ${u.email}` : ''}
+                                  </div>
+                                </div>
+                                <div style={{ marginLeft: 'auto', flexShrink: 0 }}>
+                                  <UserPlus size={14} style={{ color: 'var(--primary)' }} />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : memberSearchInput.trim() && !memberSearchLoading ? (
+                          <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--bg-card, white)', border: '1px solid var(--border)', borderRadius: '10px', padding: '12px 14px', marginTop: '4px', fontSize: '13px', color: 'var(--text-secondary)', zIndex: 1000 }}>
+                            No users found for &ldquo;{memberSearchInput}&rdquo;
+                          </div>
+                        ) : null;
+                      })()}
                     </div>
                   </div>
                 )}
               </div>
               
               <div className="drawer-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => { setShowModal(false); setModalMembers([]); }}>
+                <button type="button" className="btn btn-secondary" onClick={() => { setShowModal(false); setModalMembers([]); resetMemberPicker(); }}>
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={isSaving}>

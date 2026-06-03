@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { usersAPI, importAPI } from '../services/api';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { usersAPI, importAPI, projectsAPI } from '../services/api';
 import useAuthStore from '../stores/authStore';
 import {
   Plus,
@@ -10,7 +10,9 @@ import {
   UserPlus,
   Search,
   ChevronDown,
-  Filter
+  Filter,
+  Briefcase,
+  FolderPlus
 } from 'lucide-react';
 
 const TIMEZONES = [
@@ -41,6 +43,27 @@ const UserProvisioning = () => {
     const [sortBy, setSortBy] = useState('name');
     const [sortDir, setSortDir] = useState('asc');
     const [showBulkModal, setShowBulkModal] = useState(false);
+    const [hoveredUserId, setHoveredUserId] = useState(null);
+    const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
+    const [allProjects, setAllProjects] = useState([]);
+    const [projectsLoading, setProjectsLoading] = useState(false);
+    // Track which user's "add to project" dropdown is open
+    const [addProjectOpenFor, setAddProjectOpenFor] = useState(null);
+    
+    // Observer for infinite scrolling
+    const observer = useRef();
+    const lastElementRef = useCallback(node => {
+        if (loading) return;
+        if (observer.current) observer.current.disconnect();
+        observer.current = new IntersectionObserver(entries => {
+            if (entries[0].isIntersecting && hasMore) {
+                const nextPage = page + 1;
+                setPage(nextPage);
+                fetchUsers(nextPage, debouncedSearch, sortBy, sortDir, false);
+            }
+        }, { rootMargin: '100px' });
+        if (node) observer.current.observe(node);
+    }, [loading, hasMore, page, debouncedSearch, sortBy, sortDir]);
     const [formData, setFormData] = useState({
         name: '',
         email: '',
@@ -64,6 +87,11 @@ const UserProvisioning = () => {
         setUsers([]);
         fetchUsers(1, debouncedSearch, sortBy, sortDir, true);
     }, [debouncedSearch, sortBy, sortDir]);
+
+    // Fetch projects once on mount
+    useEffect(() => {
+        fetchAllProjects();
+    }, []);
 
     const fetchUsers = async (pageNum = page, search = debouncedSearch, sort = sortBy, dir = sortDir, reset = false) => {
         if (pageNum === 1) setLoading(true);
@@ -109,6 +137,58 @@ const UserProvisioning = () => {
             setManagers(response.data.data || []);
         } catch (error) {
             console.error('Error fetching managers:', error);
+        }
+    };
+
+    // Fetch ALL projects (paginated) so we can show membership
+    const fetchAllProjects = async () => {
+        setProjectsLoading(true);
+        let pg = 1;
+        const pageSize = 200;
+        let collected = [];
+        while (true) {
+            try {
+                const res = await projectsAPI.list({ page: pg, size: pageSize, sort_by: 'name', sort_dir: 'asc' });
+                const raw = res?.data?.data?.projects || res?.data?.data || res?.data || [];
+                const batch = Array.isArray(raw) ? raw : [];
+                collected = [...collected, ...batch];
+                if (batch.length < pageSize) break;
+                pg++;
+            } catch (e) {
+                break;
+            }
+        }
+        setAllProjects(collected);
+        setProjectsLoading(false);
+    };
+
+    // Get projects a given userId is a member of
+    const getUserProjects = (userId) =>
+        allProjects.filter(p =>
+            Array.isArray(p.members) && p.members.some(m => m.user_id === userId)
+        );
+
+    // Get projects a user is NOT yet a member of
+    const getAvailableProjects = (userId) =>
+        allProjects.filter(p =>
+            !Array.isArray(p.members) || !p.members.some(m => m.user_id === userId)
+        );
+
+    const handleAddToProject = async (projectId, userId) => {
+        try {
+            await projectsAPI.addMember(projectId, { user_id: userId, bill_rate: 0 });
+            await fetchAllProjects();
+        } catch (e) {
+            alert(e?.response?.data?.message || 'Failed to add user to project');
+        }
+    };
+
+    const handleRemoveFromProject = async (projectId, userId) => {
+        try {
+            await projectsAPI.removeMember(projectId, userId);
+            await fetchAllProjects();
+        } catch (e) {
+            alert(e?.response?.data?.message || 'Failed to remove user from project');
         }
     };
 
@@ -279,53 +359,225 @@ const UserProvisioning = () => {
             </header>
 
             <div className="page-content">
-                <div className="card">
+                <div className="card" style={{ maxWidth: '100%', overflow: 'hidden' }}>
                     <div className="card-header"><h3 className="card-title">All Users ({filteredUsers.length})</h3></div>
-                    <div className="table-container">
-                        <table className="table">
+                    <div className="table-container" style={{ overflowX: 'auto', width: '100%' }}>
+                        <table className="table" style={{ width: '100%', minWidth: '900px', tableLayout: 'auto' }}>
                             <thead>
                                 <tr>
-                                    <th>User</th>
-                                    <th>Email</th>
-                                    <th>Roles</th>
-                                    <th>Manager</th>
-                                    <th>Status</th>
-                                    <th>Actions</th>
+                                    <th style={{ width: '20%' }}>User</th>
+                                    <th style={{ width: '20%' }}>Email</th>
+                                    <th style={{ width: '10%' }}>Roles</th>
+                                    <th style={{ width: '12%' }}>Manager</th>
+                                    <th style={{ width: '25%' }}>
+                                        <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                            <Briefcase size={13} /> Projects
+                                            {projectsLoading && <span style={{ fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 400 }}>loading...</span>}
+                                        </span>
+                                    </th>
+                                    <th style={{ width: '7%' }}>Status</th>
+                                    <th style={{ width: '6%' }}>Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {filteredUsers.map((user) => (
-                                    <tr key={user.id}>
+                                {filteredUsers.map((user, index) => {
+                                    const isLast = index === filteredUsers.length - 1;
+                                    return (
+                                    <tr key={user.id} ref={isLast ? lastElementRef : null}>
                                         <td>
                                             <div className="flex items-center gap-3">
                                                 <div className="avatar">{user.name.split(' ').map(n => n[0]).join('').slice(0, 2)}</div>
-                                                <div>
-                                                    <div className="font-medium">{user.name}</div>
+                                                <div style={{ minWidth: 0, position: 'relative' }}>
+                                                    <div
+                                                        className="font-medium"
+                                                        style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '150px', cursor: 'default' }}
+                                                        onMouseEnter={(e) => {
+                                                            if (user.username) {
+                                                                setHoveredUserId(user.id);
+                                                                setTooltipPos({ x: e.clientX, y: e.clientY });
+                                                            }
+                                                        }}
+                                                        onMouseLeave={() => setHoveredUserId(null)}
+                                                    >
+                                                        {user.name}
+                                                    </div>
                                                     <div className="text-xs text-muted">ID: {user.id}</div>
                                                 </div>
                                             </div>
+                                            {/* Username tooltip */}
+                                            {hoveredUserId === user.id && user.username && (
+                                                <div
+                                                    style={{
+                                                        position: 'fixed',
+                                                        left: tooltipPos.x + 12,
+                                                        top: tooltipPos.y - 36,
+                                                        background: 'var(--bg-card, #1e293b)',
+                                                        color: 'var(--text-on-dark, #f1f5f9)',
+                                                        padding: '5px 10px',
+                                                        borderRadius: '6px',
+                                                        fontSize: '12px',
+                                                        fontWeight: 500,
+                                                        pointerEvents: 'none',
+                                                        zIndex: 9999,
+                                                        whiteSpace: 'nowrap',
+                                                        boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
+                                                    }}
+                                                >
+                                                    @{user.username}
+                                                </div>
+                                            )}
                                         </td>
-                                        <td>{user.email}</td>
+                                        <td style={{ wordBreak: 'break-all', minWidth: '140px', fontSize: '13px' }}>{user.email}</td>
                                         <td>
                                             <div className="flex gap-1 flex-wrap">
-                                                {user.roles.map((role) => <span key={role.id} className={getRoleBadgeClass(role.value)}>{role.value}</span>)}
+                                                {user.roles.map((role) => <span key={role.id} className={getRoleBadgeClass(role.value)} style={{ fontSize: '11px', padding: '2px 6px' }}>{role.value}</span>)}
                                             </div>
                                         </td>
-                                        <td>{user.manager_name || '-'}</td>
+                                        <td style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '110px', fontSize: '13px' }}>{user.manager_name || '-'}</td>
+
+                                        {/* ── Projects column ── */}
+                                        <td style={{ minWidth: '180px' }}>
+                                            {(() => {
+                                                const userProjects = getUserProjects(user.id);
+                                                const available   = getAvailableProjects(user.id);
+                                                const isOpen      = addProjectOpenFor === user.id;
+                                                return (
+                                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
+                                                        {/* Project chips */}
+                                                        {userProjects.map(p => (
+                                                            <span
+                                                                key={p.id}
+                                                                title={p.name}
+                                                                style={{
+                                                                    display: 'inline-flex', alignItems: 'center', gap: '3px',
+                                                                    background: 'rgba(13,148,136,0.08)', color: 'var(--primary)',
+                                                                    border: '1px solid rgba(13,148,136,0.25)', borderRadius: '6px',
+                                                                    padding: '2px 6px', fontSize: '11px', fontWeight: 500,
+                                                                    maxWidth: '120px',
+                                                                }}
+                                                            >
+                                                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '90px' }}>{p.name}</span>
+                                                                {isAdmin() && (
+                                                                    <button
+                                                                        type="button"
+                                                                        title={`Remove from ${p.name}`}
+                                                                        onClick={() => handleRemoveFromProject(p.id, user.id)}
+                                                                        style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '0', lineHeight: 1, color: 'var(--primary)', opacity: 0.7, flexShrink: 0 }}
+                                                                    >
+                                                                        <X size={10} />
+                                                                    </button>
+                                                                )}
+                                                            </span>
+                                                        ))}
+
+                                                        {/* No projects label */}
+                                                        {userProjects.length === 0 && (
+                                                            <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontStyle: 'italic' }}>None</span>
+                                                        )}
+
+                                                        {/* Add to project toggle */}
+                                                        {(isAdmin() || true) && available.length > 0 && (
+                                                            <div style={{ position: 'relative' }}>
+                                                                <button
+                                                                    type="button"
+                                                                    title="Add to project"
+                                                                    onClick={() => setAddProjectOpenFor(isOpen ? null : user.id)}
+                                                                    style={{
+                                                                        background: isOpen ? 'var(--primary)' : 'transparent',
+                                                                        color: isOpen ? 'white' : 'var(--primary)',
+                                                                        border: '1px dashed var(--primary)',
+                                                                        borderRadius: '6px', padding: '2px 6px',
+                                                                        cursor: 'pointer', fontSize: '11px',
+                                                                        display: 'flex', alignItems: 'center', gap: '3px',
+                                                                        fontWeight: 600, lineHeight: 1.4,
+                                                                        transition: 'all 0.15s',
+                                                                    }}
+                                                                >
+                                                                    <FolderPlus size={11} /> Add
+                                                                </button>
+
+                                                                {isOpen && (
+                                                                    <div
+                                                                        style={{
+                                                                            position: 'absolute', top: 'calc(100% + 4px)', left: 0,
+                                                                            background: 'var(--bg-card, white)',
+                                                                            border: '1px solid var(--border)', borderRadius: '10px',
+                                                                            boxShadow: '0 8px 24px rgba(0,0,0,0.13)',
+                                                                            zIndex: 200, minWidth: '200px', maxHeight: '220px',
+                                                                            overflowY: 'auto',
+                                                                        }}
+                                                                    >
+                                                                        {/* search inside dropdown */}
+                                                                        <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, background: 'var(--bg-card, white)', zIndex: 1 }}>
+                                                                            <input
+                                                                                autoFocus
+                                                                                type="text"
+                                                                                placeholder="Search projects…"
+                                                                                className="form-input"
+                                                                                style={{ padding: '4px 8px', fontSize: '12px', height: 'auto' }}
+                                                                                onClick={e => e.stopPropagation()}
+                                                                                onChange={e => {
+                                                                                    // filter handled inline via state-less filter
+                                                                                    e.currentTarget.dataset.filter = e.target.value.toLowerCase();
+                                                                                    // force re-render via dummy state trick
+                                                                                    e.currentTarget.closest('[data-projdrop]')
+                                                                                        ?.querySelectorAll('[data-proj-row]')
+                                                                                        .forEach(row => {
+                                                                                            row.style.display = row.dataset.name.includes(e.currentTarget.dataset.filter) ? '' : 'none';
+                                                                                        });
+                                                                                }}
+                                                                            />
+                                                                        </div>
+                                                                        <div data-projdrop>
+                                                                            {available.map((p, pi) => (
+                                                                                <div
+                                                                                    key={p.id}
+                                                                                    data-proj-row
+                                                                                    data-name={p.name.toLowerCase()}
+                                                                                    onClick={() => {
+                                                                                        handleAddToProject(p.id, user.id);
+                                                                                        setAddProjectOpenFor(null);
+                                                                                    }}
+                                                                                    style={{
+                                                                                        padding: '9px 12px', cursor: 'pointer',
+                                                                                        fontSize: '12px', fontWeight: 500,
+                                                                                        borderBottom: pi < available.length - 1 ? '1px solid var(--border)' : 'none',
+                                                                                        display: 'flex', alignItems: 'center', gap: '8px',
+                                                                                        color: 'var(--text-primary)',
+                                                                                        transition: 'background 0.1s',
+                                                                                    }}
+                                                                                    onMouseEnter={e => e.currentTarget.style.background = 'rgba(13,148,136,0.07)'}
+                                                                                    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                                                                                >
+                                                                                    <Briefcase size={12} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+                                                                                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
+                                                                                    {p.client && <span style={{ marginLeft: 'auto', fontSize: '10px', color: 'var(--text-secondary)', flexShrink: 0 }}>{p.client}</span>}
+                                                                                </div>
+                                                                            ))}
+                                                                        </div>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })()}
+                                        </td>
+
                                         <td>
                                             <span className={`badge badge-${user.status ? 'active' : 'inactive'}`}>
                                                 {user.status ? 'Active' : 'Inactive'}
                                             </span>
                                         </td>
                                         <td>
-                                            <div className="flex gap-2">
-                                                <button className="btn btn-icon" onClick={() => handleToggleStatus(user)} title={user.status ? "Deactivate" : "Activate"} style={{ color: user.status ? 'var(--warning)' : 'var(--success)' }}><Shield size={16} /></button>
-                                                <button className="btn btn-icon" onClick={() => handleEdit(user)} title="Edit"><Edit2 size={16} /></button>
-                                                <button className="btn btn-icon" onClick={() => handleDelete(user.id, true)} title="Permanent Delete (30 Day Queue)" style={{ color: '#ef4444' }}><Trash2 size={16} /></button>
+                                            <div className="flex gap-1">
+                                                <button className="btn btn-icon" style={{ padding: '4px', color: user.status ? 'var(--warning)' : 'var(--success)' }} onClick={() => handleToggleStatus(user)} title={user.status ? 'Deactivate' : 'Activate'}><Shield size={16} /></button>
+                                                <button className="btn btn-icon" style={{ padding: '4px' }} onClick={() => handleEdit(user)} title="Edit"><Edit2 size={16} /></button>
+                                                <button className="btn btn-icon" style={{ padding: '4px', color: '#ef4444' }} onClick={() => handleDelete(user.id, true)} title="Permanent Delete (30 Day Queue)"><Trash2 size={16} /></button>
                                             </div>
                                         </td>
                                     </tr>
-                                ))}
+                                )})}
                             </tbody>
                         </table>
                         {hasMore && (
