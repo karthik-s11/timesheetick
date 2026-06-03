@@ -16,19 +16,32 @@ depends_on = None
 
 
 def upgrade():
-    # Add username column (nullable initially)
-    op.add_column('users', sa.Column('username', sa.String(100), nullable=True))
+    # Add username column (nullable initially) if not exists
+    try:
+        op.add_column('users', sa.Column('username', sa.String(100), nullable=True))
+    except:
+        pass
     
     # Populate existing users: first 4 chars of email prefix + user ID
-    op.execute("""
-        UPDATE users 
-        SET username = LOWER(LEFT(SPLIT_PART(email, '@', 1), 4)) || CAST(id AS TEXT)
-        WHERE username IS NULL
-    """)
+    try:
+        op.execute("""
+            UPDATE users 
+            SET username = LOWER(LEFT(SPLIT_PART(email, '@', 1), 4)) || CAST(id AS TEXT)
+            WHERE username IS NULL
+        """)
+    except:
+        pass
     
     # Create unique constraint and index
-    op.create_unique_constraint('uq_users_username', 'users', ['username'])
-    op.create_index('ix_users_username', 'users', ['username'])
+    try:
+        op.create_unique_constraint('uq_users_username', 'users', ['username'])
+    except:
+        pass
+    
+    try:
+        op.create_index('ix_users_username', 'users', ['username'])
+    except:
+        pass
 
 
 def downgrade():

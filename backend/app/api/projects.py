@@ -18,6 +18,7 @@ def build_project_response(project: Project, db: Session = None, members_map: di
     manager_ids = []
     managers_res = []
     
+    # Support both single manager (manager_id) and multiple managers (project_managers table)
     if project.managers:
         for m in project.managers:
             manager_ids.append(m.id)
@@ -27,6 +28,15 @@ def build_project_response(project: Project, db: Session = None, members_map: di
                 "email": m.email,
                 "username": m.username
             })
+    # Fallback to single manager if no managers in junction table
+    elif project.manager:
+        manager_ids = [project.manager.id]
+        managers_res = [{
+            "id": project.manager.id,
+            "name": project.manager.name,
+            "email": project.manager.email,
+            "username": project.manager.username
+        }]
     
     # Use pre-fetched members if available, otherwise load lazily
     if members_map is not None:
@@ -50,14 +60,16 @@ def build_project_response(project: Project, db: Session = None, members_map: di
         "name": project.name,
         "client": project.client,
         "status": project.status,
+        "manager_id": project.manager_id,
         "manager_ids": manager_ids,
         "managers": managers_res,
-        "manager_name": project.manager.name if project.manager else None,
+        "manager_name": project.manager.name if project.manager else (managers_res[0]["name"] if managers_res else None),
         "members": members,
         "reporting_area": project.reporting_area,
         "description": project.description,
         "icon": project.icon,
         "created_at": project.created_at.isoformat()
+    }
     }
 
 
@@ -108,10 +120,11 @@ async def list_projects(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    # Eager-load managers and member_details in a single query to avoid N+1
+    # Eager-load manager, managers, and members in a single query to avoid N+1
     query = db.query(Project).options(
+        joinedload(Project.manager),
         joinedload(Project.managers),
-        joinedload(Project.member_details).joinedload(ProjectMember.user)
+        joinedload(Project.members)
     )
     
     # Non-admin users can only see projects they're assigned to
@@ -151,6 +164,8 @@ async def list_projects(
 
     members_map = {}
     for p in projects:
+        # Get project members from ProjectMember junction table
+        raw_members = db.query(ProjectMember).filter(ProjectMember.project_id == p.id).all()
         members_map[p.id] = [
             {
                 "user_id": pd.user_id,
@@ -159,7 +174,7 @@ async def list_projects(
                 "user_username": pd.user.username if pd.user else None,
                 "bill_rate": float(pd.bill_rate) if pd.bill_rate else None
             }
-            for pd in p.member_details
+            for pd in raw_members
         ]
     
     return {
@@ -170,7 +185,7 @@ async def list_projects(
             "projects": [
                 {
                     **build_project_response(p, db, members_map),
-                    "is_managed_by_me": any(m.id == current_user.id for m in p.managers) or p.manager_id == current_user.id
+                    "is_managed_by_me": p.manager_id == current_user.id or any(m.id == current_user.id for m in p.managers)
                 }
                 for p in projects
             ],

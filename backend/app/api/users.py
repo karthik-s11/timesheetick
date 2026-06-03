@@ -100,13 +100,12 @@ async def get_current_user_info(
 
 @router.patch("/me/username")
 async def update_my_username(
-    username: Optional[str] = Query(None),
-    username_body: Optional[str] = Body(None, embed=False),
+    request_data: dict = Body(...),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    requested_username = username if username is not None else username_body
-    normalized_username = validate_username(requested_username or "")
+    requested_username = request_data.get('username', '')
+    normalized_username = validate_username(requested_username)
     ensure_username_available(db, normalized_username, exclude_user_id=current_user.id)
 
     current_user.username = normalized_username
@@ -124,12 +123,11 @@ async def update_my_username(
 
 @router.patch("/me/timezone")
 async def update_my_timezone(
-    timezone: Optional[str] = Query(None),
-    timezone_body: Optional[str] = Body(None, embed=False),
+    request_data: dict = Body(...),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    requested_timezone = timezone if timezone is not None else timezone_body
+    requested_timezone = request_data.get('timezone', '')
     if not requested_timezone:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

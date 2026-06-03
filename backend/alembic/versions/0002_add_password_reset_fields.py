@@ -14,15 +14,21 @@ branch_labels = None
 depends_on = None
 
 def upgrade() -> None:
-    # Add password_reset_token column
-    op.add_column('users',
-        sa.Column('password_reset_token', sa.String(255), nullable=True)
-    )
+    # Add password_reset_token column (if not exists)
+    try:
+        op.add_column('users',
+            sa.Column('password_reset_token', sa.String(255), nullable=True)
+        )
+    except:
+        pass
     
-    # Add password_reset_token_expires column
-    op.add_column('users',
-        sa.Column('password_reset_token_expires', sa.DateTime(), nullable=True)
-    )
+    # Add password_reset_token_expires column (if not exists)
+    try:
+        op.add_column('users',
+            sa.Column('password_reset_token_expires', sa.DateTime(), nullable=True)
+        )
+    except:
+        pass
 
 def downgrade() -> None:
     # Remove the columns

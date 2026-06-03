@@ -83,10 +83,12 @@ const Profile = () => {
       const updatedUser = { ...user, username: normalizedUsername };
       setUser(updatedUser);
       localStorage.setItem('user', JSON.stringify(updatedUser));
+      setTimeout(() => setUsernameStatus({ type: '', message: '' }), 3000);
     } catch (err) {
-      setUsernameStatus({ type: 'error', message: err.response?.data?.detail || 'Username update failed.' });
+      console.error('Error updating username:', err);
+      setUsernameStatus({ type: 'error', message: err.response?.data?.detail || err.response?.data?.message || 'Username update failed.' });
+      setTimeout(() => setUsernameStatus({ type: '', message: '' }), 4000);
     }
-    setTimeout(() => setUsernameStatus({ type: '', message: '' }), 4000);
   };
 
   const handleUpdateTimezone = async (tz) => {
@@ -98,10 +100,12 @@ const Profile = () => {
       const updatedUser = { ...user, timezone: tz };
       setUser(updatedUser);
       localStorage.setItem('user', JSON.stringify(updatedUser));
+      setTimeout(() => setUsernameStatus({ type: '', message: '' }), 3000);
     } catch (err) {
-      setUsernameStatus({ type: 'error', message: 'Failed to update timezone' });
+      console.error('Error updating timezone:', err);
+      setUsernameStatus({ type: 'error', message: err.response?.data?.detail || err.response?.data?.message || 'Failed to update timezone' });
+      setTimeout(() => setUsernameStatus({ type: '', message: '' }), 4000);
     }
-    setTimeout(() => setUsernameStatus({ type: '', message: '' }), 3000);
   };
 
   const getInitials = (name) => name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || '?';
