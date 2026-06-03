@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import text, or_, desc, asc
 from app.core.database import get_db
 from app.api.auth import get_current_user, check_admin, check_manager, check_admin_or_manager
-from app.models.models import User, Role, Project, ProjectMember, TimeEntry
+from app.models.models import User, Role, Project, ProjectMember, ProjectManager, TimeEntry
 from app.schemas.schemas import ProjectCreate, ProjectUpdate, ProjectMemberAdd
 from app.services.email_service import email_service
 from app.core.responses import api_response, success_response
