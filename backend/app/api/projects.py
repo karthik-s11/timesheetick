@@ -70,7 +70,6 @@ def build_project_response(project: Project, db: Session = None, members_map: di
         "icon": project.icon,
         "created_at": project.created_at.isoformat()
     }
-    }
 
 
 def normalize_csv_row(row: dict) -> dict:
