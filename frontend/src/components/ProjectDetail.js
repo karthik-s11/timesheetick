@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { projectsAPI, usersAPI } from '../services/api';
 import useAuthStore from '../stores/authStore';
-import { ArrowLeft, Edit2, Save, X, Trash2 } from 'lucide-react';
+import { ArrowLeft, Edit2, Save, X, Trash2, Upload } from 'lucide-react';
 
 const ProjectDetail = () => {
   const { projectId } = useParams();
@@ -19,6 +19,7 @@ const ProjectDetail = () => {
   const [allUsers, setAllUsers] = useState([]);
   const [showAddMember, setShowAddMember] = useState(false);
   const [selectedMemberToAdd, setSelectedMemberToAdd] = useState('');
+  const [iconPreview, setIconPreview] = useState(null);
 
   useEffect(() => {
     fetchProjectData();
@@ -82,10 +83,12 @@ const ProjectDetail = () => {
         client: editData.client,
         manager_id: editData.manager_id,
         reporting_area: editData.reporting_area || '',
-        description: editData.description || ''
+        description: editData.description || '',
+        icon: editData.icon || null
       });
       setProject(editData);
       setIsEditing(false);
+      setIconPreview(null);
       alert('Project updated successfully');
     } catch (err) {
       console.error('Error updating project:', err);
@@ -120,6 +123,25 @@ const ProjectDetail = () => {
       console.error('Error removing member:', err);
       alert('Failed to remove member');
     }
+  };
+
+  const handleIconUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Limit file size to 100KB
+    if (file.size > 100 * 1024) {
+      alert('File size must be less than 100KB');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const base64 = event.target?.result;
+      setEditData({ ...editData, icon: base64 });
+      setIconPreview(base64);
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleDeleteProject = async () => {
@@ -173,6 +195,13 @@ const ProjectDetail = () => {
           <button className="btn btn-icon" onClick={() => navigate('/projects')} title="Back">
             <ArrowLeft size={20} />
           </button>
+          {project.icon && (
+            <img 
+              src={project.icon} 
+              alt="Project icon" 
+              style={{ width: '40px', height: '40px', borderRadius: '8px', objectFit: 'cover' }}
+            />
+          )}
           <div>
             <h2>{project.name}</h2>
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Client: {project.client}</p>
@@ -276,6 +305,37 @@ const ProjectDetail = () => {
                     value={editData.reporting_area || ''} 
                     onChange={(e) => setEditData({ ...editData, reporting_area: e.target.value })}
                   />
+                </div>
+                <div style={{ marginBottom: '20px' }}>
+                  <label className="form-label">Project Icon (Image)</label>
+                  <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
+                    <div style={{ flex: 1 }}>
+                      <input 
+                        type="file" 
+                        accept="image/*" 
+                        onChange={handleIconUpload}
+                        style={{ display: 'block', marginBottom: '8px' }}
+                      />
+                      <p style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Max size: 100KB. Recommended: square images</p>
+                    </div>
+                    {(iconPreview || editData.icon) && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'center' }}>
+                        <img 
+                          src={iconPreview || editData.icon} 
+                          alt="Icon preview" 
+                          style={{ width: '80px', height: '80px', borderRadius: '8px', objectFit: 'cover', border: '1px solid var(--border)' }}
+                        />
+                        <button 
+                          type="button" 
+                          className="btn btn-secondary" 
+                          style={{ fontSize: '12px', padding: '4px 8px' }}
+                          onClick={() => { setEditData({ ...editData, icon: null }); setIconPreview(null); }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <label className="form-label">Description</label>

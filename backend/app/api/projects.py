@@ -52,8 +52,11 @@ def build_project_response(project: Project, db: Session = None, members_map: di
         "status": project.status,
         "manager_ids": manager_ids,
         "managers": managers_res,
+        "manager_name": project.manager.name if project.manager else None,
         "members": members,
         "reporting_area": project.reporting_area,
+        "description": project.description,
+        "icon": project.icon,
         "created_at": project.created_at.isoformat()
     }
 
@@ -321,6 +324,10 @@ async def update_project(
                 )
     if request.reporting_area is not None:
         project.reporting_area = request.reporting_area
+    if request.description is not None:
+        project.description = request.description
+    if request.icon is not None:
+        project.icon = request.icon
     
     db.commit()
     db.refresh(project)

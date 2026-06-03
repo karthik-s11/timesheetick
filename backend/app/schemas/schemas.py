@@ -140,6 +140,8 @@ class ProjectUpdate(BaseModel):
     manager_id: Optional[int] = None
     manager_ids: Optional[List[int]] = None
     reporting_area: Optional[str] = None
+    description: Optional[str] = None
+    icon: Optional[str] = None  # Base64 encoded icon
 
     @model_validator(mode="after")
     def sync_manager_fields(self):
