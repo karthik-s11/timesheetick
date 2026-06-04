@@ -17,8 +17,9 @@ const Projects = () => {
   const [sortBy, setSortBy] = useState('name');
   const [sortDir, setSortDir] = useState('asc');
   const [showBulkModal, setShowBulkModal] = useState(false);
-  const [formData, setFormData] = useState({ name: '', client: '', client_id: '', manager_ids: [], reporting_area: '' });
+  const [formData, setFormData] = useState({ name: '', client: '', client_id: '', manager_ids: [], reporting_area: '', description: '', icon: null });
   const [selectedProject, setSelectedProject] = useState(null);
+  const [iconPreview, setIconPreview] = useState(null);
   const [modalMembers, setModalMembers] = useState([]);
   const [error, setError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -235,6 +236,7 @@ const Projects = () => {
         manager_ids: Array.isArray(project.manager_ids) ? project.manager_ids : [],
       });
       setModalMembers(Array.isArray(project.members) ? project.members : []);
+      setIconPreview(project.icon || null);
     } else {
       setSelectedProject(null);
       setFormData({
@@ -243,11 +245,32 @@ const Projects = () => {
         client_id: '',
         manager_ids: isAdmin() ? [] : [user?.id],
         reporting_area: '',
+        description: '',
+        icon: null,
       });
       setModalMembers([]);
+      setIconPreview(null);
     }
 
     setShowModal(true);
+  };
+
+  const handleIconUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 100 * 1024) {
+      alert('File size must be less than 100KB');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const base64 = event.target?.result;
+      setFormData(prev => ({ ...prev, icon: base64 }));
+      setIconPreview(base64);
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSubmit = async (e) => {
@@ -437,9 +460,20 @@ const Projects = () => {
                   return (
                     <tr key={p.id} ref={isLast ? lastElementRef : null}>
                       <td>
-                        <div className="font-bold" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '200px' }}>{p.name}</div>
-                        <div className="text-xs text-secondary" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '200px' }}>{p.client}</div>
-                        <div className="text-xs" style={{ color: 'var(--text-muted, #94a3b8)', marginTop: '2px' }}>ID: #{p.id}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                          {p.icon ? (
+                            <img src={p.icon} alt="" style={{ width: '36px', height: '36px', borderRadius: '8px', objectFit: 'cover', border: '1px solid var(--border)', flexShrink: 0 }} />
+                          ) : (
+                            <div style={{ width: '36px', height: '36px', borderRadius: '8px', background: 'linear-gradient(135deg, var(--primary), var(--secondary))', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: '15px', fontWeight: 700, color: 'white' }}>
+                              {(p.name || '?')[0].toUpperCase()}
+                            </div>
+                          )}
+                          <div style={{ minWidth: 0 }}>
+                            <div className="font-bold" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '160px' }}>{p.name}</div>
+                            <div className="text-xs text-secondary" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '160px' }}>{p.client}</div>
+                            <div className="text-xs" style={{ color: 'var(--text-muted, #94a3b8)', marginTop: '2px' }}>ID: #{p.id}</div>
+                          </div>
+                        </div>
                       </td>
                       <td style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '150px' }}>{(p.managers || []).map(m => m.name).join(', ')}</td>
                       <td 
@@ -484,17 +518,7 @@ const Projects = () => {
                               );
                             }
                           })()}
-                          {canManage && (
-                            <button
-                              type="button"
-                              className="btn btn-secondary"
-                              style={{ padding: '6px 10px', fontSize: '12px' }}
-                              onClick={() => openProjectModal(p)}
-                              title="Add or remove team members"
-                            >
-                              <UserPlus size={14} /> Manage Team
-                            </button>
-                          )}
+
                         </div>
                         {hoveredProject === p.id && projectMembers.length > 0 && (
                           <div 
@@ -532,7 +556,14 @@ const Projects = () => {
                       <td>
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                           {canManage && (
-                            <button className="btn-icon" onClick={() => openProjectModal(p)} title="Edit"><Edit2 size={16} /></button>
+                            <button
+                              type="button"
+                              className="btn-icon"
+                              onClick={() => openProjectModal(p)}
+                              title="Edit project & manage team"
+                            >
+                              <Edit2 size={16} />
+                            </button>
                           )}
                           {isAdmin() && (
                             <button className="btn-icon btn-danger" onClick={() => handleDeleteProject(p.id)} title="Delete"><Trash2 size={16} /></button>
@@ -616,6 +647,59 @@ const Projects = () => {
                       </label>
                     ))}
                   </div>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Project Icon (Image)</label>
+                  <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
+                    <div style={{ flex: 1 }}>
+                      <input 
+                        type="file" 
+                        accept="image/*" 
+                        onChange={handleIconUpload}
+                        style={{ display: 'block', marginBottom: '8px' }}
+                      />
+                      <p style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Max size: 100KB. Recommended: square images</p>
+                    </div>
+                    {(iconPreview || formData.icon) && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'center' }}>
+                        <img 
+                          src={iconPreview || formData.icon} 
+                          alt="Icon preview" 
+                          style={{ width: '80px', height: '80px', borderRadius: '8px', objectFit: 'cover', border: '1px solid var(--border)' }}
+                        />
+                        <button 
+                          type="button" 
+                          className="btn btn-secondary" 
+                          style={{ fontSize: '12px', padding: '4px 8px' }}
+                          onClick={() => { setFormData(prev => ({ ...prev, icon: null })); setIconPreview(null); }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Reporting Area</label>
+                  <input 
+                    className="form-input" 
+                    placeholder="e.g. Audit" 
+                    value={formData.reporting_area || ''} 
+                    onChange={e => setFormData({ ...formData, reporting_area: e.target.value })} 
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Description</label>
+                  <textarea 
+                    className="form-input" 
+                    rows="3"
+                    value={formData.description || ''} 
+                    onChange={e => setFormData({ ...formData, description: e.target.value })} 
+                    placeholder="Enter project description..."
+                  />
                 </div>
                 
                 {selectedProject && (
