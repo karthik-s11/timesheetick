@@ -79,6 +79,7 @@ class Project(Base):
     deleted_at = Column(DateTime, nullable=True) # For 30-day retention
 
     # Relationships
+    manager = relationship("User", foreign_keys=[manager_id])
     managers = relationship("User", secondary="project_managers", back_populates="managed_projects")
     members = relationship("User", secondary="project_members", back_populates="projects", overlaps="member_details")
     member_details = relationship("ProjectMember", back_populates="project", cascade="all, delete-orphan", overlaps="members,projects")
