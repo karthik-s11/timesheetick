@@ -1360,7 +1360,6 @@ async def bulk_approve_filtered(
                             manager_name=current_user.name,
                             entry_details={"work_date": str(entry.work_date), "hours": float(entry.hours)}
                         )
-
     db.commit()
     return {"status": "success", "message": f"Approved {count} entries matching filters", "count": count}
 
@@ -1384,6 +1383,9 @@ async def get_pending_approvals(
     
     query = db.query(TimeEntry).filter(TimeEntry.status.in_(status_filter))
     
+    # Pre-fetch managed project IDs and team IDs once (used for both filtering and can_approve)
+    managed_project_ids = []
+    team_member_ids = []
     if not check_admin(current_user):
         # 1. Projects where user is Primary Manager
         primary_managed = db.query(Project.id).filter(Project.manager_id == current_user.id).all()
@@ -1393,22 +1395,21 @@ async def get_pending_approvals(
         assistant_managed = db.query(ProjectManager.project_id).filter(ProjectManager.user_id == current_user.id).all()
         assistant_ids = [p[0] for p in assistant_managed]
         
-        all_managed_project_ids = list(set(primary_ids + assistant_ids))
+        managed_project_ids = list(set(primary_ids + assistant_ids))
         
         # 3. Team members (Direct Reports)
-        team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
-        team_member_ids = [member_id for (member_id,) in team_member_ids]
+        team_rows = db.query(User.id).filter(User.parent_id == current_user.id).all()
+        team_member_ids = [r[0] for r in team_rows]
 
         query = query.filter(
             or_(
-                TimeEntry.project_id.in_(all_managed_project_ids if all_managed_project_ids else [-1]),
+                TimeEntry.project_id.in_(managed_project_ids if managed_project_ids else [-1]),
                 TimeEntry.user_id.in_(team_member_ids if team_member_ids else [-1])
             )
         )
     
     if search:
         search_f = f"%{search}%"
-        # Join User and Project for searching
         query = query.join(User, TimeEntry.user_id == User.id).outerjoin(Project, TimeEntry.project_id == Project.id)
         query = query.filter(or_(
             User.name.ilike(search_f),
@@ -1416,16 +1417,44 @@ async def get_pending_approvals(
             TimeEntry.notes.ilike(search_f)
         ))
     
-    # Sort by date descending
-    query = query.order_by(TimeEntry.work_date.desc(), TimeEntry.created_at.desc())
+    # Sort by date descending, cap at 500 to prevent unbounded queries
+    entries = (
+        query
+        .options(
+            joinedload(TimeEntry.user),
+            joinedload(TimeEntry.project),
+            joinedload(TimeEntry.approved_by),
+            joinedload(TimeEntry.comments).joinedload(TimeEntryComment.user)
+        )
+        .order_by(TimeEntry.work_date.desc(), TimeEntry.created_at.desc())
+        .limit(500)
+        .all()
+    )
+
+    # Build bulk response — pass pre-fetched sets so can_approve doesn't need extra DB calls
+    managed_set = set(managed_project_ids)
+    team_set = set(team_member_ids)
     
-    entries = query.all()
+    result = build_entries_bulk(entries, db, current_user=current_user)
     
+    # Override can_approve using pre-fetched data (avoids N+1 per entry)
+    if entry_status == "PENDING":
+        for item, entry in zip(result, entries):
+            if entry.status != "PENDING":
+                item["can_approve"] = False
+                continue
+            if check_admin(current_user):
+                item["can_approve"] = True
+            else:
+                manages_project = entry.project_id is not None and entry.project_id in managed_set
+                is_reporting_mgr = entry.user_id in team_set
+                item["can_approve"] = manages_project or is_reporting_mgr
+
     return {
         "status": "success",
         "statusCode": 200,
         "message": "Pending approvals retrieved successfully",
-        "data": build_entries_bulk(entries, db, current_user=current_user),
+        "data": result,
         "errors": []
     }
 
