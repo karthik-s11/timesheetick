@@ -25,6 +25,7 @@ const Projects = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [hoveredProject, setHoveredProject] = useState(null);
   const [blurbPos, setBlurbPos] = useState({ x: 0, y: 0 });
+  const [detailProject, setDetailProject] = useState(null); // for detail drawer
 
   // Member search combobox state
   const [memberSearchInput, setMemberSearchInput] = useState('');
@@ -292,14 +293,16 @@ const Projects = () => {
       
       setShowModal(false);
       setModalMembers([]);
-      fetchProjects();
+      setPage(1);
+      fetchProjects(1, debouncedSearch, sortBy, sortDir, true);
     } catch (error) {
       console.error('Error saving project:', error);
       const isTimeout = error.code === 'ECONNABORTED' || error.message.includes('timeout');
       if (isTimeout) {
           alert('Request timed out, but the project might still be created. Please refresh the list in a moment.');
           setShowModal(false);
-          fetchProjects();
+          setPage(1);
+          fetchProjects(1, debouncedSearch, sortBy, sortDir, true);
       } else {
           alert('Failed to save project');
       }
@@ -314,14 +317,16 @@ const Projects = () => {
       setIsSaving(true);
       try {
         await projectsAPI.delete(projectId);
-        fetchProjects();
+        setPage(1);
+        fetchProjects(1, debouncedSearch, sortBy, sortDir, true);
       } catch (error) {
         console.error('Error deleting project:', error);
         const isTimeout = error.code === 'ECONNABORTED' || error.message.includes('timeout');
         if (isTimeout) {
             // If it timed out, it might still have succeeded in the backend
             alert('Request timed out. Refreshing list to check status...');
-            fetchProjects();
+            setPage(1);
+            fetchProjects(1, debouncedSearch, sortBy, sortDir, true);
         } else {
             alert('Failed to delete project');
         }
@@ -368,8 +373,6 @@ const Projects = () => {
           await projectsAPI.removeMember(selectedProject.id, memberId);
         }
       }
-      
-      await fetchProjects();
     } catch (error) {
       console.error('Error saving members:', error);
       alert('Failed to save project members');
@@ -468,9 +471,15 @@ const Projects = () => {
                               {(p.name || '?')[0].toUpperCase()}
                             </div>
                           )}
-                          <div style={{ minWidth: 0 }}>
-                            <div className="font-bold" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '160px' }}>{p.name}</div>
-                            <div className="text-xs text-secondary" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '160px' }}>{p.client}</div>
+                          <div style={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
+                            <button
+                              type="button"
+                              onClick={() => setDetailProject(p)}
+                              style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', width: '100%' }}
+                            >
+                              <div className="font-bold" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--primary)', textDecoration: 'underline', textDecorationStyle: 'dotted', textUnderlineOffset: '3px' }} title={p.name}>{p.name}</div>
+                            </button>
+                            <div className="text-xs text-secondary" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.client}</div>
                             <div className="text-xs" style={{ color: 'var(--text-muted, #94a3b8)', marginTop: '2px' }}>ID: #{p.id}</div>
                           </div>
                         </div>
@@ -963,6 +972,111 @@ const Projects = () => {
             
             <div className="drawer-footer">
               <button className="btn btn-secondary" style={{ width: '100%' }} onClick={() => setShowBulkModal(false)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Project Detail Drawer */}
+      {detailProject && (
+        <div className="premium-drawer-overlay" onClick={() => setDetailProject(null)}>
+          <div className="premium-drawer" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '500px' }}>
+            <div className="drawer-header" style={{ paddingBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                {detailProject.icon ? (
+                  <img src={detailProject.icon} alt="" style={{ width: '48px', height: '48px', borderRadius: '12px', objectFit: 'cover', border: '1px solid var(--border)' }} />
+                ) : (
+                  <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: 'linear-gradient(135deg, var(--primary), var(--secondary))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 700, color: 'white' }}>
+                    {(detailProject.name || '?')[0].toUpperCase()}
+                  </div>
+                )}
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>{detailProject.name}</h3>
+                  <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>{detailProject.client}</span>
+                </div>
+              </div>
+              <button className="btn btn-icon" onClick={() => setDetailProject(null)}>
+                <X size={24} />
+              </button>
+            </div>
+            
+            <div className="drawer-body" style={{ display: 'flex', flexDirection: 'column', gap: '24px', overflowY: 'auto' }}>
+              {/* Project ID & Status Badges */}
+              <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                <span style={{ fontSize: '12px', padding: '4px 8px', borderRadius: '6px', background: 'var(--border)', fontWeight: 600 }}>ID: #{detailProject.id}</span>
+                <span style={{ 
+                  fontSize: '12px', 
+                  padding: '4px 8px', 
+                  borderRadius: '6px', 
+                  background: detailProject.status ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)', 
+                  color: detailProject.status ? 'var(--success)' : 'var(--danger)', 
+                  fontWeight: 700 
+                }}>
+                  {detailProject.status ? 'Active' : 'Inactive'}
+                </span>
+              </div>
+
+              {/* Description */}
+              <div>
+                <h4 style={{ fontSize: '13px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', marginBottom: '8px', letterSpacing: '0.5px' }}>Description</h4>
+                <p style={{ fontSize: '14px', lineHeight: '1.6', margin: 0, color: 'var(--text-primary)', whiteSpace: 'pre-wrap' }}>
+                  {detailProject.description || 'No description provided.'}
+                </p>
+              </div>
+
+              {/* Parameters */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', background: '#f8fafc', padding: '16px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+                <div>
+                  <span style={{ fontSize: '11px', color: 'var(--text-secondary)', textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Reporting Area</span>
+                  <span style={{ fontSize: '14px', fontWeight: 600 }}>{detailProject.reporting_area || 'None'}</span>
+                </div>
+                <div>
+                  <span style={{ fontSize: '11px', color: 'var(--text-secondary)', textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Status</span>
+                  <span style={{ fontSize: '14px', fontWeight: 600 }}>{detailProject.status ? 'Active' : 'Inactive'}</span>
+                </div>
+              </div>
+
+              {/* Managers */}
+              <div>
+                <h4 style={{ fontSize: '13px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', marginBottom: '8px', letterSpacing: '0.5px' }}>Project Manager(s)</h4>
+                {detailProject.managers && detailProject.managers.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {detailProject.managers.map(mgr => (
+                      <div key={mgr.id} style={{ fontSize: '14px', display: 'flex', flexDirection: 'column' }}>
+                        <span style={{ fontWeight: 600 }}>{mgr.name}</span>
+                        <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{mgr.email}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>No managers assigned.</span>
+                )}
+              </div>
+
+              {/* Members List */}
+              <div>
+                <h4 style={{ fontSize: '13px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', marginBottom: '8px', letterSpacing: '0.5px' }}>Team Allocation</h4>
+                {detailProject.members && detailProject.members.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '180px', overflowY: 'auto', paddingRight: '4px' }}>
+                    {detailProject.members.map(member => (
+                      <div key={member.user_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: 'white', border: '1px solid var(--border)', borderRadius: '8px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column' }}>
+                          <span style={{ fontSize: '13px', fontWeight: 600 }}>{member.user_name}</span>
+                          <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>{member.user_email}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>No team members assigned.</span>
+                )}
+              </div>
+            </div>
+            
+            <div className="drawer-footer">
+              <button className="btn btn-secondary" style={{ width: '100%' }} onClick={() => setDetailProject(null)}>
                 Close
               </button>
             </div>

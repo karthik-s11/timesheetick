@@ -184,10 +184,13 @@ class ProjectMemberResponse(BaseModel):
 
 # Time Entry Schemas
 class TimeEntryBase(BaseModel):
-    project_id: int
+    project_id: Optional[int] = None
     work_date: date
     hours: Decimal
     notes: Optional[str] = None
+    activity_type: Optional[str] = None
+    late_entry_reason: Optional[str] = None
+    status: Optional[str] = None
 
 
 class TimeEntryCreate(TimeEntryBase):
@@ -199,6 +202,9 @@ class TimeEntryUpdate(BaseModel):
     work_date: Optional[date] = None
     hours: Optional[Decimal] = None
     notes: Optional[str] = None
+    activity_type: Optional[str] = None
+    late_entry_reason: Optional[str] = None
+    status: Optional[str] = None
     
     class Config:
         json_encoders = {
@@ -210,7 +216,7 @@ class TimeEntryResponse(BaseModel):
     id: int
     user_id: int
     user_name: str
-    project_id: int
+    project_id: Optional[int] = None
     project_name: str
     work_date: date
     hours: Decimal
@@ -218,6 +224,8 @@ class TimeEntryResponse(BaseModel):
     status: str
     approved_by_id: Optional[int]
     approved_by_name: Optional[str] = None
+    activity_type: Optional[str] = None
+    late_entry_reason: Optional[str] = None
     approval_date: Optional[datetime]
     rejection_reason: Optional[str]
     resubmission_notes: Optional[str]

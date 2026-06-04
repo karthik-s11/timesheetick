@@ -273,10 +273,21 @@ def read_root():
 @app.get("/health", include_in_schema=False)
 def health_check():
     from app.core.database import engine as db_engine
-
-    db_status = "healthy" if db_engine else "not_configured"
+    from sqlalchemy import text
+    
+    db_status = "unhealthy"
+    try:
+        if db_engine:
+            with db_engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+            db_status = "healthy"
+        else:
+            db_status = "not_configured"
+    except Exception as e:
+        db_status = f"unhealthy: {str(e)}"
+        
     return {
-        "status": "healthy",
+        "status": "healthy" if db_status == "healthy" else "degraded",
         "message": "API is running",
         "database": db_status,
     }

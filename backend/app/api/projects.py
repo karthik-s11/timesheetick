@@ -42,15 +42,20 @@ def build_project_response(project: Project, db: Session = None, members_map: di
     if members_map is not None:
         members = members_map.get(project.id, [])
     elif db is not None:
-        raw = db.query(ProjectMember).filter(ProjectMember.project_id == project.id).all()
+        rows = (
+            db.query(ProjectMember, User)
+            .join(User, User.id == ProjectMember.user_id)
+            .filter(ProjectMember.project_id == project.id)
+            .all()
+        )
         members = [
             {
-                "user_id": m.user_id, 
-                "user_name": m.user.name if m.user else str(m.user_id),
-                "user_email": m.user.email if m.user else None,
-                "user_username": m.user.username if m.user else None,
+                "user_id": u.id,
+                "user_name": u.name,
+                "user_email": u.email,
+                "user_username": u.username,
                 "bill_rate": float(m.bill_rate) if m.bill_rate else None
-            } for m in raw
+            } for m, u in rows
         ]
     else:
         members = []
@@ -161,20 +166,24 @@ async def list_projects(
     total = query.count()
     projects = query.offset((page - 1) * size).limit(size).all()
 
-    members_map = {}
-    for p in projects:
-        # Get project members from ProjectMember junction table
-        raw_members = db.query(ProjectMember).filter(ProjectMember.project_id == p.id).all()
-        members_map[p.id] = [
-            {
-                "user_id": pd.user_id,
-                "user_name": pd.user.name if pd.user else str(pd.user_id),
-                "user_email": pd.user.email if pd.user else None,
-                "user_username": pd.user.username if pd.user else None,
-                "bill_rate": float(pd.bill_rate) if pd.bill_rate else None
-            }
-            for pd in raw_members
-        ]
+    # Build members map with an explicit JOIN to avoid lazy-load AttributeError
+    project_ids = [p.id for p in projects]
+    members_map = {pid: [] for pid in project_ids}
+    if project_ids:
+        member_rows = (
+            db.query(ProjectMember, User)
+            .join(User, User.id == ProjectMember.user_id)
+            .filter(ProjectMember.project_id.in_(project_ids))
+            .all()
+        )
+        for pm, u in member_rows:
+            members_map[pm.project_id].append({
+                "user_id": u.id,
+                "user_name": u.name,
+                "user_email": u.email,
+                "user_username": u.username,
+                "bill_rate": float(pm.bill_rate) if pm.bill_rate else None
+            })
     
     return {
         "status": "success",
@@ -340,7 +349,12 @@ async def update_project(
         project.reporting_area = request.reporting_area
     if request.description is not None:
         project.description = request.description
-    if request.icon is not None:
+    
+    # Allow setting icon to None/null explicitly
+    fields_set = getattr(request, "model_fields_set", getattr(request, "__fields_set__", None))
+    if fields_set is not None and "icon" in fields_set:
+        project.icon = request.icon
+    elif request.icon is not None:
         project.icon = request.icon
     
     db.commit()
