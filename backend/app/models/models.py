@@ -75,6 +75,8 @@ class Project(Base):
     status = Column(Boolean, nullable=False, default=True)
     manager_id = Column(BigInteger, ForeignKey("users.id"), nullable=True)
     reporting_area = Column(String(255), nullable=True)
+    description = Column(Text, nullable=True)
+    icon = Column(Text, nullable=True)  # Store as base64 or emoji
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     deleted_at = Column(DateTime, nullable=True) # For 30-day retention
 

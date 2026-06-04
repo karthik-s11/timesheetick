@@ -168,6 +168,24 @@ async def startup_event():
                     except Exception as exc:
                         print(f"deleted_at column (projects): {exc}")
 
+                if "description" not in project_columns:
+                    try:
+                        connection.execute(
+                            text("ALTER TABLE projects ADD COLUMN description TEXT")
+                        )
+                        print("Added description column to projects")
+                    except Exception as exc:
+                        print(f"description column (projects): {exc}")
+
+                if "icon" not in project_columns:
+                    try:
+                        connection.execute(
+                            text("ALTER TABLE projects ADD COLUMN icon TEXT")
+                        )
+                        print("Added icon column to projects")
+                    except Exception as exc:
+                        print(f"icon column (projects): {exc}")
+
                 try:
                     connection.execute(
                         text(
