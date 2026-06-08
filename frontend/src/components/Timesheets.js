@@ -6,12 +6,12 @@ import { ChevronLeft, ChevronRight, Plus, AlertCircle, X, Clock, CheckCircle2, U
 import { toLocalDateString, isDateEditable, getDaysInMonth } from '../utils/dateUtils';
 
 const SPECIAL_ACTIVITY_OPTIONS = [
-  { value: 'ADMIN_WORK', label: 'Admin Work (Internal overhead, timesheets, emails)' },
-  { value: 'BENCH', label: 'Bench (Available for deployment, between projects)' },
-  { value: 'HOLIDAY', label: 'Holiday / PTO (Time off, company holidays)' },
-  { value: 'IDLE_TIME', label: 'Idle Time (Technical blockers, waiting on client feedback)' },
-  { value: 'MEETING_TIME', label: 'Meeting Time (Syncs, standups, discussions)' },
-  { value: 'TRAINING_TIME', label: 'Training Time (Upskilling, compliance courses)' },
+  { value: 'ADMIN_WORK', label: 'Admin Work' },
+  { value: 'BENCH', label: 'Bench' },
+  { value: 'HOLIDAY', label: 'Holiday / PTO' },
+  { value: 'IDLE_TIME', label: 'Idle Time' },
+  { value: 'MEETING_TIME', label: 'Meeting Time' },
+  { value: 'TRAINING_TIME', label: 'Training Time' },
 ];
 
 const emptyFormData = {
@@ -243,11 +243,14 @@ const Timesheets = () => {
       return;
     }
 
+    const activityType = value.replace('activity:', '');
     setFormData(prev => ({
       ...prev,
       selection: value,
       project_id: '',
-      activity_type: value.replace('activity:', ''),
+      activity_type: activityType,
+      // Clear hours & notes when Holiday is selected — not required
+      ...(activityType === 'HOLIDAY' ? { hours: '', notes: '' } : {}),
     }));
   };
 
@@ -607,7 +610,7 @@ const Timesheets = () => {
                         min="0.5" 
                         max="24" 
                         className="form-input" 
-                        placeholder="0.0" 
+                        placeholder={formData.activity_type === 'HOLIDAY' ? 'N/A' : '0.0'}
                         value={formData.hours} 
                         onChange={e => setFormData(prev => ({ ...prev, hours: e.target.value }))} 
                         onKeyDown={(e) => {
@@ -615,27 +618,46 @@ const Timesheets = () => {
                             e.preventDefault();
                           }
                         }}
-                        disabled={isViewOnly}
-                        required 
+                        disabled={isViewOnly || formData.activity_type === 'HOLIDAY'}
+                        required={formData.activity_type !== 'HOLIDAY'}
+                        style={formData.activity_type === 'HOLIDAY' ? { background: '#f1f5f9', cursor: 'not-allowed', opacity: 0.6 } : {}}
                       />
                     </div>
                   </div>
+
+                  {formData.activity_type === 'HOLIDAY' && (
+                    <div style={{
+                      background: 'rgba(59, 130, 246, 0.06)',
+                      border: '1px solid rgba(59, 130, 246, 0.25)',
+                      borderRadius: '10px',
+                      padding: '10px 14px',
+                      fontSize: '13px',
+                      color: '#1d4ed8',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      marginBottom: '8px',
+                    }}>
+                      <span style={{ fontSize: '16px' }}>🏖️</span>
+                      <span>Holiday / PTO entries don't require hours or activity notes.</span>
+                    </div>
+                  )}
 
                   <div className="form-group">
                     <label className="form-label">Activity Notes</label>
                     <textarea
                       className="form-input"
-                      placeholder={editingEntry ? 'Describe your corrections...' : 'What did you work on today?'}
+                      placeholder={formData.activity_type === 'HOLIDAY' ? 'Not required for Holiday / PTO' : (editingEntry ? 'Describe your corrections...' : 'What did you work on today?')}
                       rows="3"
                       value={formData.notes}
                       onChange={e => setFormData(prev => ({ ...prev, notes: e.target.value }))}
-                      disabled={isViewOnly}
+                      disabled={isViewOnly || formData.activity_type === 'HOLIDAY'}
                       maxLength={1000}
-                      required
-                      style={{ resize: 'none' }}
+                      required={formData.activity_type !== 'HOLIDAY'}
+                      style={{ resize: 'none', ...(formData.activity_type === 'HOLIDAY' ? { background: '#f1f5f9', cursor: 'not-allowed', opacity: 0.6 } : {}) }}
                     />
                     <div className="flex justify-between" style={{ fontSize: '11px', marginTop: '4px', color: '#64748b' }}>
-                      <span>Required</span>
+                      <span>{formData.activity_type === 'HOLIDAY' ? 'Not required' : 'Required'}</span>
                       <span>{formData.notes.length}/1000 characters</span>
                     </div>
                   </div>

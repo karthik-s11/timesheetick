@@ -186,7 +186,7 @@ class ProjectMemberResponse(BaseModel):
 class TimeEntryBase(BaseModel):
     project_id: Optional[int] = None
     work_date: date
-    hours: Decimal
+    hours: Optional[Decimal] = None
     notes: Optional[str] = None
     activity_type: Optional[str] = None
     late_entry_reason: Optional[str] = None

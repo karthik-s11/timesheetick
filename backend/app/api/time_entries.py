@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, status, Query, BackgroundTasks, File, UploadFile
@@ -361,6 +362,24 @@ async def create_time_entry(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Provide either project_id or activity_type, not both"
         )
+    # Holiday/PTO must not include hours or notes
+    if normalized_activity_type == 'HOLIDAY':
+        if request.hours is not None and request.hours > 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Holiday / PTO entries must not include hours."
+            )
+        if request.notes and request.notes.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Holiday / PTO entries must not include activity notes."
+            )
+    # Hours required for everything else
+    if normalized_activity_type != 'HOLIDAY' and request.hours is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Hours are required for non-Holiday entries"
+        )
 
     if request.project_id:
         member = db.query(ProjectMember).filter(
@@ -396,13 +415,17 @@ async def create_time_entry(
     approved_by_id = current_user.id if is_admin_creation else None
     approval_date = datetime.utcnow() if is_admin_creation else None
 
+    # For Holiday/PTO: hours default to 0, notes not required
+    entry_hours = request.hours if request.hours is not None else (Decimal('0') if normalized_activity_type == 'HOLIDAY' else None)
+    entry_notes = request.notes or ('Holiday / PTO' if normalized_activity_type == 'HOLIDAY' else None)
+
     entry = TimeEntry(
         user_id=target_user_id,
         project_id=request.project_id,
         activity_type=normalized_activity_type,
         work_date=request.work_date,
-        hours=request.hours,
-        notes=request.notes,
+        hours=entry_hours,
+        notes=entry_notes,
         late_entry_reason=request.late_entry_reason,
         status=status_val,
         approved_by_id=approved_by_id,
