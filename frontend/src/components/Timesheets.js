@@ -10,6 +10,7 @@ const SPECIAL_ACTIVITY_OPTIONS = [
   { value: 'TRAINING_TIME', label: 'Training Time' },
   { value: 'MEETING_TIME', label: 'Meeting Time' },
   { value: 'ADMIN_WORK', label: 'Admin Work' },
+  { value: 'HOLIDAY', label: 'Holiday' },
 ];
 
 const emptyFormData = {

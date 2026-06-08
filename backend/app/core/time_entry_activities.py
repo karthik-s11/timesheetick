@@ -7,6 +7,7 @@ SPECIAL_ACTIVITY_LABELS = {
     "TRAINING_TIME": "Training Time",
     "MEETING_TIME": "Meeting Time",
     "ADMIN_WORK": "Admin Work",
+    "HOLIDAY": "Holiday",
 }
 
 
