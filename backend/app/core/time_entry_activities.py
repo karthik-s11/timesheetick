@@ -3,11 +3,12 @@ from typing import Optional
 from fastapi import HTTPException, status
 
 SPECIAL_ACTIVITY_LABELS = {
-    "IDLE_TIME": "Idle Time",
-    "TRAINING_TIME": "Training Time",
-    "MEETING_TIME": "Meeting Time",
-    "ADMIN_WORK": "Admin Work",
-    "HOLIDAY": "Holiday",
+    "ADMIN_WORK": "Admin Work (Internal overhead, timesheets, emails)",
+    "BENCH": "Bench (Available for deployment, between projects)",
+    "HOLIDAY": "Holiday / PTO (Time off, company holidays)",
+    "IDLE_TIME": "Idle Time (Technical blockers, waiting on client feedback)",
+    "MEETING_TIME": "Meeting Time (Syncs, standups, discussions)",
+    "TRAINING_TIME": "Training Time (Upskilling, compliance courses)",
 }
 
 

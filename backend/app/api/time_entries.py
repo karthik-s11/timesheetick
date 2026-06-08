@@ -1561,7 +1561,7 @@ async def import_time_entries(
     Optional columns: project_name, activity_type, notes
     
     date format: YYYY-MM-DD
-    activity_type values: IDLE_TIME, TRAINING_TIME, MEETING_TIME, ADMIN_WORK, HOLIDAY
+    activity_type values: ADMIN_WORK, BENCH, HOLIDAY, IDLE_TIME, MEETING_TIME, TRAINING_TIME
     """
     import csv
     import io
@@ -1660,7 +1660,7 @@ async def import_time_entries(
                         raise ValueError(f"You are not a member of project '{project_name_raw}'.")
                 project_id = project.id
             elif activity_raw:
-                valid_activities = {"IDLE_TIME", "TRAINING_TIME", "MEETING_TIME", "ADMIN_WORK", "HOLIDAY"}
+                valid_activities = set(SPECIAL_ACTIVITY_LABELS.keys())
                 activity_type = activity_raw.upper()
                 if activity_type not in valid_activities:
                     raise ValueError(

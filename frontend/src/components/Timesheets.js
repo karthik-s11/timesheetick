@@ -6,11 +6,12 @@ import { ChevronLeft, ChevronRight, Plus, AlertCircle, X, Clock, CheckCircle2, U
 import { toLocalDateString, isDateEditable, getDaysInMonth } from '../utils/dateUtils';
 
 const SPECIAL_ACTIVITY_OPTIONS = [
-  { value: 'IDLE_TIME', label: 'Idle Time' },
-  { value: 'TRAINING_TIME', label: 'Training Time' },
-  { value: 'MEETING_TIME', label: 'Meeting Time' },
-  { value: 'ADMIN_WORK', label: 'Admin Work' },
-  { value: 'HOLIDAY', label: 'Holiday' },
+  { value: 'ADMIN_WORK', label: 'Admin Work (Internal overhead, timesheets, emails)' },
+  { value: 'BENCH', label: 'Bench (Available for deployment, between projects)' },
+  { value: 'IDLE_TIME', label: 'Idle Time (Technical blockers, waiting on client feedback)' },
+  { value: 'MEETING_TIME', label: 'Meeting Time (Syncs, standups, discussions)' },
+  { value: 'TRAINING_TIME', label: 'Training Time (Upskilling, compliance courses)' },
+  // Holiday is intentionally excluded from UI but supported by backend for CSV import / data integrity
 ];
 
 const emptyFormData = {
