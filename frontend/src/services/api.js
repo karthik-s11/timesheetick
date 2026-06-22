@@ -51,6 +51,7 @@ export const authAPI = {
     const response = await api.post('/auth/login', { identifier, password });
     return response; 
   },
+  logout: () => api.post('/auth/logout'),
   register: (data) => api.post('/auth/register', data),
   verifyEmail: (token) => api.get(`/auth/verify-email?token=${token}`),
   resendVerification: (email) => api.post('/auth/resend-verification', null, { params: { email } }),

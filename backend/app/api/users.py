@@ -203,6 +203,7 @@ async def list_users(
         managers = db.query(User).filter(User.id.in_(manager_ids)).all()
         managers_map = {m.id: m.name for m in managers}
     
+    import math
     return {
         "status": "success",
         "statusCode": 200,
@@ -211,7 +212,8 @@ async def list_users(
             "users": [build_user_response(u, db, managers_map) for u in users],
             "total": total,
             "page": page,
-            "size": size
+            "size": size,
+            "total_pages": math.ceil(total / size) if size > 0 else 1
         },
         "errors": []
     }

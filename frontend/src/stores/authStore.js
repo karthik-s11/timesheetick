@@ -108,6 +108,9 @@ const useAuthStore = create((set, get) => ({
   },
 
   logout: () => {
+    // Fire-and-forget: blacklist the token server-side so it can't be reused
+    // even if the user just clears cookies/localStorage manually
+    try { authAPI.logout().catch(() => {}); } catch (_) {}
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     set({

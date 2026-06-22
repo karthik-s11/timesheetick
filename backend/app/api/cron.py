@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Header
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.core.database import get_db
-from app.models.models import User, Project, TimeEntry, Role, UserRole, Notification
+from app.models.models import User, Project, TimeEntry, Role, UserRole, Notification, TokenBlacklist
 from app.services.email_service import email_service
 from datetime import datetime, timedelta
 import os
@@ -138,6 +138,9 @@ async def run_data_cleanup(
     # 4. Purge old notifications (7-day rule)
     notification_purge_date = now - timedelta(days=7)
     purged_notifications = db.query(Notification).filter(Notification.created_at < notification_purge_date).delete()
+
+    # 5. Purge expired token blacklist rows — tokens past their expiry can't be used anyway
+    purged_tokens = db.query(TokenBlacklist).filter(TokenBlacklist.expires_at < now).delete()
     
     db.commit()
     
@@ -146,7 +149,8 @@ async def run_data_cleanup(
         "deleted_users": user_count,
         "deleted_projects": project_count,
         "purged_time_entries": purged_entries,
-        "purged_notifications": purged_notifications
+        "purged_notifications": purged_notifications,
+        "purged_blacklisted_tokens": purged_tokens
     }
 
 @router.post("/finalize-week")

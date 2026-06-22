@@ -76,6 +76,8 @@ async def get_report_summary(
     project_id: Optional[int] = None,
     user_id: Optional[int] = None,
     reporting_area: Optional[str] = None,
+    page: int = Query(1, ge=1),
+    size: int = Query(50, ge=1, le=200),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -175,7 +177,12 @@ async def get_report_summary(
     
     # Calculate totals
     total_hours = sum(float(p["total_hours"]) for p in result)
-    
+    total_records = len(result)
+
+    import math
+    start_idx = (page - 1) * size
+    paginated_result = result[start_idx: start_idx + size]
+
     return {
         "status": "success",
         "statusCode": 200,
@@ -184,8 +191,14 @@ async def get_report_summary(
             "start_date": start_date.isoformat(),
             "end_date": end_date.isoformat(),
             "total_hours": total_hours,
-            "total_projects": len(result),
-            "project_summary": result
+            "total_projects": total_records,
+            "project_summary": paginated_result
+        },
+        "pagination": {
+            "page": page,
+            "size": size,
+            "total_records": total_records,
+            "total_pages": math.ceil(total_records / size) if size > 0 else 1
         },
         "errors": []
     }
@@ -195,6 +208,8 @@ async def get_report_summary(
 async def get_daily_report(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
+    page: int = Query(1, ge=1),
+    size: int = Query(50, ge=1, le=200),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -285,6 +300,13 @@ async def get_daily_report(
             "approved_by_name": approver.name if approver else None
         })
     
+    daily_list = list(daily_summary.values())
+    total_records = len(daily_list)
+
+    import math
+    start_idx = (page - 1) * size
+    paginated_daily = daily_list[start_idx: start_idx + size]
+
     return {
         "status": "success",
         "statusCode": 200,
@@ -292,7 +314,13 @@ async def get_daily_report(
         "data": {
             "start_date": start_date.isoformat(),
             "end_date": end_date.isoformat(),
-            "daily_summary": list(daily_summary.values())
+            "daily_summary": paginated_daily
+        },
+        "pagination": {
+            "page": page,
+            "size": size,
+            "total_records": total_records,
+            "total_pages": math.ceil(total_records / size) if size > 0 else 1
         },
         "errors": []
     }
@@ -302,6 +330,8 @@ async def get_daily_report(
 async def get_report_by_area(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
+    page: int = Query(1, ge=1),
+    size: int = Query(50, ge=1, le=200),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -392,11 +422,24 @@ async def get_report_by_area(
             "projects": list(data["projects"].values())
         })
     
+    result_list = result
+    total_records = len(result_list)
+
+    import math
+    start_idx = (page - 1) * size
+    paginated_result = result_list[start_idx: start_idx + size]
+
     return {
         "status": "success",
         "statusCode": 200,
         "message": "Report by area generated successfully",
-        "data": result,
+        "data": paginated_result,
+        "pagination": {
+            "page": page,
+            "size": size,
+            "total_records": total_records,
+            "total_pages": math.ceil(total_records / size) if size > 0 else 1
+        },
         "errors": []
     }
 

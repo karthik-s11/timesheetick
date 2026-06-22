@@ -193,3 +193,21 @@ class EmailQueue(Base):
     error_message = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     sent_at = Column(DateTime, nullable=True)
+
+
+class TokenBlacklist(Base):
+    """
+    Stores invalidated JWT IDs (jti) so logged-out tokens cannot be reused.
+    Only the opaque jti claim is stored (not the raw token), so even if this
+    table were compromised it reveals nothing usable.
+    Expired rows are purged by the /cron/cleanup job.
+    """
+    __tablename__ = "token_blacklist"
+
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    jti = Column(String(64), nullable=False, unique=True, index=True)  # JWT ID claim only
+    expires_at = Column(DateTime, nullable=False)                       # Token's own expiry
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    def __repr__(self):
+        return f"<TokenBlacklist(jti='{self.jti}', expires_at={self.expires_at})>"

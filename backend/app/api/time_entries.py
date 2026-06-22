@@ -1391,6 +1391,8 @@ async def bulk_approve_filtered(
 async def get_pending_approvals(
     entry_status: str = Query("PENDING", alias="status"),
     search: Optional[str] = None,
+    page: int = Query(1, ge=1),
+    size: int = Query(50, ge=1, le=200),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -1440,7 +1442,9 @@ async def get_pending_approvals(
             TimeEntry.notes.ilike(search_f)
         ))
     
-    # Sort by date descending, cap at 500 to prevent unbounded queries
+    total_records = query.count()
+
+    # Sort by date descending with proper offset pagination
     entries = (
         query
         .options(
@@ -1450,7 +1454,8 @@ async def get_pending_approvals(
             joinedload(TimeEntry.comments).joinedload(TimeEntryComment.user)
         )
         .order_by(TimeEntry.work_date.desc(), TimeEntry.created_at.desc())
-        .limit(500)
+        .offset((page - 1) * size)
+        .limit(size)
         .all()
     )
 
@@ -1478,6 +1483,12 @@ async def get_pending_approvals(
         "statusCode": 200,
         "message": "Pending approvals retrieved successfully",
         "data": result,
+        "pagination": {
+            "page": page,
+            "size": size,
+            "total_records": total_records,
+            "total_pages": math.ceil(total_records / size) if size > 0 else 1
+        },
         "errors": []
     }
 

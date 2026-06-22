@@ -185,6 +185,7 @@ async def list_projects(
                 "bill_rate": float(pm.bill_rate) if pm.bill_rate else None
             })
     
+    import math
     return {
         "status": "success",
         "statusCode": 200,
@@ -199,7 +200,8 @@ async def list_projects(
             ],
             "total": total,
             "page": page,
-            "size": size
+            "size": size,
+            "total_pages": math.ceil(total / size) if size > 0 else 1
         },
         "errors": []
     }

@@ -4,9 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.core.security import hash_password, verify_password, create_access_token, decode_access_token
+from app.core.security import hash_password, verify_password, create_access_token, decode_access_token, get_token_jti_and_exp
 from app.core.config import settings
-from app.models.models import User, Role, UserRole
+from app.models.models import User, Role, UserRole, TokenBlacklist
 from app.schemas.schemas import (
     LoginRequest, RegisterRequest, LoginResponse, UserProfileResponse, 
     TokenResponse, APIResponse, FirstLoginOTPRequest
@@ -45,7 +45,17 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token"
         )
-    
+
+    # Reject tokens that have been explicitly invalidated via logout
+    jti = payload.get("jti")
+    if jti:
+        blacklisted = db.query(TokenBlacklist).filter(TokenBlacklist.jti == jti).first()
+        if blacklisted:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token has been revoked. Please log in again."
+            )
+
     user_id = payload.get("sub")
     if not user_id:
         raise HTTPException(
@@ -174,6 +184,34 @@ async def login(request: LoginRequest, background_tasks: BackgroundTasks, db: Se
             data=None,
             errors=[str(e)]
         )
+
+
+
+@router.post("/logout")
+async def logout(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    """
+    Invalidate the current JWT by storing its jti in the blacklist table.
+    The token cannot be used again even if it hasn't expired yet.
+    """
+    if not credentials:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+    token = credentials.credentials
+    result = get_token_jti_and_exp(token)
+    if result:
+        jti, expires_at = result
+        # Only insert if not already blacklisted (idempotent)
+        existing = db.query(TokenBlacklist).filter(TokenBlacklist.jti == jti).first()
+        if not existing:
+            db.add(TokenBlacklist(jti=jti, expires_at=expires_at))
+            # Also opportunistically purge any already-expired rows to keep the table small
+            db.query(TokenBlacklist).filter(TokenBlacklist.expires_at < datetime.utcnow()).delete()
+            db.commit()
+
+    return {"status": "success", "statusCode": 200, "message": "Logged out successfully", "data": None, "errors": []}
 
 
 import re
