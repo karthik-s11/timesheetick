@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import useAuthStore from '../stores/authStore';
 import useNotificationStore from '../stores/notificationStore';
@@ -36,6 +36,31 @@ const Layout = ({ children }) => {
         notificationsEnabled, setNotificationsEnabled 
     } = useAuthStore();
     const { notifications, unreadCount, fetchNotifications, markAsRead, markAllAsRead, clearAllNotifications } = useNotificationStore();
+
+    // Maintenance Mode State
+    const [isMaintenance, setIsMaintenance] = useState(false);
+    const [recovered, setRecovered] = useState(false); // brief "back online" flash
+
+    useEffect(() => {
+        const onMaintenance = () => {
+            setIsMaintenance(true);
+            setRecovered(false);
+        };
+        const onRecovered = () => {
+            setRecovered(true);
+            // Keep the overlay visible for 3 s with a "back online" message, then hide
+            setTimeout(() => {
+                setIsMaintenance(false);
+                setRecovered(false);
+            }, 3000);
+        };
+        window.addEventListener('app:maintenance', onMaintenance);
+        window.addEventListener('app:recovered', onRecovered);
+        return () => {
+            window.removeEventListener('app:maintenance', onMaintenance);
+            window.removeEventListener('app:recovered', onRecovered);
+        };
+    }, []);
 
     // UI State
     const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -134,6 +159,42 @@ const Layout = ({ children }) => {
 
     return(
         <div className={`app-wrapper ${theme}`}>
+
+            {/* ─── Maintenance / Under-Construction Overlay ─────────────────── */}
+            {isMaintenance && (
+                <div className="maintenance-overlay">
+                    <div className="maintenance-card">
+                        {recovered ? (
+                            <>
+                                <div className="maintenance-icon recovered">
+                                    <span style={{ fontSize: '40px' }}>✅</span>
+                                </div>
+                                <div className="maintenance-title" style={{ color: 'var(--success, #16a34a)' }}>We're back online!</div>
+                                <div className="maintenance-subtitle">The server has recovered. Resuming normally…</div>
+                            </>
+                        ) : (
+                            <>
+                                <div className="maintenance-icon">
+                                    <span style={{ fontSize: '40px' }}>🔧</span>
+                                    <div className="maintenance-pulse" />
+                                </div>
+                                <div className="maintenance-title">Under Maintenance</div>
+                                <div className="maintenance-subtitle">
+                                    We're applying an update to our servers.<br />
+                                    This usually takes less than a minute — hang tight!
+                                </div>
+                                <div className="maintenance-dots">
+                                    <span /><span /><span />
+                                </div>
+                                <div className="maintenance-status-row">
+                                    <span className="maintenance-status-dot" />
+                                    Checking server status every 15 seconds…
+                                </div>
+                            </>
+                        )}
+                    </div>
+                </div>
+            )}
             <nav className="top-navbar">
                 <div className="left-navbar">
                     <button className="mobile-menu-btn" onClick={() => setShowMobileSidebar(true)}>

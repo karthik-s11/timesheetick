@@ -9,11 +9,37 @@ SessionLocal = None
 
 try:
     if settings.DATABASE_URL:
+        # ── Connection arguments ──────────────────────────────────────────────
+        # TCP keepalives prevent Render (and most cloud networks) from silently
+        # dropping idle SSL connections, which causes the notorious
+        # "SSL connection has been closed unexpectedly" OperationalError.
+        #
+        #   keepalives_idle   = send first keepalive probe after 30 s of idle
+        #   keepalives_interval = re-probe every 10 s if no ack received
+        #   keepalives_count  = declare the connection dead after 5 missed probes
+        #   connect_timeout   = abort a new connection attempt after 10 s
+        _connect_args = {
+            "connect_timeout": 10,
+            "keepalives": 1,
+            "keepalives_idle": 30,
+            "keepalives_interval": 10,
+            "keepalives_count": 5,
+        }
+
         engine = create_engine(
-            settings.DATABASE_URL,
+            settings.DATABASE_URL.replace("postgres://", "postgresql://"),
+            # Validate connections before use — returns a dead connection to the
+            # pool immediately rather than handing it to application code.
             pool_pre_ping=True,
-            pool_recycle=3600,
-            echo=settings.ENVIRONMENT == "development"
+            # Recycle connections every 10 minutes (shorter than Render's idle
+            # timeout) so the pool never hands out a stale connection.
+            pool_recycle=600,
+            # Pool sizing for Render's free tier (1 CPU, limited DB connections)
+            pool_size=5,
+            max_overflow=2,
+            pool_timeout=30,
+            connect_args=_connect_args,
+            echo=settings.ENVIRONMENT == "development",
         )
         SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
         print("Database engine initialized")
@@ -34,6 +60,3 @@ def get_db():
         yield db
     finally:
         db.close()
-
-
-

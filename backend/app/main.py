@@ -94,176 +94,133 @@ app.include_router(support.router, prefix="/api/support", tags=["Support"])
 
 @app.on_event("startup")
 async def startup_event():
-    try:
-        print("Starting TimeTracker API...")
-        print(
-            f"Environment: "
-            f"{__import__('app.core.config', fromlist=['settings']).settings.ENVIRONMENT}"
-        )
+    """
+    Run schema migrations at startup.
 
-        if engine:
+    Render's free-tier Postgres can drop idle SSL connections during a cold
+    start.  We retry the whole block up to MAX_RETRIES times so that a
+    transient network hiccup never prevents the API from coming up.
+    Each ALTER TABLE runs in its own short-lived connection so that one
+    failure cannot roll back the others.
+    """
+    import asyncio
+    import time
+
+    MAX_RETRIES = 4
+    BASE_DELAY  = 2   # seconds (doubles each retry: 2, 4, 8)
+
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            print(f"Starting TimeTracker API... (attempt {attempt}/{MAX_RETRIES})")
+            print(
+                f"Environment: "
+                f"{__import__('app.core.config', fromlist=['settings']).settings.ENVIRONMENT}"
+            )
+
+            if not engine:
+                print("Skipping database initialization - engine not available")
+                break
+
+            # ── Helper: run one DDL statement, ignore if column already exists ──
+            def safe_alter(ddl: str, label: str):
+                try:
+                    with engine.begin() as conn:
+                        conn.execute(text(ddl))
+                    print(f"  ✓ {label}")
+                except Exception as exc:
+                    # Column already exists or other non-fatal error
+                    print(f"  · {label}: {exc}")
+
+            # ── Step 1: Create all ORM-mapped tables (idempotent) ─────────────
             Base.metadata.create_all(bind=engine)
             print("Database tables initialized")
 
             from sqlalchemy import inspect, text
 
-            with engine.begin() as connection:
-                inspector = inspect(engine)
-                user_columns = [col["name"] for col in inspector.get_columns("users")]
+            # ── Step 2: users table migrations ────────────────────────────────
+            with engine.connect() as conn:
+                user_columns = {col["name"] for col in inspect(engine).get_columns("users")}
 
-                if "password_reset_token" not in user_columns:
-                    try:
-                        connection.execute(
-                            text("ALTER TABLE users ADD COLUMN password_reset_token VARCHAR(255)")
-                        )
-                        print("Added password_reset_token column")
-                    except Exception as exc:
-                        print(f"password_reset_token column: {exc}")
+            safe_alter("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_token VARCHAR(255)",
+                       "password_reset_token column")
+            safe_alter("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_token_expires TIMESTAMP",
+                       "password_reset_token_expires column")
+            safe_alter("ALTER TABLE users ADD COLUMN IF NOT EXISTS username VARCHAR(100)",
+                       "username column")
+            safe_alter("ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP",
+                       "deleted_at column (users)")
+            safe_alter("ALTER TABLE users ADD COLUMN IF NOT EXISTS timezone VARCHAR(100) DEFAULT 'Asia/Kolkata'",
+                       "timezone column (users)")
 
-                if "password_reset_token_expires" not in user_columns:
-                    try:
-                        connection.execute(
-                            text(
-                                "ALTER TABLE users ADD COLUMN password_reset_token_expires TIMESTAMP"
-                            )
-                        )
-                        print("Added password_reset_token_expires column")
-                    except Exception as exc:
-                        print(f"password_reset_token_expires column: {exc}")
+            # ── Step 3: projects table migrations ─────────────────────────────
+            safe_alter("ALTER TABLE projects ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP",
+                       "deleted_at column (projects)")
+            safe_alter("ALTER TABLE projects ADD COLUMN IF NOT EXISTS description TEXT",
+                       "description column (projects)")
+            safe_alter("ALTER TABLE projects ADD COLUMN IF NOT EXISTS icon TEXT",
+                       "icon column (projects)")
 
-                if "username" not in user_columns:
-                    try:
-                        connection.execute(
-                            text("ALTER TABLE users ADD COLUMN username VARCHAR(100)")
-                        )
-                        print("Added username column")
-                    except Exception as exc:
-                        print(f"username column: {exc}")
+            # ── Step 4: username unique index ─────────────────────────────────
+            safe_alter("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username ON users (username)",
+                       "ix_users_username index")
 
-                if "deleted_at" not in user_columns:
-                    try:
-                        connection.execute(
-                            text("ALTER TABLE users ADD COLUMN deleted_at TIMESTAMP")
-                        )
-                        print("Added deleted_at column to users")
-                    except Exception as exc:
-                        print(f"deleted_at column (users): {exc}")
-
-                if "timezone" not in user_columns:
-                    try:
-                        connection.execute(
-                            text("ALTER TABLE users ADD COLUMN timezone VARCHAR(100) DEFAULT 'Asia/Kolkata'")
-                        )
-                        print("Added timezone column to users")
-                    except Exception as exc:
-                        print(f"timezone column (users): {exc}")
-
-                project_columns = [col["name"] for col in inspector.get_columns("projects")]
-                if "deleted_at" not in project_columns:
-                    try:
-                        connection.execute(
-                            text("ALTER TABLE projects ADD COLUMN deleted_at TIMESTAMP")
-                        )
-                        print("Added deleted_at column to projects")
-                    except Exception as exc:
-                        print(f"deleted_at column (projects): {exc}")
-
-                if "description" not in project_columns:
-                    try:
-                        connection.execute(
-                            text("ALTER TABLE projects ADD COLUMN description TEXT")
-                        )
-                        print("Added description column to projects")
-                    except Exception as exc:
-                        print(f"description column (projects): {exc}")
-
-                if "icon" not in project_columns:
-                    try:
-                        connection.execute(
-                            text("ALTER TABLE projects ADD COLUMN icon TEXT")
-                        )
-                        print("Added icon column to projects")
-                    except Exception as exc:
-                        print(f"icon column (projects): {exc}")
-
-                try:
-                    connection.execute(
-                        text(
-                            "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username "
-                            "ON users (username)"
-                        )
-                    )
-                    print("Ensured ix_users_username exists")
-                except Exception as exc:
-                    print(f"username index: {exc}")
-
-                try:
-                    existing_users = connection.execute(
-                        text(
-                            "SELECT id, email FROM users "
-                            "WHERE username IS NULL OR TRIM(username) = '' "
-                            "ORDER BY id"
-                        )
+            # ── Step 5: backfill usernames for existing users ─────────────────
+            try:
+                with engine.begin() as conn:
+                    existing_users = conn.execute(
+                        text("SELECT id, email FROM users WHERE username IS NULL OR TRIM(username) = '' ORDER BY id")
                     ).fetchall()
                     for user_id, email in existing_users:
                         generated_username = generate_default_username(email, user_id)
-                        connection.execute(
-                            text(
-                                "UPDATE users "
-                                "SET username = :username "
-                                "WHERE id = :user_id"
-                            ),
+                        conn.execute(
+                            text("UPDATE users SET username = :username WHERE id = :user_id"),
                             {"username": generated_username, "user_id": user_id},
                         )
                     if existing_users:
-                        print(f"Backfilled usernames for {len(existing_users)} users")
-                except Exception as exc:
-                    print(f"username backfill: {exc}")
+                        print(f"  ✓ Backfilled usernames for {len(existing_users)} users")
+            except Exception as exc:
+                print(f"  · username backfill: {exc}")
 
-                time_entry_columns = [
-                    col["name"] for col in inspector.get_columns("time_entries")
-                ]
+            # ── Step 6: time_entries table migrations ─────────────────────────
+            safe_alter("ALTER TABLE time_entries ADD COLUMN IF NOT EXISTS activity_type VARCHAR(50)",
+                       "activity_type column")
+            safe_alter("ALTER TABLE time_entries ADD COLUMN IF NOT EXISTS late_entry_reason TEXT",
+                       "late_entry_reason column")
 
-                if "activity_type" not in time_entry_columns:
-                    try:
-                        connection.execute(
-                            text("ALTER TABLE time_entries ADD COLUMN activity_type VARCHAR(50)")
-                        )
-                        print("Added activity_type column")
-                    except Exception as exc:
-                        print(f"activity_type column: {exc}")
+            # Make project_id nullable if it isn't already (uses IF EXISTS guard via exception)
+            try:
+                with engine.connect() as conn:
+                    cols = inspect(engine).get_columns("time_entries")
+                    project_id_col = next((c for c in cols if c["name"] == "project_id"), None)
 
-                if "late_entry_reason" not in time_entry_columns:
-                    try:
-                        connection.execute(
-                            text("ALTER TABLE time_entries ADD COLUMN late_entry_reason TEXT")
-                        )
-                        print("Added late_entry_reason column")
-                    except Exception as exc:
-                        print(f"late_entry_reason column: {exc}")
-
-                # Only run the alter column statement if the project_id column is currently NOT nullable
-                cols = inspector.get_columns("time_entries")
-                project_id_col = next((col for col in cols if col["name"] == "project_id"), None)
                 if project_id_col and not project_id_col.get("nullable", True):
-                    try:
-                        connection.execute(
-                            text("ALTER TABLE time_entries ALTER COLUMN project_id DROP NOT NULL")
-                        )
-                        print("Updated time_entries.project_id to allow null values")
-                    except Exception as exc:
-                        print(f"project_id nullable update: {exc}")
+                    safe_alter("ALTER TABLE time_entries ALTER COLUMN project_id DROP NOT NULL",
+                               "time_entries.project_id → nullable")
                 else:
-                    print("time_entries.project_id is already nullable or column not found (skipping ALTER)")
-        else:
-            print("Skipping database initialization - engine not available")
+                    print("  · time_entries.project_id is already nullable (skipping ALTER)")
+            except Exception as exc:
+                print(f"  · project_id nullable check: {exc}")
 
-        print("API startup completed successfully")
-    except Exception as exc:
-        print(f"Database initialization error during startup: {exc}")
-        import traceback
+            print("API startup completed successfully")
+            break  # ← success, exit retry loop
 
-        traceback.print_exc()
+        except Exception as exc:
+            print(f"Database initialization error during startup (attempt {attempt}): {exc}")
+            import traceback
+            traceback.print_exc()
+
+            if attempt < MAX_RETRIES:
+                delay = BASE_DELAY ** attempt   # 2, 4, 8 seconds
+                print(f"Retrying in {delay}s…")
+                # Dispose the pool so we get fresh connections on next attempt
+                try:
+                    engine.dispose()
+                except Exception:
+                    pass
+                time.sleep(delay)
+            else:
+                print("Max retries reached. API will start but some migrations may be incomplete.")
+
 
 
 @app.on_event("shutdown")

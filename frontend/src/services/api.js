@@ -12,6 +12,33 @@ const api = axios.create({
   timeout: 30000, // 30s timeout so requests don't hang forever
 });
 
+// ─── Maintenance Mode Detection ──────────────────────────────────────────────
+// Status codes that indicate the backend is down / deploying
+const MAINTENANCE_STATUSES = new Set([502, 503, 504]);
+let maintenanceActive = false;
+let recoveryInterval = null;
+
+const fireMaintenanceEvent = () => {
+  if (!maintenanceActive) {
+    maintenanceActive = true;
+    window.dispatchEvent(new CustomEvent('app:maintenance'));
+    // Poll the health endpoint every 15 s until the backend comes back
+    if (!recoveryInterval) {
+      recoveryInterval = setInterval(async () => {
+        try {
+          const res = await fetch(`${BACKEND_BASE}/health`, { method: 'GET', cache: 'no-store' });
+          if (res.ok) {
+            maintenanceActive = false;
+            clearInterval(recoveryInterval);
+            recoveryInterval = null;
+            window.dispatchEvent(new CustomEvent('app:recovered'));
+          }
+        } catch (_) { /* still down, keep polling */ }
+      }, 15000);
+    }
+  }
+};
+
 // Keep backend warm: ping /health every 10 minutes to prevent Render cold starts
 const pingBackend = () => {
   fetch(`${BACKEND_BASE}/health`, { method: 'GET', cache: 'no-store' }).catch(() => {});
@@ -35,7 +62,15 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    const status = error.response?.status;
+    const isNetworkError = !error.response && (error.code === 'ECONNABORTED' || error.message === 'Network Error');
+
+    // Trigger maintenance overlay for gateway errors or complete network failures
+    if (MAINTENANCE_STATUSES.has(status) || isNetworkError) {
+      fireMaintenanceEvent();
+    }
+
+    if (status === 401) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       window.location.href = '/';
