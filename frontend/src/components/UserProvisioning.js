@@ -46,27 +46,18 @@ const UserProvisioning = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
+  const [paginationInfo, setPaginationInfo] = useState({
+    page: 1,
+    size: 10,
+    total_records: 0,
+    total_pages: 1
+  });
   const [sortBy, setSortBy] = useState('name');
   const [sortDir, setSortDir] = useState('asc');
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [hoveredUserId, setHoveredUserId] = useState(null);
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
   const [formData, setFormData] = useState(EMPTY_FORM);
-
-  const observer = useRef();
-  const lastElementRef = useCallback((node) => {
-    if (loading) return;
-    if (observer.current) observer.current.disconnect();
-    observer.current = new IntersectionObserver((entries) => {
-      if (entries[0].isIntersecting && hasMore) {
-        const nextPage = page + 1;
-        setPage(nextPage);
-        fetchUsers(nextPage, debouncedSearch, sortBy, sortDir, false);
-      }
-    }, { rootMargin: '100px' });
-    if (node) observer.current.observe(node);
-  }, [loading, hasMore, page, debouncedSearch, sortBy, sortDir]);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchTerm), 500);
@@ -75,36 +66,37 @@ const UserProvisioning = () => {
 
   useEffect(() => {
     setPage(1);
-    setUsers([]);
-    fetchUsers(1, debouncedSearch, sortBy, sortDir, true);
   }, [debouncedSearch, sortBy, sortDir]);
+
+  useEffect(() => {
+    fetchUsers(page, debouncedSearch, sortBy, sortDir);
+  }, [page, debouncedSearch, sortBy, sortDir]);
 
   useEffect(() => {
     fetchManagers();
   }, []);
 
-  const fetchUsers = async (pageNum = page, search = debouncedSearch, sort = sortBy, dir = sortDir, reset = false) => {
-    if (pageNum === 1) setLoading(true);
+  const fetchUsers = async (pageNum = page, search = debouncedSearch, sort = sortBy, dir = sortDir) => {
+    setLoading(true);
     try {
       const response = await usersAPI.list({
         page: pageNum,
-        size: 50,
+        size: 10,
         search: search || undefined,
         sort_by: sort,
         sort_dir: dir,
       });
       const newUsers = response?.data?.data?.users || [];
+      setUsers(newUsers);
 
-      if (reset) {
-        setUsers(newUsers);
-      } else {
-        setUsers((prev) => {
-          const existingIds = new Set(prev.map((user) => user.id));
-          return [...prev, ...newUsers.filter((user) => !existingIds.has(user.id))];
+      if (response?.data?.data) {
+        setPaginationInfo({
+          page: response.data.data.page,
+          size: response.data.data.size,
+          total_records: response.data.data.total,
+          total_pages: response.data.data.total_pages
         });
       }
-
-      setHasMore(newUsers.length === 50);
     } catch (error) {
       console.error('Error fetching users:', error);
     } finally {
@@ -122,12 +114,95 @@ const UserProvisioning = () => {
     }
   };
 
-  const loadMore = () => {
-    if (!loading && hasMore) {
-      const nextPage = page + 1;
-      setPage(nextPage);
-      fetchUsers(nextPage, debouncedSearch, sortBy, sortDir, false);
+  const renderPagination = () => {
+    const { page: currPage, size: currSize, total_records, total_pages } = paginationInfo;
+    if (total_pages <= 1) return null;
+
+    const startRecord = (currPage - 1) * currSize + 1;
+    const endRecord = Math.min(currPage * currSize, total_records);
+
+    // Generate page numbers to display
+    const pageNumbers = [];
+    const maxVisiblePages = 5;
+    let startPage = Math.max(1, currPage - Math.floor(maxVisiblePages / 2));
+    let endPage = Math.min(total_pages, startPage + maxVisiblePages - 1);
+
+    if (endPage - startPage + 1 < maxVisiblePages) {
+      startPage = Math.max(1, endPage - maxVisiblePages + 1);
     }
+
+    for (let i = startPage; i <= endPage; i++) {
+      pageNumbers.push(i);
+    }
+
+    return (
+      <div className="premium-pagination">
+        <div className="premium-pagination-info">
+          Showing <span style={{ fontWeight: 600 }}>{startRecord}</span> to{' '}
+          <span style={{ fontWeight: 600 }}>{endRecord}</span> of{' '}
+          <span style={{ fontWeight: 600 }}>{total_records}</span> entries
+        </div>
+        <div className="premium-pagination-controls">
+          <button
+            className="premium-pagination-btn"
+            onClick={() => setPage(1)}
+            disabled={currPage === 1}
+            title="First Page"
+          >
+            &lt;&lt;
+          </button>
+          <button
+            className="premium-pagination-btn"
+            onClick={() => setPage(prev => Math.max(prev - 1, 1))}
+            disabled={currPage === 1}
+            title="Previous Page"
+          >
+            &lt;
+          </button>
+          
+          {startPage > 1 && (
+            <>
+              <button className="premium-pagination-btn" onClick={() => setPage(1)}>1</button>
+              {startPage > 2 && <span style={{ padding: '0 4px', color: 'var(--text-secondary)' }}>...</span>}
+            </>
+          )}
+
+          {pageNumbers.map(num => (
+            <button
+              key={num}
+              className={`premium-pagination-btn ${currPage === num ? 'active' : ''}`}
+              onClick={() => setPage(num)}
+            >
+              {num}
+            </button>
+          ))}
+
+          {endPage < total_pages && (
+            <>
+              {endPage < total_pages - 1 && <span style={{ padding: '0 4px', color: 'var(--text-secondary)' }}>...</span>}
+              <button className="premium-pagination-btn" onClick={() => setPage(total_pages)}>{total_pages}</button>
+            </>
+          )}
+
+          <button
+            className="premium-pagination-btn"
+            onClick={() => setPage(prev => Math.min(prev + 1, total_pages))}
+            disabled={currPage === total_pages}
+            title="Next Page"
+          >
+            &gt;
+          </button>
+          <button
+            className="premium-pagination-btn"
+            onClick={() => setPage(total_pages)}
+            disabled={currPage === total_pages}
+            title="Last Page"
+          >
+            &gt;&gt;
+          </button>
+        </div>
+      </div>
+    );
   };
 
   const resetForm = () => {
@@ -307,8 +382,11 @@ const UserProvisioning = () => {
       <div className="page-content">
         <div className="card" style={{ maxWidth: '100%', overflow: 'visible' }}>
           <div className="card-header">
-            <h3 className="card-title">All Users ({users.length})</h3>
+            <h3 className="card-title">All Users ({paginationInfo.total_records})</h3>
           </div>
+          
+          {renderPagination()}
+
           <div className="table-container" style={{ overflowX: 'auto', width: '100%' }}>
             <table className="table" style={{ width: '100%', minWidth: '900px' }}>
               <thead>
@@ -322,10 +400,9 @@ const UserProvisioning = () => {
                 </tr>
               </thead>
               <tbody>
-                {users.map((user, index) => {
-                  const isLast = index === users.length - 1;
+                {users.map((user) => {
                   return (
-                    <tr key={user.id} ref={isLast ? lastElementRef : null}>
+                    <tr key={user.id}>
                       <td>
                         <div className="flex items-center gap-3">
                           <div className="avatar">{user.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</div>
@@ -420,14 +497,9 @@ const UserProvisioning = () => {
                 })}
               </tbody>
             </table>
-            {hasMore && (
-              <div className="flex justify-center p-4">
-                <button className="btn btn-secondary" onClick={loadMore} disabled={loading}>
-                  {loading ? 'Loading...' : 'Load More Users'}
-                </button>
-              </div>
-            )}
           </div>
+
+          {renderPagination()}
         </div>
       </div>
 

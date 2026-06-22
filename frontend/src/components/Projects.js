@@ -13,7 +13,12 @@ const Projects = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
+  const [paginationInfo, setPaginationInfo] = useState({
+    page: 1,
+    size: 10,
+    total_records: 0,
+    total_pages: 1
+  });
   const [sortBy, setSortBy] = useState('name');
   const [sortDir, setSortDir] = useState('asc');
   const [showBulkModal, setShowBulkModal] = useState(false);
@@ -36,21 +41,6 @@ const Projects = () => {
   const memberSearchRef = useRef(null);
   const suggestionsRef = useRef(null);
 
-  // Observer for infinite scrolling
-  const observer = useRef();
-  const lastElementRef = useCallback(node => {
-      if (loading) return;
-      if (observer.current) observer.current.disconnect();
-      observer.current = new IntersectionObserver(entries => {
-          if (entries[0].isIntersecting && hasMore) {
-              const nextPage = page + 1;
-              setPage(nextPage);
-              fetchProjects(nextPage, debouncedSearch, sortBy, sortDir, false);
-          }
-      }, { rootMargin: '100px' });
-      if (node) observer.current.observe(node);
-  }, [loading, hasMore, page, debouncedSearch, sortBy, sortDir]);
-
   useEffect(() => {
     fetchInitialData();
   }, []);
@@ -61,12 +51,15 @@ const Projects = () => {
     return () => clearTimeout(timer);
   }, [searchTerm]);
 
-  // Fetch when dependencies change
+  // Reset page when sorting/search changes
   useEffect(() => {
     setPage(1);
-    setProjects([]);
-    fetchProjects(1, debouncedSearch, sortBy, sortDir, true);
   }, [debouncedSearch, sortBy, sortDir]);
+
+  // Fetch when page or other filters change
+  useEffect(() => {
+    fetchProjects(page, debouncedSearch, sortBy, sortDir);
+  }, [page, debouncedSearch, sortBy, sortDir]);
 
   const handleFileChange = async (e) => {
     const file = e.target.files[0];
