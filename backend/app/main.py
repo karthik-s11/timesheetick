@@ -242,13 +242,19 @@ async def startup_event():
                     except Exception as exc:
                         print(f"late_entry_reason column: {exc}")
 
-                try:
-                    connection.execute(
-                        text("ALTER TABLE time_entries ALTER COLUMN project_id DROP NOT NULL")
-                    )
-                    print("Updated time_entries.project_id to allow null values")
-                except Exception as exc:
-                    print(f"project_id nullable update: {exc}")
+                # Only run the alter column statement if the project_id column is currently NOT nullable
+                cols = inspector.get_columns("time_entries")
+                project_id_col = next((col for col in cols if col["name"] == "project_id"), None)
+                if project_id_col and not project_id_col.get("nullable", True):
+                    try:
+                        connection.execute(
+                            text("ALTER TABLE time_entries ALTER COLUMN project_id DROP NOT NULL")
+                        )
+                        print("Updated time_entries.project_id to allow null values")
+                    except Exception as exc:
+                        print(f"project_id nullable update: {exc}")
+                else:
+                    print("time_entries.project_id is already nullable or column not found (skipping ALTER)")
         else:
             print("Skipping database initialization - engine not available")
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { timeEntriesAPI } from '../services/api';
-import { Check, X, Eye, Filter, Search, CheckSquare, Trash2, MessageSquare } from 'lucide-react';
+import { Check, X, Eye, Filter, Search, CheckSquare, Trash2, MessageSquare, List, LayoutGrid } from 'lucide-react';
 
 const Approvals = () => {
   const [pendingEntries, setPendingEntries] = useState([]);
@@ -17,18 +17,39 @@ const Approvals = () => {
   const [newComment, setNewComment] = useState('');
   const [isBulkAction, setIsBulkAction] = useState(false);
 
+  // Pagination and View states
+  const [page, setPage] = useState(1);
+  const [size] = useState(10);
+  const [paginationInfo, setPaginationInfo] = useState({
+    page: 1,
+    size: 10,
+    total_records: 0,
+    total_pages: 1
+  });
+  const [viewMode, setViewMode] = useState('list'); // 'list' or 'block'
+  const [showDetailModal, setShowDetailModal] = useState(false);
+
   useEffect(() => { 
-    fetchPendingApprovals();
+    setPage(1);
   }, [filter, activeSearch]);
+
+  useEffect(() => {
+    fetchPendingApprovals();
+  }, [page, filter, activeSearch]);
 
   const fetchPendingApprovals = async () => {
     setLoading(true);
     try {
       const response = await timeEntriesAPI.getPendingApprovals({ 
         status: filter,
-        search: activeSearch
+        search: activeSearch,
+        page: page,
+        size: size
       });
       setPendingEntries(response.data.data || []);
+      if (response.data.pagination) {
+        setPaginationInfo(response.data.pagination);
+      }
       setSelectedIds([]); // Clear selection on refresh/filter change
     } catch (error) {
       console.error('Error fetching pending approvals:', error);
@@ -146,7 +167,195 @@ const Approvals = () => {
     }
   };
 
-  const getStatusBadge = (status) => `badge badge-${status.toLowerCase()}`;
+const getStatusBadge = (status) => `badge badge-${status.toLowerCase()}`;
+
+  const renderPagination = () => {
+    const { page: currPage, size: currSize, total_records, total_pages } = paginationInfo;
+    if (total_pages <= 1) return null;
+
+    const startRecord = (currPage - 1) * currSize + 1;
+    const endRecord = Math.min(currPage * currSize, total_records);
+
+    // Generate page numbers to display
+    const pageNumbers = [];
+    const maxVisiblePages = 5;
+    let startPage = Math.max(1, currPage - Math.floor(maxVisiblePages / 2));
+    let endPage = Math.min(total_pages, startPage + maxVisiblePages - 1);
+
+    if (endPage - startPage + 1 < maxVisiblePages) {
+      startPage = Math.max(1, endPage - maxVisiblePages + 1);
+    }
+
+    for (let i = startPage; i <= endPage; i++) {
+      pageNumbers.push(i);
+    }
+
+    return (
+      <div className="premium-pagination">
+        <div className="premium-pagination-info">
+          Showing <span style={{ fontWeight: 600 }}>{startRecord}</span> to{' '}
+          <span style={{ fontWeight: 600 }}>{endRecord}</span> of{' '}
+          <span style={{ fontWeight: 600 }}>{total_records}</span> entries
+        </div>
+        <div className="premium-pagination-controls">
+          <button
+            className="premium-pagination-btn"
+            onClick={() => setPage(1)}
+            disabled={currPage === 1}
+            title="First Page"
+          >
+            &lt;&lt;
+          </button>
+          <button
+            className="premium-pagination-btn"
+            onClick={() => setPage(prev => Math.max(prev - 1, 1))}
+            disabled={currPage === 1}
+            title="Previous Page"
+          >
+            &lt;
+          </button>
+          
+          {startPage > 1 && (
+            <>
+              <button className="premium-pagination-btn" onClick={() => setPage(1)}>1</button>
+              {startPage > 2 && <span style={{ padding: '0 4px', color: 'var(--text-secondary)' }}>...</span>}
+            </>
+          )}
+
+          {pageNumbers.map(num => (
+            <button
+              key={num}
+              className={`premium-pagination-btn ${currPage === num ? 'active' : ''}`}
+              onClick={() => setPage(num)}
+            >
+              {num}
+            </button>
+          ))}
+
+          {endPage < total_pages && (
+            <>
+              {endPage < total_pages - 1 && <span style={{ padding: '0 4px', color: 'var(--text-secondary)' }}>...</span>}
+              <button className="premium-pagination-btn" onClick={() => setPage(total_pages)}>{total_pages}</button>
+            </>
+          )}
+
+          <button
+            className="premium-pagination-btn"
+            onClick={() => setPage(prev => Math.min(prev + 1, total_pages))}
+            disabled={currPage === total_pages}
+            title="Next Page"
+          >
+            &gt;
+          </button>
+          <button
+            className="premium-pagination-btn"
+            onClick={() => setPage(total_pages)}
+            disabled={currPage === total_pages}
+            title="Last Page"
+          >
+            &gt;&gt;
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const renderBlockView = () => {
+    return (
+      <div className="block-grid">
+        {pendingEntries.map((entry) => {
+          const isSelected = selectedIds.includes(entry.id);
+          return (
+            <div key={entry.id} className={`block-card ${isSelected ? 'row-selected' : ''}`} style={{ borderLeft: isSelected ? '4px solid var(--primary)' : '' }}>
+              <div className="block-card-header">
+                <div className="flex items-center gap-2">
+                  <input 
+                    type="checkbox" 
+                    checked={isSelected} 
+                    onChange={() => toggleSelectEntry(entry.id)}
+                    disabled={entry.status !== 'PENDING'}
+                    style={{ cursor: 'pointer' }}
+                  />
+                  <div className="avatar avatar-sm">
+                    {entry.user_name.split(' ').map(n => n[0]).join('')}
+                  </div>
+                  <div>
+                    <div className="block-card-title">{entry.user_name}</div>
+                    <div className="block-card-subtitle">{entry.work_date}</div>
+                  </div>
+                </div>
+                <div>
+                  <span className={getStatusBadge(entry.status)}>{entry.status}</span>
+                </div>
+              </div>
+              <div className="block-card-body">
+                <div className="block-card-field">
+                  <span className="block-card-label">Project:</span>
+                  <span className="block-card-value">{entry.project_name}</span>
+                </div>
+                {entry.activity_type && (
+                  <div className="block-card-field">
+                    <span className="block-card-label">Activity:</span>
+                    <span className="block-card-value" style={{ textTransform: 'capitalize' }}>
+                      {entry.activity_type.replace('_', ' ')}
+                    </span>
+                  </div>
+                )}
+                <div className="block-card-field">
+                  <span className="block-card-label">Hours:</span>
+                  <span className="block-card-value" style={{ fontSize: '15px', color: 'var(--primary)', fontWeight: 'bold' }}>
+                    {entry.hours}h
+                  </span>
+                </div>
+                <div 
+                  className="block-card-notes"
+                  onClick={() => {
+                    setSelectedEntry(entry);
+                    setShowDetailModal(true);
+                  }}
+                  title="Click to view full details"
+                >
+                  {entry.notes || <span className="italic text-slate-300">No notes provided</span>}
+                </div>
+              </div>
+              <div className="block-card-footer">
+                {entry.status === 'PENDING' && (
+                  <div className="flex gap-2">
+                    {entry.can_approve !== false && (
+                      <>
+                        <button
+                          className="btn btn-sm btn-success"
+                          onClick={() => handleApprove(entry.id)}
+                          title="Approve"
+                        >
+                          <Check size={16} /> Approve
+                        </button>
+                        <button
+                          className="btn btn-sm btn-danger"
+                          onClick={() => { setSelectedEntry(entry); setShowRejectModal(true); }}
+                          title="Reject"
+                        >
+                          <X size={16} /> Reject
+                        </button>
+                      </>
+                    )}
+                    <button
+                      className="btn btn-sm btn-secondary"
+                      style={{ background: '#cbd5e1', color: '#334155' }}
+                      onClick={() => { setSelectedEntry(entry); setShowCommentsModal(true); }}
+                      title="Comments"
+                    >
+                      <MessageSquare size={16} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
   if (loading) {
     return (
@@ -163,7 +372,7 @@ const Approvals = () => {
           <h2>Approvals</h2>
           <p>Review and approve time entries</p>
         </div>
-        <div className="header-actions" style={{ gap: '12px' }}>
+        <div className="header-actions" style={{ gap: '12px', alignItems: 'center' }}>
           <div className="search-box">
              <Search size={18} className="search-icon" />
              <input
@@ -173,10 +382,10 @@ const Approvals = () => {
                value={searchQuery}
                onChange={(e) => setSearchQuery(e.target.value)}
                onKeyDown={handleSearchKeyPress}
-               style={{ paddingLeft: '40px', width: '300px', marginBottom: 0 }}
+               style={{ paddingLeft: '40px', width: '250px', marginBottom: 0 }}
              />
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2" style={{ alignItems: 'center' }}>
             {selectedIds.length > 0 && (
               <button 
                 className="btn btn-success" 
@@ -203,7 +412,7 @@ const Approvals = () => {
                 disabled={isBulkApproving}
                 style={{ background: '#f1f5f9', color: '#0d9488', border: '1px solid #0d9488' }}
               >
-                Approve All Results
+                Approve All
               </button>
             )}
             <select
@@ -217,6 +426,23 @@ const Approvals = () => {
               <option value="REJECTED">Rejected</option>
               <option value="ALL">All</option>
             </select>
+            
+            <div className="view-toggle-container">
+              <button 
+                className={`view-toggle-btn ${viewMode === 'list' ? 'active' : ''}`}
+                onClick={() => setViewMode('list')}
+                title="List View"
+              >
+                <List size={16} />
+              </button>
+              <button 
+                className={`view-toggle-btn ${viewMode === 'block' ? 'active' : ''}`}
+                onClick={() => setViewMode('block')}
+                title="Block/Grid View"
+              >
+                <LayoutGrid size={16} />
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -234,93 +460,110 @@ const Approvals = () => {
           </div>
         ) : (
           <div className="card">
-            <div className="card-header">
+            <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 className="card-title">
-                {filter === 'PENDING' ? 'Pending Approvals' : 'Approvals History'} ({pendingEntries.length})
+                {filter === 'PENDING' ? 'Pending Approvals' : 'Approvals History'} ({paginationInfo.total_records})
               </h3>
             </div>
-            <div className="table-container">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th style={{ width: '40px' }}>
-                      <input 
-                        type="checkbox" 
-                        checked={selectedIds.length === pendingEntries.length && pendingEntries.length > 0} 
-                        onChange={toggleSelectAll}
-                        disabled={filter !== 'PENDING' && filter !== 'ALL'}
-                      />
-                    </th>
-                    <th>Employee</th>
-                    <th>Project</th>
-                    <th>Date</th>
-                    <th>Hours</th>
-                    <th>Notes</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pendingEntries.map((entry) => (
-                    <tr key={entry.id} className={selectedIds.includes(entry.id) ? 'row-selected' : ''}>
-                      <td>
+            
+            {renderPagination()}
+
+            {viewMode === 'list' ? (
+              <div className="table-container">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '40px' }}>
                         <input 
                           type="checkbox" 
-                          checked={selectedIds.includes(entry.id)} 
-                          onChange={() => toggleSelectEntry(entry.id)}
-                          disabled={entry.status !== 'PENDING'}
+                          checked={selectedIds.length === pendingEntries.length && pendingEntries.length > 0} 
+                          onChange={toggleSelectAll}
+                          disabled={filter !== 'PENDING' && filter !== 'ALL'}
                         />
-                      </td>
-                      <td>
-                        <div className="flex items-center gap-2">
-                          <div className="avatar avatar-sm">
-                            {entry.user_name.split(' ').map(n => n[0]).join('')}
-                          </div>
-                          <span>{entry.user_name}</span>
-                        </div>
-                      </td>
-                      <td>{entry.project_name}</td>
-                      <td>{entry.work_date}</td>
-                      <td>{entry.hours}h</td>
-                      <td>{entry.notes || '-'}</td>
-                      <td>
-                        {entry.status === 'PENDING' ? (
-                          <div className="flex gap-2">
-                            {entry.can_approve !== false && (
-                              <>
-                                <button
-                                  className="btn btn-sm btn-success"
-                                  onClick={() => handleApprove(entry.id)}
-                                  title="Approve"
-                                >
-                                  <Check size={16} />
-                                </button>
-                                <button
-                                  className="btn btn-sm btn-danger"
-                                  onClick={() => { setSelectedEntry(entry); setShowRejectModal(true); }}
-                                  title="Reject"
-                                >
-                                  <X size={16} />
-                                </button>
-                              </>
-                            )}
-                            <button
-                              className="btn btn-sm btn-secondary"
-                              style={{ background: '#cbd5e1', color: '#334155' }}
-                              onClick={() => { setSelectedEntry(entry); setShowCommentsModal(true); }}
-                              title="Comments"
-                            >
-                              <MessageSquare size={16} />
-                            </button>
-                          </div>
-                        ) : (
-                          <span className={getStatusBadge(entry.status)}>{entry.status}</span>
-                        )}
-                      </td>
+                      </th>
+                      <th>Employee</th>
+                      <th>Project</th>
+                      <th>Date</th>
+                      <th>Hours</th>
+                      <th>Notes</th>
+                      <th>Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {pendingEntries.map((entry) => (
+                      <tr key={entry.id} className={selectedIds.includes(entry.id) ? 'row-selected' : ''}>
+                        <td>
+                          <input 
+                            type="checkbox" 
+                            checked={selectedIds.includes(entry.id)} 
+                            onChange={() => toggleSelectEntry(entry.id)}
+                            disabled={entry.status !== 'PENDING'}
+                          />
+                        </td>
+                        <td>
+                          <div className="flex items-center gap-2">
+                            <div className="avatar avatar-sm">
+                              {entry.user_name.split(' ').map(n => n[0]).join('')}
+                            </div>
+                            <span>{entry.user_name}</span>
+                          </div>
+                        </td>
+                        <td>{entry.project_name}</td>
+                        <td>{entry.work_date}</td>
+                        <td>{entry.hours}h</td>
+                        <td 
+                          onClick={() => { setSelectedEntry(entry); setShowDetailModal(true); }}
+                          style={{ cursor: 'pointer', maxWidth: '250px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                          title="Click to view details"
+                        >
+                          {entry.notes || <span className="text-slate-300 italic">-</span>}
+                        </td>
+                        <td>
+                          {entry.status === 'PENDING' ? (
+                            <div className="flex gap-2">
+                              {entry.can_approve !== false && (
+                                <>
+                                  <button
+                                    className="btn btn-sm btn-success"
+                                    onClick={() => handleApprove(entry.id)}
+                                    title="Approve"
+                                  >
+                                    <Check size={16} />
+                                  </button>
+                                  <button
+                                    className="btn btn-sm btn-danger"
+                                    onClick={() => { setSelectedEntry(entry); setShowRejectModal(true); }}
+                                    title="Reject"
+                                  >
+                                    <X size={16} />
+                                  </button>
+                                </>
+                              )}
+                              <button
+                                className="btn btn-sm btn-secondary"
+                                style={{ background: '#cbd5e1', color: '#334155' }}
+                                onClick={() => { setSelectedEntry(entry); setShowCommentsModal(true); }}
+                                title="Comments"
+                              >
+                                <MessageSquare size={16} />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className={getStatusBadge(entry.status)}>{entry.status}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div style={{ padding: '0 24px 24px' }}>
+                {renderBlockView()}
+              </div>
+            )}
+
+            {renderPagination()}
           </div>
         )}
 
@@ -455,6 +698,76 @@ const Approvals = () => {
               >
                 Post Comment
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Detailed Entry Modal */}
+      {showDetailModal && selectedEntry && (
+        <div className="detail-modal-overlay" onClick={() => setShowDetailModal(false)}>
+          <div className="detail-modal-card" onClick={e => e.stopPropagation()}>
+            <div className="detail-modal-header">
+              <div className="detail-modal-title">Time Entry Details</div>
+              <button className="btn-icon" onClick={() => setShowDetailModal(false)}>
+                <X size={20} />
+              </button>
+            </div>
+            <div className="detail-modal-body">
+              <div className="detail-modal-field">
+                <div className="detail-modal-label">Employee</div>
+                <div className="detail-modal-value font-semibold">{selectedEntry.user_name}</div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                <div className="detail-modal-field">
+                  <div className="detail-modal-label">Date</div>
+                  <div className="detail-modal-value">{selectedEntry.work_date}</div>
+                </div>
+                <div className="detail-modal-field">
+                  <div className="detail-modal-label">Hours</div>
+                  <div className="detail-modal-value font-bold text-teal-600" style={{ fontSize: '16px' }}>{selectedEntry.hours}h</div>
+                </div>
+              </div>
+              <div className="detail-modal-field">
+                <div className="detail-modal-label">Project</div>
+                <div className="detail-modal-value font-semibold">{selectedEntry.project_name}</div>
+              </div>
+              {selectedEntry.activity_type && (
+                <div className="detail-modal-field">
+                  <div className="detail-modal-label">Activity Type</div>
+                  <div className="detail-modal-value" style={{ textTransform: 'capitalize' }}>
+                    {selectedEntry.activity_type.replace('_', ' ')}
+                  </div>
+                </div>
+              )}
+              <div className="detail-modal-field">
+                <div className="detail-modal-label">Status</div>
+                <div className="detail-modal-value">
+                  <span className={getStatusBadge(selectedEntry.status)}>{selectedEntry.status}</span>
+                  {selectedEntry.approved_by_name && (
+                    <span className="text-xs text-slate-500 italic ml-2">
+                      by {selectedEntry.approved_by_name}
+                    </span>
+                  )}
+                </div>
+              </div>
+              {selectedEntry.status === 'REJECTED' && selectedEntry.rejection_reason && (
+                <div className="detail-modal-field">
+                  <div className="detail-modal-label" style={{ color: 'var(--error)' }}>Rejection Reason</div>
+                  <div className="detail-modal-value" style={{ padding: '8px', background: 'rgba(239, 68, 68, 0.05)', borderRadius: '6px', borderLeft: '3px solid var(--error)' }}>
+                    {selectedEntry.rejection_reason}
+                  </div>
+                </div>
+              )}
+              <div className="detail-modal-field">
+                <div className="detail-modal-label">Notes</div>
+                <div className="detail-modal-notes">
+                  {selectedEntry.notes || <span className="italic text-slate-400">No notes provided</span>}
+                </div>
+              </div>
+            </div>
+            <div className="detail-modal-footer">
+              <button className="btn btn-secondary" onClick={() => setShowDetailModal(false)}>Close</button>
             </div>
           </div>
         </div>
