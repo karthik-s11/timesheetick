@@ -500,15 +500,6 @@ async def create_time_entry(
                     notes=entry.notes,
                     work_date=entry.work_date
                 )
-                background_tasks.add_task(
-                    email_service.send_timesheet_submission_receipt,
-                    employee_email=reporting_manager.email,
-                    employee_name=reporting_manager.name,
-                    project_name=proj_name_label,
-                    total_hours=float(entry.hours),
-                    notes=f"(FYI: Submitted by {emp_name}) " + (entry.notes or ""),
-                    work_date=entry.work_date
-                )
             except Exception as e:
                 print(f"Failed to send FYI email to reporting manager: {e}")
 
