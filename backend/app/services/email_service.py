@@ -185,7 +185,7 @@ class EmailService:
         """
         return await self.send_email(to_email=email, subject="Security Alert: Password Changed - Tickmarks", html_content=html_content)
 
-    async def send_timesheet_submission_notification(self, manager_email: str, manager_name: str, employee_name: str, project_name: str, total_hours: float, entry_id: Optional[int] = None, notes: Optional[str] = None, manager_id: Optional[int] = None, work_date: Optional[dt_module.date] = None, emp_timezone: str = "Asia/Kolkata") -> bool:
+    async def send_timesheet_submission_notification(self, manager_email: str, manager_name: str, employee_name: str, project_name: str, total_hours: float, entry_id: Optional[int] = None, notes: Optional[str] = None, manager_id: Optional[int] = None, work_date: Optional[dt_module.date] = None, emp_timezone: str = "Asia/Kolkata", is_activity: bool = False) -> bool:
         """Alert the project manager when a timesheet is submitted with quick action links."""
         magic_links_html = ""
         if entry_id and manager_id:
@@ -221,7 +221,7 @@ class EmailService:
                 
                 <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
                     <p style="margin: 5px 0; color: #64748b;"><strong>Employee:</strong> {employee_name}</p>
-                    <p style="margin: 5px 0; color: #64748b;"><strong>Project:</strong> {project_name}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>{'Activity Type' if is_activity else 'Project'}:</strong> {project_name}</p>
                     <p style="margin: 5px 0; color: #64748b;"><strong>Total Hours:</strong> {total_hours}h</p>
                     {f'<p style="margin: 5px 0; color: #64748b;"><strong>Notes:</strong> {notes}</p>' if notes else ''}
                 </div>

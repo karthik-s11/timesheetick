@@ -17,7 +17,7 @@ import {
 
 const Reports = () => {
   const navigate = useNavigate();
-  const { isAdmin, isManager } = useAuthStore();
+  const { user, isAdmin, isManager } = useAuthStore();
   const [reportData, setReportData] = useState(null);
   const [areaData, setAreaData] = useState([]);
   const [teamEntries, setTeamEntries] = useState([]); // Initialized as empty array to prevent .map crashes
@@ -50,12 +50,22 @@ const Reports = () => {
     total_pages: 1
   });
 
+  const [myEntries, setMyEntries] = useState([]);
+  const [myPage, setMyPage] = useState(1);
+  const [myPagination, setMyPagination] = useState({
+    page: 1,
+    size: 10,
+    total_records: 0,
+    total_pages: 1
+  });
+
   const [employeePage, setEmployeePage] = useState(1);
   const employeePageSize = 10;
 
   // View modes
   const [summaryViewMode, setSummaryViewMode] = useState('list'); // 'list' or 'block'
   const [teamViewMode, setTeamViewMode] = useState('list'); // 'list' or 'block'
+  const [myViewMode, setMyViewMode] = useState('list');
 
   // Detailed modal
   const [showDetailModal, setShowDetailModal] = useState(false);
@@ -65,6 +75,7 @@ const Reports = () => {
   useEffect(() => {
     setSummaryPage(1);
     setTeamPage(1);
+    setMyPage(1);
     setEmployeePage(1);
   }, [dateRange, activeTab]);
 
@@ -117,6 +128,35 @@ const Reports = () => {
     }
   };
 
+  const fetchMyReport = async () => {
+    if (!user?.id) return;
+    setLoading(true);
+    try {
+      const res = await reportsAPI.getDaily({ ...dateRange, user_id: user.id, page: myPage, size: 10 });
+      if (res?.data) {
+        let allEntries = [];
+        const dailySummary = res.data.data?.daily_summary || [];
+        dailySummary.forEach(day => {
+          if (day.entries) {
+            const entriesWithDate = day.entries.map(e => ({ ...e, work_date: day.date }));
+            allEntries = [...allEntries, ...entriesWithDate];
+          }
+        });
+        
+        allEntries.sort((a, b) => b.id - a.id);
+        setMyEntries(allEntries);
+        if (res.data.pagination) {
+          setMyPagination(res.data.pagination);
+        }
+      }
+    } catch (error) {
+      console.error('Error fetching my detailed report:', error);
+      setMyEntries([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const fetchEmployeesReport = async () => {
     setLoading(true);
     try {
@@ -155,10 +195,12 @@ const Reports = () => {
       fetchSummaryReport();
     } else if (activeTab === 'team') {
       fetchTeamReport();
+    } else if (activeTab === 'my-activity') {
+      fetchMyReport();
     } else if (activeTab === 'employees') {
       fetchEmployeesReport();
     }
-  }, [activeTab, dateRange, summaryPage, teamPage]);
+  }, [activeTab, dateRange, summaryPage, teamPage, myPage]);
 
   const renderReportsPagination = (currentPage, totalPages, totalRecords, size, onPageChange) => {
     if (totalPages <= 1) return null;
@@ -294,90 +336,272 @@ const Reports = () => {
     );
   };
 
-  const renderTeamBlockView = () => {
-    const sortedEntries = [...teamEntries].sort((a, b) => {
-      if (teamSort === 'alphabetical') {
-        const nameA = a.user_name || '';
-        const nameB = b.user_name || '';
-        return nameA.localeCompare(nameB);
-      }
-      if (teamSort === 'hours') {
-        return b.hours - a.hours;
-      }
-      return b.id - a.id;
-    });
+  const renderDetailedReportSection = (
+    entries, 
+    page, 
+    pagination, 
+    setPage, 
+    viewMode, 
+    setViewMode, 
+    isTeamReport
+  ) => {
+    const renderBlock = () => {
+      const sortedEntries = [...entries].sort((a, b) => {
+        if (teamSort === 'alphabetical') {
+          const nameA = a.user_name || '';
+          const nameB = b.user_name || '';
+          return nameA.localeCompare(nameB);
+        }
+        if (teamSort === 'hours') {
+          return b.hours - a.hours;
+        }
+        return b.id - a.id;
+      });
 
-    return (
-      <div className="block-grid">
-        {sortedEntries.map((entry) => (
-          <div key={entry.id} className="block-card">
-            <div className="block-card-header">
-              <div>
-                {(isAdmin() || isManager()) && (
-                  <div className="block-card-title">{entry.user_name}</div>
-                )}
-                <div className="block-card-subtitle">
-                  {new Date(entry.work_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+      return (
+        <div className="block-grid">
+          {sortedEntries.map((entry) => (
+            <div key={entry.id} className="block-card">
+              <div className="block-card-header">
+                <div>
+                  {isTeamReport && (isAdmin() || isManager()) && (
+                    <div className="block-card-title">{entry.user_name}</div>
+                  )}
+                  <div className="block-card-subtitle">
+                    {new Date(entry.work_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                  </div>
+                </div>
+                <div>
+                  <span className={`status-label ${entry.status.toLowerCase()}`}>{entry.status}</span>
                 </div>
               </div>
-              <div>
-                <span className={`status-label ${entry.status.toLowerCase()}`}>{entry.status}</span>
-              </div>
-            </div>
-            <div className="block-card-body">
-              <div className="block-card-field">
-                <span className="block-card-label">Project:</span>
-                <span className="block-card-value">{entry.project_name}</span>
-              </div>
-              {entry.activity_type && (
+              <div className="block-card-body">
                 <div className="block-card-field">
-                  <span className="block-card-label">Activity:</span>
-                  <span className="block-card-value" style={{ textTransform: 'capitalize' }}>
-                    {entry.activity_type.replace('_', ' ')}
+                  <span className="block-card-label">Project:</span>
+                  <span className="block-card-value">{entry.project_name}</span>
+                </div>
+                {entry.activity_type && (
+                  <div className="block-card-field">
+                    <span className="block-card-label">Activity:</span>
+                    <span className="block-card-value" style={{ textTransform: 'capitalize' }}>
+                      {entry.activity_type.replace('_', ' ')}
+                    </span>
+                  </div>
+                )}
+                <div className="block-card-field">
+                  <span className="block-card-label">Hours:</span>
+                  <span className="block-card-value font-bold text-teal-600" style={{ fontSize: '15px' }}>
+                    {parseFloat(entry.hours).toFixed(1)}h
                   </span>
                 </div>
-              )}
-              <div className="block-card-field">
-                <span className="block-card-label">Hours:</span>
-                <span className="block-card-value font-bold text-teal-600" style={{ fontSize: '15px' }}>
-                  {parseFloat(entry.hours).toFixed(1)}h
-                </span>
-              </div>
-              {entry.approved_by_name && (
-                <div className="block-card-field">
-                  <span className="block-card-label">Approved By:</span>
-                  <span className="block-card-value italic" style={{ fontSize: '12px' }}>{entry.approved_by_name}</span>
-                </div>
-              )}
-              <div 
-                className="block-card-notes"
-                onClick={() => {
-                  setSelectedEntry(entry);
-                  setShowDetailModal(true);
-                }}
-                title="Click to view full notes"
-              >
-                {entry.notes || <span className="italic text-slate-300">No notes provided</span>}
-              </div>
-              {entry.status === 'REJECTED' && entry.rejection_reason && (
-                <div style={{ marginTop: '8px', padding: '8px', background: 'rgba(239, 68, 68, 0.05)', borderRadius: '6px', borderLeft: '3px solid var(--error)' }}>
-                  <div className="text-[10px] text-red-600 font-bold uppercase">Rejection Reason:</div>
-                  <div className="text-xs text-red-800">{entry.rejection_reason}</div>
-                </div>
-              )}
-            </div>
-            <div className="block-card-footer">
-              {entry.status === 'REJECTED' && entry.user_id === useAuthStore.getState().user?.id && (
-                <button 
-                  className="btn btn-sm btn-primary"
-                  onClick={() => navigate(`/timesheets?date=${entry.work_date}`)}
+                {entry.approved_by_name && (
+                  <div className="block-card-field">
+                    <span className="block-card-label">Approved By:</span>
+                    <span className="block-card-value italic" style={{ fontSize: '12px' }}>{entry.approved_by_name}</span>
+                  </div>
+                )}
+                <div 
+                  className="block-card-notes"
+                  onClick={() => {
+                    setSelectedEntry(entry);
+                    setShowDetailModal(true);
+                  }}
+                  title="Click to view full notes"
                 >
-                  Fix & Resubmit
-                </button>
-              )}
+                  {entry.notes || <span className="italic text-slate-300">No notes provided</span>}
+                </div>
+                {entry.status === 'REJECTED' && entry.rejection_reason && (
+                  <div style={{ marginTop: '8px', padding: '8px', background: 'rgba(239, 68, 68, 0.05)', borderRadius: '6px', borderLeft: '3px solid var(--error)' }}>
+                    <div className="text-[10px] text-red-600 font-bold uppercase">Rejection Reason:</div>
+                    <div className="text-xs text-red-800">{entry.rejection_reason}</div>
+                  </div>
+                )}
+              </div>
+              <div className="block-card-footer">
+                {entry.status === 'REJECTED' && entry.user_id === user?.id && (
+                  <button 
+                    className="btn btn-sm btn-primary"
+                    onClick={() => navigate(`/timesheets?date=${entry.work_date}`)}
+                  >
+                    Fix & Resubmit
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    };
+
+    return (
+      <div className="card">
+        <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h3 className="card-title">
+            {isTeamReport ? 'Detailed Team Activity' : 'My Detailed Activity'}
+          </h3>
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+            <span className="text-xs text-secondary font-medium">Sort:</span>
+            <select 
+              className="form-input" 
+              style={{ padding: '4px 8px', fontSize: '13px', width: 'auto', marginBottom: 0 }}
+              value={teamSort}
+              onChange={(e) => setTeamSort(e.target.value)}
+            >
+              <option value="recent">Most Recent</option>
+              <option value="alphabetical">Alphabetical (A-Z)</option>
+              <option value="hours">Hours (High to Low)</option>
+            </select>
+            
+            <div className="view-toggle-container">
+              <button 
+                className={`view-toggle-btn ${viewMode === 'list' ? 'active' : ''}`}
+                onClick={() => setViewMode('list')}
+                title="List View"
+              >
+                <List size={16} />
+              </button>
+              <button 
+                className={`view-toggle-btn ${viewMode === 'block' ? 'active' : ''}`}
+                onClick={() => setViewMode('block')}
+                title="Block/Grid View"
+              >
+                <LayoutGrid size={16} />
+              </button>
             </div>
           </div>
-        ))}
+        </div>
+
+        {renderReportsPagination(page, pagination.total_pages, pagination.total_records, 10, setPage)}
+
+        {viewMode === 'list' ? (
+          <div className="table-container">
+            <table className="table">
+              <thead>
+                <tr>
+                  {isTeamReport && (isAdmin() || isManager()) && <th>Employee</th>}
+                  <th>Project / Activity</th>
+                  <th>Date</th>
+                  <th className="text-center">Hours</th>
+                  <th>Status</th>
+                  <th>Notes</th>
+                  <th className="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {entries.length > 0 ? (
+                  [...entries].sort((a, b) => {
+                    if (teamSort === 'alphabetical') {
+                      const nameA = a.user_name || '';
+                      const nameB = b.user_name || '';
+                      return nameA.localeCompare(nameB);
+                    }
+                    if (teamSort === 'hours') {
+                      return b.hours - a.hours;
+                    }
+                    return b.id - a.id;
+                  }).map((entry) => (
+                    <tr key={entry.id}>
+                      {isTeamReport && (isAdmin() || isManager()) && (
+                        <td className="font-medium text-slate-900">{entry.user_name}</td>
+                      )}
+                      <td>
+                        <div className="font-medium">{entry.project_name}</div>
+                        {entry.activity_type && (
+                          <div className="text-[10px] text-slate-400 uppercase tracking-wider">{entry.activity_type.replace('_', ' ')}</div>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap text-slate-600">
+                        {new Date(entry.work_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                      </td>
+                      <td className="text-center font-bold text-slate-700">{parseFloat(entry.hours).toFixed(1)}h</td>
+                      <td>
+                        <div className="flex flex-col gap-1">
+                          <span className={`status-label ${entry.status.toLowerCase()}`}>
+                            {entry.status}
+                          </span>
+                          {entry.approved_by_name && (
+                            <span className="text-[10px] text-slate-500 italic">
+                              by {entry.approved_by_name}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td 
+                        style={{ maxWidth: '300px', position: 'relative', cursor: 'pointer' }}
+                        onClick={() => { setSelectedEntry(entry); setShowDetailModal(true); }}
+                        onMouseEnter={(e) => {
+                          if (entry.notes) {
+                            setHoveredNote(entry.id);
+                            setBlurbPos({ x: e.clientX, y: e.clientY });
+                          }
+                        }}
+                        onMouseLeave={() => setHoveredNote(null)}
+                        title="Click to view details"
+                      >
+                        <div className="text-sm text-slate-600 leading-relaxed truncate" style={{ maxWidth: '250px' }}>
+                          {entry.notes || <span className="text-slate-300 italic">No notes</span>}
+                        </div>
+                        {hoveredNote === entry.id && entry.notes && (
+                          <div 
+                            style={{ 
+                              position: 'fixed', 
+                              left: blurbPos.x + 10, 
+                              top: blurbPos.y + 10, 
+                              background: 'white', 
+                              border: '1px solid var(--border)', 
+                              borderRadius: '8px', 
+                              boxShadow: 'var(--shadow-lg)', 
+                              padding: '12px', 
+                              zIndex: 9999, 
+                              maxWidth: '350px',
+                              fontSize: '13px',
+                              color: 'var(--text-primary)',
+                              pointerEvents: 'none',
+                              whiteSpace: 'pre-wrap',
+                              wordBreak: 'break-word'
+                            }}
+                          >
+                            <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px', textTransform: 'uppercase' }}>Full Activity Notes</div>
+                            {entry.notes}
+                          </div>
+                        )}
+                        {entry.status === 'REJECTED' && entry.rejection_reason && (
+                          <div className="mt-2 p-2 bg-red-50 border-l-2 border-red-400 rounded-r shadow-sm">
+                            <p className="text-[10px] text-red-600 font-bold uppercase tracking-tight">Rejection Reason:</p>
+                            <p className="text-xs text-red-800">{entry.rejection_reason}</p>
+                          </div>
+                        )}
+                      </td>
+                      <td className="text-right">
+                        {entry.status === 'REJECTED' && entry.user_id === user?.id && (
+                          <button 
+                            className="btn btn-sm btn-primary"
+                            onClick={() => navigate(`/timesheets?date=${entry.work_date}`)}
+                            style={{ fontSize: '11px', padding: '4px 10px' }}
+                          >
+                            Fix & Resubmit
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={isTeamReport && (isAdmin() || isManager()) ? 7 : 6} className="text-center py-8 text-secondary">
+                      No activity found for this period.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div style={{ padding: '0 24px 24px' }}>
+            {renderBlock()}
+          </div>
+        )}
+
+        {renderReportsPagination(page, pagination.total_pages, pagination.total_records, 10, setPage)}
       </div>
     );
   };
@@ -450,6 +674,15 @@ const Reports = () => {
           <TrendingUp size={16} />
           Summary Analytics
         </button>
+        {(isAdmin() || isManager()) && (
+          <button
+            onClick={() => setActiveTab('my-activity')}
+            className={`tab-item ${activeTab === 'my-activity' ? 'active' : ''}`}
+          >
+            <List size={16} />
+            My Detailed Activity
+          </button>
+        )}
         <button
           onClick={() => setActiveTab('team')}
           className={`tab-item ${activeTab === 'team' ? 'active' : ''}`}
@@ -556,176 +789,28 @@ const Reports = () => {
           </div>
         )}
 
+        {activeTab === 'my-activity' && (
+          renderDetailedReportSection(
+            myEntries,
+            myPage,
+            myPagination,
+            setMyPage,
+            myViewMode,
+            setMyViewMode,
+            false
+          )
+        )}
+
         {activeTab === 'team' && (
-          <div className="card">
-            <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 className="card-title">
-                {isAdmin() || isManager() ? 'Detailed Team Activity' : 'My Detailed Activity'}
-              </h3>
-              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                <span className="text-xs text-secondary font-medium">Sort:</span>
-                <select 
-                  className="form-input" 
-                  style={{ padding: '4px 8px', fontSize: '13px', width: 'auto', marginBottom: 0 }}
-                  value={teamSort}
-                  onChange={(e) => setTeamSort(e.target.value)}
-                >
-                  <option value="recent">Most Recent</option>
-                  <option value="alphabetical">Alphabetical (A-Z)</option>
-                  <option value="hours">Hours (High to Low)</option>
-                </select>
-                
-                <div className="view-toggle-container">
-                  <button 
-                    className={`view-toggle-btn ${teamViewMode === 'list' ? 'active' : ''}`}
-                    onClick={() => setTeamViewMode('list')}
-                    title="List View"
-                  >
-                    <List size={16} />
-                  </button>
-                  <button 
-                    className={`view-toggle-btn ${teamViewMode === 'block' ? 'active' : ''}`}
-                    onClick={() => setTeamViewMode('block')}
-                    title="Block/Grid View"
-                  >
-                    <LayoutGrid size={16} />
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {renderReportsPagination(teamPage, teamPagination.total_pages, teamPagination.total_records, 10, setTeamPage)}
-
-            {teamViewMode === 'list' ? (
-              <div className="table-container">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      {(isAdmin() || isManager()) && <th>Employee</th>}
-                      <th>Project / Activity</th>
-                      <th>Date</th>
-                      <th className="text-center">Hours</th>
-                      <th>Status</th>
-                      <th>Notes</th>
-                      <th className="text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {teamEntries.length > 0 ? (
-                      [...teamEntries].sort((a, b) => {
-                        if (teamSort === 'alphabetical') {
-                          const nameA = a.user_name || '';
-                          const nameB = b.user_name || '';
-                          return nameA.localeCompare(nameB);
-                        }
-                        if (teamSort === 'hours') {
-                          return b.hours - a.hours;
-                        }
-                        return b.id - a.id;
-                      }).map((entry) => (
-                        <tr key={entry.id}>
-                          {(isAdmin() || isManager()) && (
-                            <td className="font-medium text-slate-900">{entry.user_name}</td>
-                          )}
-                          <td>
-                            <div className="font-medium">{entry.project_name}</div>
-                            {entry.activity_type && (
-                              <div className="text-[10px] text-slate-400 uppercase tracking-wider">{entry.activity_type.replace('_', ' ')}</div>
-                            )}
-                          </td>
-                          <td className="whitespace-nowrap text-slate-600">
-                            {new Date(entry.work_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
-                          </td>
-                          <td className="text-center font-bold text-slate-700">{parseFloat(entry.hours).toFixed(1)}h</td>
-                          <td>
-                            <div className="flex flex-col gap-1">
-                              <span className={`status-label ${entry.status.toLowerCase()}`}>
-                                {entry.status}
-                              </span>
-                              {entry.approved_by_name && (
-                                <span className="text-[10px] text-slate-500 italic">
-                                  by {entry.approved_by_name}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td 
-                            style={{ maxWidth: '300px', position: 'relative', cursor: 'pointer' }}
-                            onClick={() => { setSelectedEntry(entry); setShowDetailModal(true); }}
-                            onMouseEnter={(e) => {
-                              if (entry.notes) {
-                                setHoveredNote(entry.id);
-                                setBlurbPos({ x: e.clientX, y: e.clientY });
-                              }
-                            }}
-                            onMouseLeave={() => setHoveredNote(null)}
-                            title="Click to view details"
-                          >
-                            <div className="text-sm text-slate-600 leading-relaxed truncate" style={{ maxWidth: '250px' }}>
-                              {entry.notes || <span className="text-slate-300 italic">No notes</span>}
-                            </div>
-                            {hoveredNote === entry.id && entry.notes && (
-                              <div 
-                                style={{ 
-                                  position: 'fixed', 
-                                  left: blurbPos.x + 10, 
-                                  top: blurbPos.y + 10, 
-                                  background: 'white', 
-                                  border: '1px solid var(--border)', 
-                                  borderRadius: '8px', 
-                                  boxShadow: 'var(--shadow-lg)', 
-                                  padding: '12px', 
-                                  zIndex: 9999, 
-                                  maxWidth: '350px',
-                                  fontSize: '13px',
-                                  color: 'var(--text-primary)',
-                                  pointerEvents: 'none',
-                                  whiteSpace: 'pre-wrap',
-                                  wordBreak: 'break-word'
-                                }}
-                              >
-                                <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px', textTransform: 'uppercase' }}>Full Activity Notes</div>
-                                {entry.notes}
-                              </div>
-                            )}
-                            {entry.status === 'REJECTED' && entry.rejection_reason && (
-                              <div className="mt-2 p-2 bg-red-50 border-l-2 border-red-400 rounded-r shadow-sm">
-                                <p className="text-[10px] text-red-600 font-bold uppercase tracking-tight">Rejection Reason:</p>
-                                <p className="text-xs text-red-800">{entry.rejection_reason}</p>
-                              </div>
-                            )}
-                          </td>
-                          <td className="text-right">
-                            {entry.status === 'REJECTED' && entry.user_id === useAuthStore.getState().user?.id && (
-                              <button 
-                                className="btn btn-sm btn-primary"
-                                onClick={() => navigate(`/timesheets?date=${entry.work_date}`)}
-                                style={{ fontSize: '11px', padding: '4px 10px' }}
-                              >
-                                Fix & Resubmit
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={(isAdmin() || isManager()) ? 7 : 6} className="text-center py-8 text-secondary">
-                          No activity found for this period.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div style={{ padding: '0 24px 24px' }}>
-                {renderTeamBlockView()}
-              </div>
-            )}
-
-            {renderReportsPagination(teamPage, teamPagination.total_pages, teamPagination.total_records, 10, setTeamPage)}
-          </div>
+          renderDetailedReportSection(
+            teamEntries,
+            teamPage,
+            teamPagination,
+            setTeamPage,
+            teamViewMode,
+            setTeamViewMode,
+            true
+          )
         )}
 
         {activeTab === 'employees' && (() => {

@@ -208,6 +208,7 @@ async def get_report_summary(
 async def get_daily_report(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
+    user_id: Optional[int] = None,
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=200),
     current_user: User = Depends(get_current_user),
@@ -238,35 +239,67 @@ async def get_daily_report(
     is_admin = check_admin(current_user)
     is_manager = check_manager(current_user)
     
-    if is_admin:
-        # Admin can see all entries
-        pass
-    elif is_manager:
-        # Manager can see:
-        # 1. Entries of their team members (direct reports)
-        # 2. Entries on projects they manage (Primary or Assistant)
-        
-        # Team member IDs
-        team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
-        team_member_ids = [m[0] for m in team_member_ids]
-        
-        # Managed project IDs (Primary + Assistant)
-        primary_managed = db.query(Project.id).filter(Project.manager_id == current_user.id).all()
-        primary_ids = [p[0] for p in primary_managed]
-        assistant_managed = db.query(ProjectManager.project_id).filter(ProjectManager.user_id == current_user.id).all()
-        assistant_ids = [p[0] for p in assistant_managed]
-        all_managed_project_ids = list(set(primary_ids + assistant_ids))
-        
-        from sqlalchemy import or_, and_
-        query = query.filter(
-            or_(
-                TimeEntry.user_id.in_(team_member_ids if team_member_ids else [-1]),
-                TimeEntry.project_id.in_(all_managed_project_ids if all_managed_project_ids else [-1])
-            )
-        )
+    if user_id is not None:
+        if is_admin:
+            query = query.filter(TimeEntry.user_id == user_id)
+        elif is_manager:
+            if user_id == current_user.id:
+                query = query.filter(TimeEntry.user_id == user_id)
+            else:
+                team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
+                team_member_ids = [m[0] for m in team_member_ids]
+                
+                primary_managed = db.query(Project.id).filter(Project.manager_id == current_user.id).all()
+                primary_ids = [p[0] for p in primary_managed]
+                assistant_managed = db.query(ProjectManager.project_id).filter(ProjectManager.user_id == current_user.id).all()
+                assistant_ids = [p[0] for p in assistant_managed]
+                all_managed_project_ids = list(set(primary_ids + assistant_ids))
+                
+                project_member_ids = []
+                if all_managed_project_ids:
+                    pm_rows = db.query(ProjectMember.user_id).filter(ProjectMember.project_id.in_(all_managed_project_ids)).all()
+                    project_member_ids = [r[0] for r in pm_rows]
+                
+                all_visible = set(team_member_ids + project_member_ids)
+                if user_id in all_visible:
+                    query = query.filter(TimeEntry.user_id == user_id)
+                else:
+                    raise HTTPException(status_code=403, detail="Access denied")
+        else:
+            if user_id == current_user.id:
+                query = query.filter(TimeEntry.user_id == user_id)
+            else:
+                raise HTTPException(status_code=403, detail="Access denied")
     else:
-        # Regular users see only their own entries
-        query = query.filter(TimeEntry.user_id == current_user.id)
+        if is_admin:
+            # Admin can see all entries
+            pass
+        elif is_manager:
+            # Manager can see:
+            # 1. Entries of their team members (direct reports)
+            # 2. Entries on projects they manage (Primary or Assistant)
+            
+            # Team member IDs
+            team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
+            team_member_ids = [m[0] for m in team_member_ids]
+            
+            # Managed project IDs (Primary + Assistant)
+            primary_managed = db.query(Project.id).filter(Project.manager_id == current_user.id).all()
+            primary_ids = [p[0] for p in primary_managed]
+            assistant_managed = db.query(ProjectManager.project_id).filter(ProjectManager.user_id == current_user.id).all()
+            assistant_ids = [p[0] for p in assistant_managed]
+            all_managed_project_ids = list(set(primary_ids + assistant_ids))
+            
+            from sqlalchemy import or_, and_
+            query = query.filter(
+                or_(
+                    TimeEntry.user_id.in_(team_member_ids if team_member_ids else [-1]),
+                    TimeEntry.project_id.in_(all_managed_project_ids if all_managed_project_ids else [-1])
+                )
+            )
+        else:
+            # Regular users see only their own entries
+            query = query.filter(TimeEntry.user_id == current_user.id)
     
     entries = query.order_by(TimeEntry.work_date).all()
     projects_cache, users_cache = get_reports_cache(entries, db)

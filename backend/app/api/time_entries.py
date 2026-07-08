@@ -129,13 +129,13 @@ def get_activity_approvers(entry: TimeEntry, db: Session) -> List[User]:
     - Activity Entry: Only the Reporting Manager (Employee's Boss).
     """
     approvers_ids = set()
-    
+
     if entry.project_id:
         # 1. Project Entry -> Only Project Managers can approve
         pm_junctions = db.query(ProjectManager).filter(ProjectManager.project_id == entry.project_id).all()
         for pm in pm_junctions:
             approvers_ids.add(pm.user_id)
-            
+
         project = db.query(Project).get(entry.project_id)
         if project and project.manager_id:
             approvers_ids.add(project.manager_id)
@@ -147,7 +147,7 @@ def get_activity_approvers(entry: TimeEntry, db: Session) -> List[User]:
 
     if not approvers_ids:
         return []
-        
+
     return db.query(User).filter(User.id.in_(list(approvers_ids))).all()
 
 
@@ -482,7 +482,8 @@ async def create_time_entry(
                     notes=entry.notes,
                     manager_id=approver.id,
                     work_date=entry.work_date,
-                    emp_timezone=owner.timezone if owner else current_user.timezone
+                    emp_timezone=owner.timezone if owner else current_user.timezone,
+                    is_activity=(entry.project_id is None)
                 )
             except Exception as e:
                 print(f"Failed to send submission email: {e}")
@@ -690,7 +691,11 @@ async def update_time_entry(
             owner = db.query(User).get(target_user_id)
             reporting_manager = db.query(User).get(owner.parent_id) if owner and owner.parent_id else None
             
-            send_fyi_to_boss = (entry.project_id is not None) and (reporting_manager is not None) and (reporting_manager.id not in [a.id for a in approvers])
+            send_fyi_to_boss = (
+                entry.project_id is not None
+                and reporting_manager is not None
+                and reporting_manager.id not in [a.id for a in approvers]
+            )
             
             emp_name = owner.name if owner else current_user.name
             emp_email = owner.email if owner else current_user.email
@@ -720,7 +725,8 @@ async def update_time_entry(
                     notes=entry.notes,
                     manager_id=approver.id,
                     work_date=entry.work_date,
-                    emp_timezone=owner.timezone if owner else current_user.timezone
+                    emp_timezone=owner.timezone if owner else current_user.timezone,
+                    is_activity=(entry.project_id is None)
                 )
                 
             # C. Send FYI Receipt to Reporting Manager
@@ -1153,7 +1159,8 @@ async def resubmit_time_entry(
                     notes="[RESUBMITTED] " + (entry.resubmission_notes or ""),
                     manager_id=apprv.id,
                     work_date=entry.work_date,
-                    emp_timezone=current_user.timezone
+                    emp_timezone=current_user.timezone,
+                    is_activity=(entry.project_id is None)
                 )
             except Exception as e:
                 print(f"Failed to send resubmission email: {e}")
@@ -1415,13 +1422,13 @@ async def get_pending_approvals(
         # 1. Projects where user is Primary Manager
         primary_managed = db.query(Project.id).filter(Project.manager_id == current_user.id).all()
         primary_ids = [p[0] for p in primary_managed]
-        
+
         # 2. Projects where user is Assistant Manager (Junction Table)
         assistant_managed = db.query(ProjectManager.project_id).filter(ProjectManager.user_id == current_user.id).all()
         assistant_ids = [p[0] for p in assistant_managed]
-        
+
         managed_project_ids = list(set(primary_ids + assistant_ids))
-        
+
         # 3. Team members (Direct Reports)
         team_rows = db.query(User.id).filter(User.parent_id == current_user.id).all()
         team_member_ids = [r[0] for r in team_rows]
@@ -1462,9 +1469,9 @@ async def get_pending_approvals(
     # Build bulk response — pass pre-fetched sets so can_approve doesn't need extra DB calls
     managed_set = set(managed_project_ids)
     team_set = set(team_member_ids)
-    
+
     result = build_entries_bulk(entries, db, current_user=current_user)
-    
+
     # Override can_approve using pre-fetched data (avoids N+1 per entry)
     if entry_status == "PENDING":
         for item, entry in zip(result, entries):
@@ -1771,7 +1778,8 @@ async def import_time_entries(
                         notes=entry.notes,
                         manager_id=approver.id,
                         work_date=entry.work_date,
-                        emp_timezone=current_user.timezone
+                        emp_timezone=current_user.timezone,
+                        is_activity=(entry.project_id is None)
                     )
                 except Exception as e:
                     print(f"Failed email to {approver.email}: {e}")
