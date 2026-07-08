@@ -1,6 +1,6 @@
 from datetime import datetime, date
 from typing import Optional, List
-from pydantic import BaseModel, EmailStr, Field, model_validator
+from pydantic import BaseModel, EmailStr, Field, model_validator, field_validator
 from decimal import Decimal
 
 
@@ -192,6 +192,15 @@ class TimeEntryBase(BaseModel):
     late_entry_reason: Optional[str] = None
     status: Optional[str] = None
 
+    @field_validator("status")
+    def validate_status(cls, v):
+        if v is not None:
+            v_upper = v.upper()
+            if v_upper not in ["PENDING", "APPROVED", "REJECTED"]:
+                raise ValueError("status must be PENDING, APPROVED, or REJECTED")
+            return v_upper
+        return v
+
 
 class TimeEntryCreate(TimeEntryBase):
     user_id: Optional[int] = None
@@ -205,6 +214,15 @@ class TimeEntryUpdate(BaseModel):
     activity_type: Optional[str] = None
     late_entry_reason: Optional[str] = None
     status: Optional[str] = None
+
+    @field_validator("status")
+    def validate_status(cls, v):
+        if v is not None:
+            v_upper = v.upper()
+            if v_upper not in ["PENDING", "APPROVED", "REJECTED"]:
+                raise ValueError("status must be PENDING, APPROVED, or REJECTED")
+            return v_upper
+        return v
     
     class Config:
         json_encoders = {

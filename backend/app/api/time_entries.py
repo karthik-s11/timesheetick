@@ -69,26 +69,30 @@ def can_user_approve_entry(entry: TimeEntry, user: User, db: Session) -> bool:
     if check_admin(user):
         return True
     
-    # Project Managers can approve time logged to their projects
-    is_pm = False
+    # Check authorization based on entry type
+    is_authorized = False
+    employee = db.query(User).filter(User.id == entry.user_id).first()
+    
     if entry.project_id:
-        # Check junction table
+        # Project Managers can approve time logged to their projects
         is_pm_junction = db.query(ProjectManager).filter(
             ProjectManager.project_id == entry.project_id,
             ProjectManager.user_id == user.id
         ).first() is not None
         
-        # Check primary manager
         project = db.query(Project).get(entry.project_id)
         is_primary_mgr = project and project.manager_id == user.id
         
-        is_pm = is_pm_junction or is_primary_mgr
-    
-    # Reporting Managers can approve their team's entries
-    employee = db.query(User).filter(User.id == entry.user_id).first()
-    is_report_manager = employee and employee.parent_id == user.id
-    
-    if not (is_pm or is_report_manager):
+        if is_pm_junction or is_primary_mgr:
+            is_authorized = True
+    else:
+        # Reporting Managers can approve their team's activity entries
+        is_report_manager = employee and employee.parent_id == user.id
+        
+        if is_report_manager:
+            is_authorized = True
+            
+    if not is_authorized:
         return False
         
     # Deadlines for Managers (Monday EOD after work week)
@@ -280,13 +284,8 @@ async def list_time_entries(
         from sqlalchemy import or_
         query = query.filter(TimeEntry.user_id.in_(allowed_user_ids))
         
-        # Security: Only see own drafts. Team members' drafts are hidden from managers.
-        query = query.filter(
-            or_(
-                TimeEntry.user_id == current_user.id,
-                TimeEntry.status != "DRAFT"
-            )
-        )
+        # Only show valid entries
+        query = query.filter(TimeEntry.status.in_(["PENDING", "APPROVED", "REJECTED"]))
     
     if start_date:
         query = query.filter(TimeEntry.work_date >= start_date)
@@ -577,11 +576,11 @@ async def update_time_entry(
                 detail="Access denied"
             )
         
-        # Allow updating DRAFT, PENDING and REJECTED entries
-        if entry.status not in ["DRAFT", "PENDING", "REJECTED"]:
+        # Allow updating PENDING and REJECTED entries
+        if entry.status not in ["PENDING", "REJECTED"]:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot modify approved entries. Only draft, pending or rejected entries can be edited."
+                detail="Cannot modify approved entries. Only pending or rejected entries can be edited."
             )
             
         # Check locking policy
@@ -666,14 +665,14 @@ async def update_time_entry(
             entry.late_entry_reason = request.late_entry_reason
         
         # If this is a resubmission, reset status to PENDING
-        if is_resubmitting and entry.status != "DRAFT":
+        if is_resubmitting:
             entry.status = "PENDING"
             entry.rejection_reason = None
             entry.approved_by_id = None
             entry.approval_date = None
         
-        # Track if we need to send notifications (Promotion from DRAFT to PENDING)
-        should_notify = (previous_status == "DRAFT" and entry.status == "PENDING")
+        # Track if we need to send notifications (Resubmission triggers notify)
+        should_notify = is_resubmitting
         
         db.add(entry)
         db.commit()

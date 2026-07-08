@@ -226,14 +226,8 @@ async def get_daily_report(
         TimeEntry.work_date <= end_date
     )
     
-    # Hide drafts from non-owners (managers/admins should only see submitted entries)
-    from sqlalchemy import or_
-    query = query.filter(
-        or_(
-            TimeEntry.status != "DRAFT",
-            TimeEntry.user_id == current_user.id
-        )
-    )
+    # Only show valid entries (Drafts etc. will be excluded)
+    query = query.filter(TimeEntry.status.in_(["PENDING", "APPROVED", "REJECTED"]))
     
     # Handle access control
     is_admin = check_admin(current_user)
