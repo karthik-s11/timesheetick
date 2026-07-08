@@ -13,3 +13,4 @@ aiosmtplib==3.0.1
 python-multipart==0.0.9
 pytz==2024.1
 google-generativeai
+alembic>=1.13.0
