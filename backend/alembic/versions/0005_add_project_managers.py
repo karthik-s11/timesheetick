@@ -16,33 +16,41 @@ branch_labels = None
 depends_on = None
 
 
+def _get_table_names() -> set[str]:
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    return set(inspector.get_table_names())
+
+
+def _get_column_names(table_name: str) -> set[str]:
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    return {column['name'] for column in inspector.get_columns(table_name)}
+
+
 def upgrade() -> None:
-    # Create project_managers junction table (if not exists)
-    try:
+    existing_tables = _get_table_names()
+
+    if 'project_managers' not in existing_tables:
         op.create_table(
             'project_managers',
             sa.Column('project_id', sa.BigInteger(), nullable=False),
             sa.Column('user_id', sa.BigInteger(), nullable=False),
-            sa.ForeignKeyConstraint(['project_id'], ['projects.id'], ),
-            sa.ForeignKeyConstraint(['user_id'], ['users.id'], ),
+            sa.ForeignKeyConstraint(['project_id'], ['projects.id']),
+            sa.ForeignKeyConstraint(['user_id'], ['users.id']),
             sa.PrimaryKeyConstraint('project_id', 'user_id')
         )
-    except:
-        pass
-    
-    # Migrate existing manager_id values to project_managers table
-    # This ensures backward compatibility
-    try:
+
+    project_columns = _get_column_names('projects')
+    if 'manager_id' in project_columns:
         op.execute("""
             INSERT INTO project_managers (project_id, user_id)
             SELECT id, manager_id FROM projects
             WHERE manager_id IS NOT NULL
             ON CONFLICT (project_id, user_id) DO NOTHING;
         """)
-    except:
-        pass
 
 
 def downgrade() -> None:
-    # Drop project_managers table
-    op.drop_table('project_managers')
+    if 'project_managers' in _get_table_names():
+        op.drop_table('project_managers')
