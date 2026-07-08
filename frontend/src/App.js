@@ -8,6 +8,7 @@ import Register from './components/Register';
 import ForgotPassword from './components/ForgotPassword';
 import ResetPassword from './components/ResetPassword';
 import VerifyEmail from './components/VerifyEmail';
+import FirstLoginOTP from './components/FirstLoginOTP';
 import Dashboard from './components/Dashboard';
 import Timesheets from './components/Timesheets';
 import Approvals from './components/Approvals';
@@ -87,6 +88,7 @@ const AnimatedRoutes = ({ isAuthenticated, user }) => {
         <Route path="/verify-email" element={<AnimatedPage><VerifyEmail /></AnimatedPage>} />
         <Route path="/forgot-password" element={<AnimatedPage><ForgotPassword /></AnimatedPage>} />
         <Route path="/reset-password" element={<AnimatedPage><ResetPassword /></AnimatedPage>} />
+        <Route path="/first-login-otp" element={<AnimatedPage><FirstLoginOTP /></AnimatedPage>} />
         <Route
           path="/*"
           element={

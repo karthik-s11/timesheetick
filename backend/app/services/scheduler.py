@@ -47,16 +47,16 @@ async def send_weekly_manager_reports():
                     "hours": float(entry.hours),
                     "notes": entry.notes or ""
                 }
-                
-                if project.manager_id not in manager_entries:
-                    manager = db.query(User).filter(User.id == project.manager_id).first()
-                    manager_entries[project.manager_id] = {
-                        "manager_email": manager.email if manager else "",
-                        "manager_name": manager.name if manager else "",
-                        "entries": []
-                    }
-                
-                manager_entries[project.manager_id]["entries"].append(entry_data)
+
+                for manager in project.managers:
+                    if manager.id not in manager_entries:
+                        manager_entries[manager.id] = {
+                            "manager_email": manager.email if manager else "",
+                            "manager_name": manager.name if manager else "",
+                            "entries": []
+                        }
+
+                    manager_entries[manager.id]["entries"].append(entry_data)
         
         # Send emails to each manager
         for manager_id, data in manager_entries.items():

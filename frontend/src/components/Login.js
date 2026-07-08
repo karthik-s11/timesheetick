@@ -19,6 +19,10 @@ const Login = () => {
     clearWarning();
     setShowWarning(false);
     const result = await login(formData.email, formData.password);
+    if (result === 'otp_required') {
+      navigate('/first-login-otp', { state: { identifier: formData.email } });
+      return;
+    }
     if (result && result.success) {
       if (result.warnings?.length) {
         setShowWarning(true);

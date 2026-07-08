@@ -270,7 +270,9 @@ async def create_user(
         status=True,
         email_verified=True,  # ← AUTO-VERIFIED (admin created them)
         timezone=request.timezone or "Asia/Kolkata",
-        verification_token=None  # ← No token needed
+        verification_token=None,  # ← No token needed
+        parent_id=request.parent_id,
+        requires_password_change=True  # ← Force OTP on first login
     )
     db.add(user)
     db.commit()
@@ -295,11 +297,50 @@ async def create_user(
             db.add(user_role)
     
     db.commit()
-    
+    db.refresh(user)
+
+    # Queue welcome email directly into EmailQueue (synchronous)
+    try:
+        from app.models.models import EmailQueue
+        actual_password = request.password if request.password else default_password
+        frontend_url = "https://timesheetick.vercel.app"
+        welcome_html = f"""
+        <html><body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Welcome to Tickmarks TimeTracker</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #e2e8f0;">
+                <p style="font-size: 16px; color: #334155;">Hello {user.name},</p>
+                <p style="font-size: 16px; color: #334155;">Your account has been created by <strong>{current_user.name}</strong>. Here are your login details:</p>
+                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Login URL:</strong> <a href="{frontend_url}" style="color: #0d9488;">{frontend_url}</a></p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Username / Email:</strong> {user.username or user.email}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Temporary Password:</strong> <span style="font-family: monospace; background: #f1f5f9; padding: 2px 6px; border-radius: 4px;">{actual_password}</span></p>
+                </div>
+                <div style="background: #fffbeb; border-left: 4px solid #f59e0b; padding: 15px; margin: 20px 0; border-radius: 4px;">
+                    <p style="margin: 0; color: #b45309; font-weight: bold;">First Login Steps:</p>
+                    <ol style="margin: 8px 0 0 0; padding-left: 20px; color: #92400e; font-size: 14px; line-height: 1.8;">
+                        <li>Log in using your username/email and the temporary password above.</li>
+                        <li>You will receive a <strong>6-digit OTP</strong> to this email address.</li>
+                        <li>Enter the OTP and set your new secure password to complete the setup.</li>
+                    </ol>
+                </div>
+                <div style="text-align: center; margin: 30px 0;">
+                    <a href="{frontend_url}" style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); color: white; padding: 14px 35px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Log In Now</a>
+                </div>
+            </div>
+        </body></html>
+        """
+        eq = EmailQueue(recipient=user.email, subject="Your Tickmarks TimeTracker Account is Ready", body_html=welcome_html, status="PENDING")
+        db.add(eq)
+        db.commit()
+    except Exception as e:
+        print(f"Failed to queue welcome email: {e}")
+
     return {
         "status": "success",
         "statusCode": 201,
-        "message": "User created successfully with default password 'Tickmarks@123'",
+        "message": "User created successfully",
         "data": build_user_response(user, db),
         "errors": []
     }

@@ -74,19 +74,19 @@ const ProjectDetail = () => {
     }
   };
 
-  const canEdit = isAdmin || (isManager && project?.manager_id === user?.id);
+  const canEdit = isAdmin || (isManager && (project?.manager_ids || []).includes(user?.id));
 
   const handleSaveEdit = async () => {
     try {
       await projectsAPI.update(projectId, {
         name: editData.name,
         client: editData.client,
-        manager_id: editData.manager_id,
+        manager_ids: Array.isArray(editData.manager_ids) ? editData.manager_ids : [],
         reporting_area: editData.reporting_area || '',
         description: editData.description || '',
         icon: editData.icon || null
       });
-      setProject(editData);
+      await fetchProjectData();
       setIsEditing(false);
       setIconPreview(null);
       alert('Project updated successfully');
@@ -250,8 +250,8 @@ const ProjectDetail = () => {
                   <p style={{ fontSize: '16px', fontWeight: '500', marginTop: '4px' }}>{project.client}</p>
                 </div>
                 <div style={{ marginBottom: '20px' }}>
-                  <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Manager</label>
-                  <p style={{ fontSize: '16px', fontWeight: '500', marginTop: '4px' }}>{project.manager_name || 'Not assigned'}</p>
+                  <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Managers</label>
+                  <p style={{ fontSize: '16px', fontWeight: '500', marginTop: '4px' }}>{(project.managers || []).map(m => m.name).join(', ') || 'Not assigned'}</p>
                 </div>
                 <div style={{ marginBottom: '20px' }}>
                   <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Reporting Area</label>
@@ -286,15 +286,26 @@ const ProjectDetail = () => {
                 </div>
                 {isAdmin && (
                   <div style={{ marginBottom: '20px' }}>
-                    <label className="form-label">Manager</label>
-                    <select 
-                      className="form-select" 
-                      value={editData.manager_id || ''} 
-                      onChange={(e) => setEditData({ ...editData, manager_id: e.target.value })}
-                    >
-                      <option value="">Select Manager</option>
-                      {managers.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-                    </select>
+                    <label className="form-label">Project Managers</label>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '180px', overflowY: 'auto', padding: '10px', border: '1px solid var(--border)', borderRadius: '8px' }}>
+                      {managers.map(m => (
+                        <label key={m.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={(editData.manager_ids || []).includes(m.id)}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setEditData({ ...editData, manager_ids: [...(editData.manager_ids || []), m.id] });
+                              } else {
+                                setEditData({ ...editData, manager_ids: (editData.manager_ids || []).filter(id => id !== m.id) });
+                              }
+                            }}
+                            style={{ width: '16px', height: '16px', margin: 0, cursor: 'pointer' }}
+                          />
+                          <span style={{ fontSize: '14px', color: 'var(--text-primary)' }}>{m.name}</span>
+                        </label>
+                      ))}
+                    </div>
                   </div>
                 )}
                 <div style={{ marginBottom: '20px' }}>

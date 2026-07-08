@@ -22,6 +22,7 @@ import math
 from app.services.email_service import email_service
 from app.services.notification_service import create_notification
 from app.models.models import ProjectManager, TimeEntryComment
+from app.core.project_managers import get_managed_project_ids
 from app.core.time_entry_activities import (
     SPECIAL_ACTIVITY_LABELS,
     normalize_activity_type,
@@ -74,17 +75,10 @@ def can_user_approve_entry(entry: TimeEntry, user: User, db: Session) -> bool:
     employee = db.query(User).filter(User.id == entry.user_id).first()
     
     if entry.project_id:
-        # Project Managers can approve time logged to their projects
-        is_pm_junction = db.query(ProjectManager).filter(
+        is_authorized = db.query(ProjectManager).filter(
             ProjectManager.project_id == entry.project_id,
             ProjectManager.user_id == user.id
         ).first() is not None
-        
-        project = db.query(Project).get(entry.project_id)
-        is_primary_mgr = project and project.manager_id == user.id
-        
-        if is_pm_junction or is_primary_mgr:
-            is_authorized = True
     else:
         # Reporting Managers can approve their team's activity entries
         is_report_manager = employee and employee.parent_id == user.id
@@ -140,9 +134,6 @@ def get_activity_approvers(entry: TimeEntry, db: Session) -> List[User]:
         for pm in pm_junctions:
             approvers_ids.add(pm.user_id)
 
-        project = db.query(Project).get(entry.project_id)
-        if project and project.manager_id:
-            approvers_ids.add(project.manager_id)
     else:
         # 2. Activity Entry (Idle, Training, etc.) -> Only Reporting Manager can approve
         owner = db.query(User).get(entry.user_id)
@@ -1317,8 +1308,7 @@ async def bulk_approve_filtered(
         if not check_manager(current_user):
             raise HTTPException(status_code=403, detail="Manager access required")
             
-        managed_projects = db.query(Project).filter(Project.manager_id == current_user.id).all()
-        project_ids = [p.id for p in managed_projects]
+        project_ids = get_managed_project_ids(db, current_user.id)
         
         team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
         team_member_ids = [m[0] for m in team_member_ids]
@@ -1409,15 +1399,7 @@ async def get_pending_approvals(
     managed_project_ids = []
     team_member_ids = []
     if not check_admin(current_user):
-        # 1. Projects where user is Primary Manager
-        primary_managed = db.query(Project.id).filter(Project.manager_id == current_user.id).all()
-        primary_ids = [p[0] for p in primary_managed]
-
-        # 2. Projects where user is Assistant Manager (Junction Table)
-        assistant_managed = db.query(ProjectManager.project_id).filter(ProjectManager.user_id == current_user.id).all()
-        assistant_ids = [p[0] for p in assistant_managed]
-
-        managed_project_ids = list(set(primary_ids + assistant_ids))
+        managed_project_ids = get_managed_project_ids(db, current_user.id)
 
         # 3. Team members (Direct Reports)
         team_rows = db.query(User.id).filter(User.parent_id == current_user.id).all()
@@ -1525,9 +1507,10 @@ async def add_time_entry_comment(
     # 2. Notify others in the project
     recipients = set()
     
-    # Add project manager
-    if entry.project and entry.project.manager_id:
-        recipients.add(entry.project.manager_id)
+    # Add project managers
+    if entry.project:
+        for project_manager in entry.project.managers:
+            recipients.add(project_manager.id)
         
     # Add entry owner
     recipients.add(entry.user_id)

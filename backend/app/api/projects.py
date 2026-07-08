@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import text, or_, desc, asc
 from app.core.database import get_db
 from app.api.auth import get_current_user, check_admin, check_manager, check_admin_or_manager
+from app.core.project_managers import get_primary_project_manager_id, get_project_manager_ids, is_project_manager
 from app.models.models import User, Role, Project, ProjectMember, ProjectManager, TimeEntry
 from app.schemas.schemas import ProjectCreate, ProjectUpdate, ProjectMemberAdd
 from app.services.email_service import email_service
@@ -15,28 +16,18 @@ router = APIRouter()
 
 def build_project_response(project: Project, db: Session = None, members_map: dict = None) -> dict:
     """Build project response. members_map is {project_id: [member_dicts]} for bulk use."""
-    manager_ids = []
+    manager_ids = get_project_manager_ids(project)
     managers_res = []
     
-    # Support both single manager (manager_id) and multiple managers (project_managers table)
-    if project.managers:
-        for m in project.managers:
-            manager_ids.append(m.id)
-            managers_res.append({
-                "id": m.id,
-                "name": m.name,
-                "email": m.email,
-                "username": m.username
-            })
-    # Fallback to single manager if no managers in junction table
-    elif project.manager:
-        manager_ids = [project.manager.id]
-        managers_res = [{
-            "id": project.manager.id,
-            "name": project.manager.name,
-            "email": project.manager.email,
-            "username": project.manager.username
-        }]
+    managers_res = [
+        {
+            "id": m.id,
+            "name": m.name,
+            "email": m.email,
+            "username": m.username
+        }
+        for m in (project.managers or [])
+    ]
     
     # Use pre-fetched members if available, otherwise load lazily
     if members_map is not None:
@@ -65,10 +56,10 @@ def build_project_response(project: Project, db: Session = None, members_map: di
         "name": project.name,
         "client": project.client,
         "status": project.status,
-        "manager_id": project.manager_id,
+        "manager_id": get_primary_project_manager_id(project),
         "manager_ids": manager_ids,
         "managers": managers_res,
-        "manager_name": project.manager.name if project.manager else (managers_res[0]["name"] if managers_res else None),
+        "manager_name": managers_res[0]["name"] if managers_res else None,
         "members": members,
         "reporting_area": project.reporting_area,
         "description": project.description,
@@ -126,7 +117,6 @@ async def list_projects(
 ):
     # Eager-load manager, managers, and members in a single query to avoid N+1
     query = db.query(Project).options(
-        joinedload(Project.manager),
         joinedload(Project.managers),
         joinedload(Project.members)
     )
@@ -194,7 +184,7 @@ async def list_projects(
             "projects": [
                 {
                     **build_project_response(p, db, members_map),
-                    "is_managed_by_me": p.manager_id == current_user.id or any(m.id == current_user.id for m in p.managers)
+                    "is_managed_by_me": is_project_manager(p, current_user.id)
                 }
                 for p in projects
             ],
@@ -220,11 +210,10 @@ async def create_project(
             detail="Admin or Manager access required"
         )
     
-    manager_id = request.manager_ids[0] if getattr(request, 'manager_ids', None) else current_user.id
+    manager_ids = list(dict.fromkeys((request.manager_ids or []) or [current_user.id]))
     project = Project(
         name=request.name,
         client=request.client,
-        manager_id=manager_id,
         reporting_area=request.reporting_area
     )
     db.add(project)
@@ -232,7 +221,7 @@ async def create_project(
     db.refresh(project)
     
     from app.models.models import ProjectManager
-    for m_id in request.manager_ids:
+    for m_id in manager_ids:
         pm = ProjectManager(project_id=project.id, user_id=m_id)
         db.add(pm)
         # Add manager as project member
@@ -339,6 +328,12 @@ async def update_project(
         for m_id in managers_to_add:
             pm = ProjectManager(project_id=project_id, user_id=m_id)
             db.add(pm)
+            member_exists = db.query(ProjectMember).filter(
+                ProjectMember.project_id == project_id,
+                ProjectMember.user_id == m_id
+            ).first()
+            if not member_exists:
+                db.add(ProjectMember(project_id=project_id, user_id=m_id))
             manager = db.query(User).filter(User.id == m_id).first()
             if manager:
                 background_tasks.add_task(
@@ -467,9 +462,7 @@ async def add_project_member(
             detail="Project not found"
         )
     
-    # Admin or one of the project managers can add members
-    is_manager = any(m.id == current_user.id for m in project.managers) or project.manager_id == current_user.id
-    if not check_admin(current_user) and not is_manager:
+    if not check_admin(current_user) and not is_project_manager(project, current_user.id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only admin or project manager can add members"
@@ -530,9 +523,7 @@ async def remove_project_member(
             detail="Project not found"
         )
     
-    # Admin or one of the project managers can remove members
-    is_manager = any(m.id == current_user.id for m in project.managers) or project.manager_id == current_user.id
-    if not check_admin(current_user) and not is_manager:
+    if not check_admin(current_user) and not is_project_manager(project, current_user.id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only admin or project manager can remove members"
@@ -648,12 +639,12 @@ async def import_projects(
                     name=name,
                     client=client,
                     status=project_status,
-                    manager_id=manager_id,
                     reporting_area=reporting_area
                 )
                 db.add(project)
                 db.flush()
                 
+                db.add(ProjectManager(project_id=project.id, user_id=manager_id))
                 member = ProjectMember(
                     project_id=project.id,
                     user_id=manager_id

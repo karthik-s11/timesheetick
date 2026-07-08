@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Header
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.core.database import get_db
-from app.models.models import User, Project, TimeEntry, Role, UserRole, Notification, TokenBlacklist
+from app.models.models import User, Project, TimeEntry, Role, UserRole, Notification, TokenBlacklist, ProjectManager
 from app.services.email_service import email_service
 from datetime import datetime, timedelta
 import os
@@ -36,8 +36,8 @@ async def send_weekly_reminders(
 
     for manager in managers:
         # Get pending entries for projects this manager manages
-        pending = db.query(TimeEntry).join(Project).filter(
-            Project.manager_id == manager.id,
+        pending = db.query(TimeEntry).join(ProjectManager, ProjectManager.project_id == TimeEntry.project_id).filter(
+            ProjectManager.user_id == manager.id,
             TimeEntry.status == 'PENDING'
         ).all()
         
@@ -139,7 +139,7 @@ async def run_data_cleanup(
     notification_purge_date = now - timedelta(days=7)
     purged_notifications = db.query(Notification).filter(Notification.created_at < notification_purge_date).delete()
 
-    # 5. Purge expired token blacklist rows — tokens past their expiry can't be used anyway
+    # 5. Purge expired token blacklist rows ? tokens past their expiry can't be used anyway
     purged_tokens = db.query(TokenBlacklist).filter(TokenBlacklist.expires_at < now).delete()
     
     db.commit()

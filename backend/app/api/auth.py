@@ -150,10 +150,31 @@ async def login(request: LoginRequest, background_tasks: BackgroundTasks, db: Se
             user.otp_expires_at = datetime.utcnow() + timedelta(minutes=10)
             db.commit()
             
+            # Queue OTP email directly into EmailQueue (synchronous, no async needed)
             try:
-                background_tasks.add_task(email_service.send_otp_email, user.email, user.name, otp)
+                from app.models.models import EmailQueue
+                otp_html = f"""
+                <html><body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                    <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                        <h1 style="color: white; margin: 0;">Security Verification</h1>
+                    </div>
+                    <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px;">
+                        <p style="font-size: 16px; color: #334155;">Hello {user.name},</p>
+                        <p style="font-size: 16px; color: #334155;">To complete your first-time secure login and set your new password, please use the following 6-digit code:</p>
+                        <div style="text-align: center; margin: 30px 0;">
+                            <div style="background: #ffffff; border: 2px dashed #0891b2; color: #0f172a; padding: 20px 40px; font-size: 32px; letter-spacing: 8px; font-weight: bold; display: inline-block; border-radius: 8px;">
+                                {otp}
+                            </div>
+                        </div>
+                        <p style="font-size: 14px; color: #64748b; margin-top: 30px;">This code is valid for 10 minutes. Do not share this code with anyone.</p>
+                    </div>
+                </body></html>
+                """
+                eq = EmailQueue(recipient=user.email, subject="Your Login Verification Code", body_html=otp_html, status="PENDING")
+                db.add(eq)
+                db.commit()
             except Exception as e:
-                print(f"Failed to send OTP email: {str(e)}")
+                print(f"Failed to queue OTP email: {str(e)}")
             
             return LoginResponse(
                 status="otp_required",

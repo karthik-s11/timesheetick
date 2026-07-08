@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from jose import jwt, JWTError
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.models import TimeEntry, User, Project
+from app.models.models import TimeEntry, User, Project, ProjectManager
 from datetime import datetime
 import logging
 
@@ -267,8 +267,8 @@ async def bulk_approve(background_tasks: BackgroundTasks, token: str = Query(...
     
     manager_id = payload.get("manager_id")
     
-    pending_entries = db.query(TimeEntry).join(Project).filter(
-        Project.manager_id == manager_id,
+    pending_entries = db.query(TimeEntry).join(ProjectManager, ProjectManager.project_id == TimeEntry.project_id).filter(
+        ProjectManager.user_id == manager_id,
         TimeEntry.status == "PENDING"
     ).all()
     

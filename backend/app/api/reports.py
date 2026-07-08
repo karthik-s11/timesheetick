@@ -6,6 +6,7 @@ from sqlalchemy import func
 from app.core.database import get_db
 from app.api.auth import get_current_user
 from app.models.models import User, Project, ProjectMember, TimeEntry, ProjectManager
+from app.core.project_managers import get_managed_project_ids
 from decimal import Decimal
 from app.core.time_entry_activities import SPECIAL_ACTIVITY_LABELS
 
@@ -111,12 +112,7 @@ async def get_report_summary(
         team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
         team_member_ids = [m[0] for m in team_member_ids]
         
-        # Managed project IDs (Primary + Assistant)
-        primary_managed = db.query(Project.id).filter(Project.manager_id == current_user.id).all()
-        primary_ids = [p[0] for p in primary_managed]
-        assistant_managed = db.query(ProjectManager.project_id).filter(ProjectManager.user_id == current_user.id).all()
-        assistant_ids = [p[0] for p in assistant_managed]
-        all_managed_project_ids = list(set(primary_ids + assistant_ids))
+        all_managed_project_ids = get_managed_project_ids(db, current_user.id)
         
         from sqlalchemy import or_, and_
         query = query.filter(
@@ -243,11 +239,7 @@ async def get_daily_report(
                 team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
                 team_member_ids = [m[0] for m in team_member_ids]
                 
-                primary_managed = db.query(Project.id).filter(Project.manager_id == current_user.id).all()
-                primary_ids = [p[0] for p in primary_managed]
-                assistant_managed = db.query(ProjectManager.project_id).filter(ProjectManager.user_id == current_user.id).all()
-                assistant_ids = [p[0] for p in assistant_managed]
-                all_managed_project_ids = list(set(primary_ids + assistant_ids))
+                all_managed_project_ids = get_managed_project_ids(db, current_user.id)
                 
                 project_member_ids = []
                 if all_managed_project_ids:
@@ -277,12 +269,7 @@ async def get_daily_report(
             team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
             team_member_ids = [m[0] for m in team_member_ids]
             
-            # Managed project IDs (Primary + Assistant)
-            primary_managed = db.query(Project.id).filter(Project.manager_id == current_user.id).all()
-            primary_ids = [p[0] for p in primary_managed]
-            assistant_managed = db.query(ProjectManager.project_id).filter(ProjectManager.user_id == current_user.id).all()
-            assistant_ids = [p[0] for p in assistant_managed]
-            all_managed_project_ids = list(set(primary_ids + assistant_ids))
+            all_managed_project_ids = get_managed_project_ids(db, current_user.id)
             
             from sqlalchemy import or_, and_
             query = query.filter(
@@ -391,12 +378,7 @@ async def get_report_by_area(
         team_member_ids = db.query(User.id).filter(User.parent_id == current_user.id).all()
         team_member_ids = [m[0] for m in team_member_ids]
         
-        # Managed project IDs (Primary + Assistant)
-        primary_managed = db.query(Project.id).filter(Project.manager_id == current_user.id).all()
-        primary_ids = [p[0] for p in primary_managed]
-        assistant_managed = db.query(ProjectManager.project_id).filter(ProjectManager.user_id == current_user.id).all()
-        assistant_ids = [p[0] for p in assistant_managed]
-        all_managed_project_ids = list(set(primary_ids + assistant_ids))
+        all_managed_project_ids = get_managed_project_ids(db, current_user.id)
         
         from sqlalchemy import or_, and_
         query = query.filter(

@@ -265,6 +265,42 @@ class EmailService:
         """
         return await self.send_email(to_email=employee_email, subject=f"Timesheet Submitted: {project_name} ({total_hours}h)", html_content=html_content)
 
+    async def send_account_created_email(self, employee_email: str, employee_name: str, username: str, temporary_password: str, created_by: str) -> bool:
+        """Send welcome email to a newly created user with their login credentials."""
+        html_content = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+                <h1 style="color: white; margin: 0;">Welcome to Tickmarks TimeTracker</h1>
+            </div>
+            <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #e2e8f0;">
+                <p style="font-size: 16px; color: #334155;">Hello {employee_name},</p>
+                <p style="font-size: 16px; color: #334155;">Your account has been created by <strong>{created_by}</strong>. Here are your login details:</p>
+
+                <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border: 1px solid #e2e8f0;">
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Login URL:</strong> <a href="{self.frontend_url}" style="color: #0d9488;">{self.frontend_url}</a></p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Username / Email:</strong> {username}</p>
+                    <p style="margin: 5px 0; color: #64748b;"><strong>Temporary Password:</strong> <span style="font-family: monospace; background: #f1f5f9; padding: 2px 6px; border-radius: 4px;">{temporary_password}</span></p>
+                </div>
+
+                <div style="background: #fffbeb; border-left: 4px solid #f59e0b; padding: 15px; margin: 20px 0; border-radius: 4px;">
+                    <p style="margin: 0; color: #b45309; font-weight: bold;">First Login Steps:</p>
+                    <ol style="margin: 8px 0 0 0; padding-left: 20px; color: #92400e; font-size: 14px; line-height: 1.8;">
+                        <li>Log in using your username/email and the temporary password above.</li>
+                        <li>You will receive a <strong>6-digit OTP</strong> to this email address.</li>
+                        <li>Enter the OTP and set your new secure password to complete the setup.</li>
+                    </ol>
+                </div>
+
+                <div style="text-align: center; margin: 30px 0;">
+                    <a href="{self.frontend_url}" style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); color: white; padding: 14px 35px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Log In Now</a>
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        return await self.send_email(to_email=employee_email, subject="Your Tickmarks TimeTracker Account is Ready", html_content=html_content)
+
     async def send_boss_fyi_receipt(self, boss_email: str, boss_name: str, employee_name: str, project_name: str, total_hours: float, notes: Optional[str] = None, work_date: Optional[dt_module.date] = None) -> bool:
         """Send an FYI email to the reporting manager confirming their employee's submission."""
         notes_html = ""
