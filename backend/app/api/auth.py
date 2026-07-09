@@ -4,29 +4,67 @@ from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.core.security import hash_password, verify_password, create_access_token, decode_access_token, get_token_jti_and_exp
+from app.core.security import (
+    hash_password,
+    verify_password,
+    create_access_token,
+    create_refresh_token,
+    decode_access_token,
+    get_token_jti_and_exp,
+)
 from app.core.config import settings
-from app.models.models import User, Role, UserRole, TokenBlacklist
+from app.models.models import User, Role, UserRole, TokenBlacklist, RefreshToken
 from app.schemas.schemas import (
-    LoginRequest, RegisterRequest, LoginResponse, UserProfileResponse, 
-    TokenResponse, APIResponse, FirstLoginOTPRequest
+    LoginRequest, RegisterRequest, LoginResponse, UserProfileResponse,
+    TokenResponse, APIResponse, FirstLoginOTPRequest, RefreshTokenRequest, RefreshTokenResponse
 )
 from app.services.email_service import email_service
 from app.core.responses import success_response
 from fastapi import Request
 import secrets
+import re
 
 router = APIRouter()
 security = HTTPBearer(auto_error=False)
 
+
+def issue_token_pair(user: User, db: Session) -> TokenResponse:
+    access_token = create_access_token(data={"sub": str(user.id)})
+    refresh_token = create_refresh_token(data={"sub": str(user.id)})
+
+    refresh_payload = decode_access_token(refresh_token)
+    if not refresh_payload:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to create refresh token")
+
+    db.add(
+        RefreshToken(
+            user_id=user.id,
+            jti=refresh_payload["jti"],
+            expires_at=datetime.utcfromtimestamp(refresh_payload["exp"]),
+        )
+    )
+    db.query(RefreshToken).filter(RefreshToken.expires_at < datetime.utcnow()).delete()
+    db.commit()
+
+    profile = get_user_profile(user, db)
+    return TokenResponse(
+        token=access_token,
+        refresh_token=refresh_token,
+        profile=UserProfileResponse(**profile),
+    )
+
+
 def check_admin(user: User) -> bool:
     return any(role.name == "Admin" for role in user.roles)
+
 
 def check_manager(user: User) -> bool:
     return any(role.name == "Manager" for role in user.roles)
 
+
 def check_admin_or_manager(user: User) -> bool:
     return any(role.name in ["Admin", "Manager"] for role in user.roles)
+
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -40,13 +78,12 @@ async def get_current_user(
         )
     token = credentials.credentials
     payload = decode_access_token(token)
-    if not payload:
+    if not payload or payload.get("type") != "access":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token"
         )
 
-    # Reject tokens that have been explicitly invalidated via logout
     jti = payload.get("jti")
     if jti:
         blacklisted = db.query(TokenBlacklist).filter(TokenBlacklist.jti == jti).first()
@@ -62,14 +99,14 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token payload"
         )
-    
+
     user = db.query(User).filter(User.id == int(user_id)).first()
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found"
         )
-    
+
     return user
 
 
@@ -80,11 +117,11 @@ def get_user_profile(user: User, db: Session) -> dict:
         manager = db.query(User).filter(User.id == user.parent_id).first()
         if manager:
             manager_name = manager.name
-    
+
     roles = []
     for role in user.roles:
         roles.append({"id": str(role.id), "value": role.name})
-    
+
     return {
         "id": user.id,
         "name": user.name,
@@ -102,13 +139,12 @@ def get_user_profile(user: User, db: Session) -> dict:
 @router.post("/login", response_model=LoginResponse)
 async def login(request: LoginRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     try:
-        # Support login via email OR username
         identifier = request.identifier.strip()
         if "@" in identifier:
             user = db.query(User).filter(User.email.ilike(identifier)).first()
         else:
             user = db.query(User).filter(User.username.ilike(identifier)).first()
-        
+
         if not user or not verify_password(request.password, user.password_hash):
             return LoginResponse(
                 status="error",
@@ -117,14 +153,13 @@ async def login(request: LoginRequest, background_tasks: BackgroundTasks, db: Se
                 data=None,
                 errors=["Invalid email/username or password"]
             )
-        
+
         if not user.status:
-            # Check if email is verified. If verified but status is False, it means pending admin approval.
             if user.email_verified:
                 message = "Your account is pending administrator activation. Please contact support."
             else:
                 message = "Please verify your email address before logging in."
-                
+
             return LoginResponse(
                 status="error",
                 statusCode=403,
@@ -132,7 +167,7 @@ async def login(request: LoginRequest, background_tasks: BackgroundTasks, db: Se
                 data=None,
                 errors=[message]
             )
-        
+
         if not user.email_verified:
             return LoginResponse(
                 status="error",
@@ -141,16 +176,13 @@ async def login(request: LoginRequest, background_tasks: BackgroundTasks, db: Se
                 data=None,
                 errors=["Email not verified"]
             )
-        
+
         if getattr(user, "requires_password_change", False):
-            import secrets
-            from datetime import timedelta
             otp = str(secrets.randbelow(900000) + 100000)
             user.otp_code = otp
             user.otp_expires_at = datetime.utcnow() + timedelta(minutes=10)
             db.commit()
-            
-            # Queue OTP email directly into EmailQueue (synchronous, no async needed)
+
             try:
                 from app.models.models import EmailQueue
                 otp_html = f"""
@@ -175,7 +207,7 @@ async def login(request: LoginRequest, background_tasks: BackgroundTasks, db: Se
                 db.commit()
             except Exception as e:
                 print(f"Failed to queue OTP email: {str(e)}")
-            
+
             return LoginResponse(
                 status="otp_required",
                 statusCode=403,
@@ -183,15 +215,12 @@ async def login(request: LoginRequest, background_tasks: BackgroundTasks, db: Se
                 data=None,
                 errors=[]
             )
-        
-        access_token = create_access_token(data={"sub": str(user.id)})
-        profile = get_user_profile(user, db)
-        
+
         return LoginResponse(
             status="success",
             statusCode=200,
             message="Login successful",
-            data=TokenResponse(token=access_token, profile=UserProfileResponse(**profile)),
+            data=issue_token_pair(user, db),
             errors=[]
         )
     except Exception as e:
@@ -207,9 +236,9 @@ async def login(request: LoginRequest, background_tasks: BackgroundTasks, db: Se
         )
 
 
-
 @router.post("/logout")
 async def logout(
+    request: RefreshTokenRequest | None = None,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db)
 ):
@@ -224,18 +253,72 @@ async def logout(
     result = get_token_jti_and_exp(token)
     if result:
         jti, expires_at = result
-        # Only insert if not already blacklisted (idempotent)
         existing = db.query(TokenBlacklist).filter(TokenBlacklist.jti == jti).first()
         if not existing:
             db.add(TokenBlacklist(jti=jti, expires_at=expires_at))
-            # Also opportunistically purge any already-expired rows to keep the table small
             db.query(TokenBlacklist).filter(TokenBlacklist.expires_at < datetime.utcnow()).delete()
-            db.commit()
+
+    if request and request.refresh_token:
+        refresh_payload = decode_access_token(request.refresh_token)
+        if refresh_payload and refresh_payload.get("type") == "refresh":
+            refresh_jti = refresh_payload.get("jti")
+            if refresh_jti:
+                stored_refresh = db.query(RefreshToken).filter(RefreshToken.jti == refresh_jti).first()
+                if stored_refresh and not stored_refresh.revoked_at:
+                    stored_refresh.revoked_at = datetime.utcnow()
+
+    db.commit()
 
     return {"status": "success", "statusCode": 200, "message": "Logged out successfully", "data": None, "errors": []}
 
 
-import re
+@router.post("/refresh")
+async def refresh_tokens(request: RefreshTokenRequest, db: Session = Depends(get_db)):
+    payload = decode_access_token(request.refresh_token)
+    if not payload or payload.get("type") != "refresh":
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired refresh token")
+
+    refresh_jti = payload.get("jti")
+    user_id = payload.get("sub")
+    if not refresh_jti or not user_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token payload")
+
+    stored_token = db.query(RefreshToken).filter(RefreshToken.jti == refresh_jti).first()
+    if not stored_token or stored_token.revoked_at or stored_token.expires_at < datetime.utcnow():
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token has been revoked or expired")
+
+    user = db.query(User).filter(User.id == int(user_id)).first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    if not user.status or not user.email_verified:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account is not active")
+
+    new_access_token = create_access_token(data={"sub": str(user.id)})
+    new_refresh_token = create_refresh_token(data={"sub": str(user.id)})
+    new_refresh_payload = decode_access_token(new_refresh_token)
+    if not new_refresh_payload:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to rotate refresh token")
+
+    stored_token.revoked_at = datetime.utcnow()
+    stored_token.replaced_by_jti = new_refresh_payload["jti"]
+    db.add(
+        RefreshToken(
+            user_id=user.id,
+            jti=new_refresh_payload["jti"],
+            expires_at=datetime.utcfromtimestamp(new_refresh_payload["exp"]),
+        )
+    )
+    db.query(RefreshToken).filter(RefreshToken.expires_at < datetime.utcnow()).delete()
+    db.commit()
+
+    return {
+        "status": "success",
+        "statusCode": 200,
+        "message": "Token refreshed successfully",
+        "data": RefreshTokenResponse(token=new_access_token, refresh_token=new_refresh_token),
+        "errors": [],
+    }
+
 
 @router.post("/verify-first-login", response_model=LoginResponse)
 async def verify_first_login(request: FirstLoginOTPRequest, db: Session = Depends(get_db)):
@@ -246,49 +329,44 @@ async def verify_first_login(request: FirstLoginOTPRequest, db: Session = Depend
         user = db.query(User).filter(User.username.ilike(identifier)).first()
     if not user:
         return LoginResponse(status="error", statusCode=404, message="User not found", data=None, errors=["User not found"])
-    
+
     if not getattr(user, "requires_password_change", False):
         return LoginResponse(status="error", statusCode=400, message="Password change not required", data=None, errors=["Not required"])
-        
+
     if not user.otp_code or user.otp_code != request.otp:
         return LoginResponse(status="error", statusCode=400, message="Invalid OTP", data=None, errors=["Invalid OTP"])
-        
+
     if not user.otp_expires_at or user.otp_expires_at < datetime.utcnow():
         return LoginResponse(status="error", statusCode=400, message="OTP expired", data=None, errors=["OTP expired"])
-        
+
     pwd = request.new_password
     if len(pwd) < 8 or not re.search(r"[A-Z]", pwd) or not re.search(r"\d", pwd) or not re.search(r"[!@#$%^&*(),.?\":{}|<>]", pwd):
         msg = "Password must be at least 8 characters, with 1 uppercase, 1 number, and 1 special character."
         return LoginResponse(status="error", statusCode=400, message=msg, data=None, errors=[msg])
-    
-    # Policy: Cannot match default password
+
     if pwd == settings.DEFAULT_PASSWORD:
         return LoginResponse(status="error", statusCode=400, message="New password cannot be the default password.", data=None, errors=["Invalid password"])
-        
-    # Policy: Cannot match current password
+
     if verify_password(pwd, user.password_hash):
         return LoginResponse(status="error", statusCode=400, message="New password cannot be the same as the current password.", data=None, errors=["Invalid password"])
-        
+
     user.password_hash = hash_password(pwd)
     user.requires_password_change = False
     user.otp_code = None
     user.otp_expires_at = None
     db.commit()
-    
-    access_token = create_access_token(data={"sub": str(user.id)})
-    profile = get_user_profile(user, db)
+
     return LoginResponse(
         status="success",
         statusCode=200,
         message="Password changed successfully",
-        data=TokenResponse(token=access_token, profile=UserProfileResponse(**profile)),
+        data=issue_token_pair(user, db),
         errors=[]
     )
 
 
 @router.post("/register", response_model=LoginResponse)
 async def register(request: RegisterRequest, http_request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
-    # Check if email exists
     existing_user = db.query(User).filter(User.email == request.email).first()
     if existing_user:
         return LoginResponse(
@@ -298,29 +376,26 @@ async def register(request: RegisterRequest, http_request: Request, background_t
             data=None,
             errors=["Email already registered"]
         )
-    
-    # Create user as DEACTIVATED (status=False) until Admin review
+
     user = User(
         name=request.name,
         email=request.email,
         password_hash=hash_password(request.password),
-        status=False, # ← Pending Admin Approval
+        status=False,
         email_verified=False,
         verification_token=secrets.token_urlsafe(32)
     )
     db.add(user)
     db.commit()
     db.refresh(user)
-    
-    # Default role is ALWAYS 'Member' for self-registration
+
     member_role = db.query(Role).filter(Role.name == "Member").first()
     if member_role:
         user_role = UserRole(user_id=user.id, role_id=member_role.id)
         db.add(user_role)
-    
+
     db.commit()
-    
-    # Send verification email
+
     origin = http_request.headers.get("origin")
     background_tasks.add_task(
         email_service.send_verification_email,
@@ -329,8 +404,7 @@ async def register(request: RegisterRequest, http_request: Request, background_t
         token=user.verification_token,
         base_url=origin
     )
-    
-    # Return success immediately
+
     return LoginResponse(
         status="success",
         statusCode=201,
@@ -343,19 +417,17 @@ async def register(request: RegisterRequest, http_request: Request, background_t
 @router.get("/verify-email")
 async def verify_email(token: str, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.verification_token == token).first()
-    
+
     if not user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid verification token"
         )
-    
+
     user.email_verified = True
     user.verification_token = None
     db.commit()
-    
-    # Send follow-up email
-    from app.services.email_service import email_service
+
     if user.requires_password_change:
         background_tasks.add_task(
             email_service.send_post_verification_instructions,
@@ -368,16 +440,15 @@ async def verify_email(token: str, background_tasks: BackgroundTasks, db: Sessio
             email=user.email,
             name=user.name
         )
-    
+
     return success_response("Email verified successfully")
 
 
 @router.post("/resend-verification")
 async def resend_verification(email: str, http_request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == email).first()
-    
+
     if not user:
-        # Standard security practice: don't reveal if email exists
         return {
             "status": "success",
             "statusCode": 200,
@@ -385,7 +456,7 @@ async def resend_verification(email: str, http_request: Request, background_task
             "data": None,
             "errors": []
         }
-    
+
     if user.email_verified:
         return {
             "status": "success",
@@ -394,10 +465,10 @@ async def resend_verification(email: str, http_request: Request, background_task
             "data": None,
             "errors": []
         }
-    
+
     user.verification_token = secrets.token_urlsafe(32)
     db.commit()
-    
+
     origin = http_request.headers.get("origin")
     background_tasks.add_task(
         email_service.send_verification_email,
@@ -406,7 +477,7 @@ async def resend_verification(email: str, http_request: Request, background_task
         token=user.verification_token,
         base_url=origin
     )
-    
+
     return {
         "status": "success",
         "statusCode": 200,
@@ -420,9 +491,8 @@ async def resend_verification(email: str, http_request: Request, background_task
 async def request_password_reset(request: dict, http_request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     email = request.get('email')
     user = db.query(User).filter(User.email == email).first()
-    
+
     if not user:
-        # Standard security practice: don't reveal if email exists
         return {
             "status": "success",
             "statusCode": 200,
@@ -430,14 +500,12 @@ async def request_password_reset(request: dict, http_request: Request, backgroun
             "data": None,
             "errors": []
         }
-    
-    # Generate a password reset token (valid for 24 hours)
+
     reset_token = secrets.token_urlsafe(32)
     user.password_reset_token = reset_token
     user.password_reset_token_expires = datetime.utcnow() + timedelta(hours=24)
     db.commit()
-    
-    # Send password reset email
+
     origin = http_request.headers.get("origin")
     background_tasks.add_task(
         email_service.send_password_reset_email,
@@ -446,7 +514,7 @@ async def request_password_reset(request: dict, http_request: Request, backgroun
         token=reset_token,
         base_url=origin
     )
-    
+
     return {
         "status": "success",
         "statusCode": 200,
@@ -460,53 +528,48 @@ async def request_password_reset(request: dict, http_request: Request, backgroun
 async def reset_password(request: dict, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     token = request.get('token')
     new_password = request.get('new_password')
-    
+
     if not token or not new_password:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Token and new password are required"
         )
-    
+
     user = db.query(User).filter(
         User.password_reset_token == token,
         User.password_reset_token_expires > datetime.utcnow()
     ).first()
-    
+
     if not user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or expired reset token"
         )
-    
-    # Policy: Password Strength & Checks
+
     if not isinstance(new_password, str) or len(new_password) < 8 or not re.search(r"[A-Z]", new_password) or not re.search(r"\d", new_password) or not re.search(r"[!@#$%^&*(),.?\":{}|<>]", new_password):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Password must be at least 8 characters, with 1 uppercase, 1 number, and 1 special character."
         )
-    
-    # Policy: Cannot match default password
+
     if new_password == settings.DEFAULT_PASSWORD:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="New password cannot be the default password."
         )
-        
-    # Policy: Cannot match current password
+
     if verify_password(new_password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="New password cannot be the same as the current password."
         )
-        
-    # Update password
+
     user.password_hash = hash_password(new_password)
     user.password_reset_token = None
     user.password_reset_token_expires = None
-    user.requires_password_change = False  # Password is newly set, clear the force flag
+    user.requires_password_change = False
     db.commit()
-    
-    # Send confirmation email
+
     try:
         background_tasks.add_task(
             email_service.send_password_changed_email,
@@ -515,5 +578,5 @@ async def reset_password(request: dict, background_tasks: BackgroundTasks, db: S
         )
     except Exception as e:
         print(f"Failed to queue password changed email: {str(e)}")
-    
+
     return success_response("Password has been reset successfully")

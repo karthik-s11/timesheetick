@@ -209,3 +209,20 @@ class TokenBlacklist(Base):
 
     def __repr__(self):
         return f"<TokenBlacklist(jti='{self.jti}', expires_at={self.expires_at})>"
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    user_id = Column(BigInteger, ForeignKey("users.id"), nullable=False, index=True)
+    jti = Column(String(64), nullable=False, unique=True, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    revoked_at = Column(DateTime, nullable=True)
+    replaced_by_jti = Column(String(64), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    user = relationship("User")
+
+    def __repr__(self):
+        return f"<RefreshToken(user_id={self.user_id}, jti='{self.jti}', expires_at={self.expires_at})>"
+

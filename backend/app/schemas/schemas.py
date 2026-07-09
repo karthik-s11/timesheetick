@@ -100,7 +100,17 @@ class FirstLoginOTPRequest(BaseModel):
 
 class TokenResponse(BaseModel):
     token: str
+    refresh_token: str
     profile: UserProfileResponse
+
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str
+
+
+class RefreshTokenResponse(BaseModel):
+    token: str
+    refresh_token: str
 
 
 class LoginResponse(BaseModel):
@@ -356,6 +366,7 @@ class FeedbackCreate(BaseModel):
     email: EmailStr
     category: str
     message: str
+
 
 
 

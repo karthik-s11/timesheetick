@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     JWT_ALG: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     SERVICE_SECRET: str = Field("0K&A^ey7-W7kZ|U^3KBR$TrTabNY7UwZST!#sjMqUtuz4I%F.rp*#4$Vm^RjP%c}")
     DEFAULT_PASSWORD: str = "Tickmarks@123"
     
@@ -49,3 +50,4 @@ print(f"  Environment: {settings.ENVIRONMENT}")
 print(f"  DATABASE_URL: {'SET' if settings.DATABASE_URL else 'NOT SET'}")
 print(f"  Frontend URL: {settings.FRONTEND_URL}")
 print("=" * 50)
+

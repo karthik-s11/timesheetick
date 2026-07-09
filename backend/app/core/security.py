@@ -4,12 +4,13 @@ from datetime import datetime, timedelta
 from typing import Optional
 from jose import jwt
 from passlib.context import CryptContext
+from app.core.config import settings
 
 # Setup password hashing
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-SECRET_KEY = os.getenv("JWT_SECRET_KEY", "7f3b89e2c1d4a0f6b8e2d4c1a0f6b8e2")
-ALGORITHM = "HS256"
+SECRET_KEY = os.getenv("JWT_SECRET_KEY", settings.JWT_SECRET_KEY)
+ALGORITHM = settings.ALGORITHM
 
 def hash_password(password: str) -> str:
     return pwd_context.hash(password)
@@ -17,12 +18,25 @@ def hash_password(password: str) -> str:
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
+def _create_token(data: dict, token_type: str, expires_delta: timedelta):
     to_encode = data.copy()
-    expire = datetime.utcnow() + (expires_delta or timedelta(minutes=15))
-    # Embed a unique JWT ID so individual tokens can be blacklisted on logout
-    to_encode.update({"exp": expire, "jti": str(uuid.uuid4())})
+    expire = datetime.utcnow() + expires_delta
+    to_encode.update({"exp": expire, "jti": str(uuid.uuid4()), "type": token_type})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
+    return _create_token(
+        data=data,
+        token_type="access",
+        expires_delta=expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
+    )
+
+def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None):
+    return _create_token(
+        data=data,
+        token_type="refresh",
+        expires_delta=expires_delta or timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+    )
 
 def decode_access_token(token: str):
     try:

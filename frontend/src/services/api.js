@@ -9,20 +9,37 @@ const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 30000, // 30s timeout so requests don't hang forever
+  timeout: 30000,
 });
 
-// ─── Maintenance Mode Detection ──────────────────────────────────────────────
-// Status codes that indicate the backend is down / deploying
+const authClient = axios.create({
+  baseURL: API_BASE_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  timeout: 30000,
+});
+
 const MAINTENANCE_STATUSES = new Set([502, 503, 504]);
 let maintenanceActive = false;
 let recoveryInterval = null;
+let refreshPromise = null;
+
+const clearAuthStorage = () => {
+  localStorage.removeItem('token');
+  localStorage.removeItem('refreshToken');
+  localStorage.removeItem('user');
+};
+
+const redirectToLogin = () => {
+  clearAuthStorage();
+  window.location.href = '/';
+};
 
 const fireMaintenanceEvent = () => {
   if (!maintenanceActive) {
     maintenanceActive = true;
     window.dispatchEvent(new CustomEvent('app:maintenance'));
-    // Poll the health endpoint every 15 s until the backend comes back
     if (!recoveryInterval) {
       recoveryInterval = setInterval(async () => {
         try {
@@ -33,20 +50,35 @@ const fireMaintenanceEvent = () => {
             recoveryInterval = null;
             window.dispatchEvent(new CustomEvent('app:recovered'));
           }
-        } catch (_) { /* still down, keep polling */ }
+        } catch (_) {}
       }, 15000);
     }
   }
 };
 
-// Keep backend warm: ping /health every 10 minutes to prevent Render cold starts
 const pingBackend = () => {
   fetch(`${BACKEND_BASE}/health`, { method: 'GET', cache: 'no-store' }).catch(() => {});
 };
-pingBackend(); // Ping immediately on app load
-setInterval(pingBackend, 10 * 60 * 1000); // Then every 10 minutes
+pingBackend();
+setInterval(pingBackend, 10 * 60 * 1000);
 
-// Request interceptor to add auth token
+const performTokenRefresh = async () => {
+  const refreshToken = localStorage.getItem('refreshToken');
+  if (!refreshToken) {
+    throw new Error('No refresh token available');
+  }
+
+  const response = await authClient.post('/auth/refresh', { refresh_token: refreshToken });
+  const tokens = response.data?.data;
+  if (!tokens?.token || !tokens?.refresh_token) {
+    throw new Error('Refresh response missing tokens');
+  }
+
+  localStorage.setItem('token', tokens.token);
+  localStorage.setItem('refreshToken', tokens.refresh_token);
+  return tokens.token;
+};
+
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
@@ -58,46 +90,62 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor to handle errors
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
     const status = error.response?.status;
+    const originalRequest = error.config || {};
     const isNetworkError = !error.response && (error.code === 'ECONNABORTED' || error.message === 'Network Error');
 
-    // Trigger maintenance overlay for gateway errors or complete network failures
     if (MAINTENANCE_STATUSES.has(status) || isNetworkError) {
       fireMaintenanceEvent();
     }
 
-    if (status === 401) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      window.location.href = '/';
+    if (status === 401 && !originalRequest._retry && !originalRequest.url?.includes('/auth/refresh')) {
+      const refreshToken = localStorage.getItem('refreshToken');
+      if (!refreshToken) {
+        redirectToLogin();
+        return Promise.reject(error);
+      }
+
+      originalRequest._retry = true;
+
+      try {
+        if (!refreshPromise) {
+          refreshPromise = performTokenRefresh().finally(() => {
+            refreshPromise = null;
+          });
+        }
+        const newAccessToken = await refreshPromise;
+        originalRequest.headers = originalRequest.headers || {};
+        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+        return api(originalRequest);
+      } catch (refreshError) {
+        redirectToLogin();
+        return Promise.reject(refreshError);
+      }
     }
+
     return Promise.reject(error);
   }
 );
 
-// Auth API
 export const authAPI = {
-  // Corrected path and data mapping
   login: async (identifier, password) => {
     const response = await api.post('/auth/login', { identifier, password });
-    return response; 
+    return response;
   },
-  logout: () => api.post('/auth/logout'),
+  logout: () => api.post('/auth/logout', { refresh_token: localStorage.getItem('refreshToken') }),
+  refreshToken: (refreshToken) => authClient.post('/auth/refresh', { refresh_token: refreshToken }),
   register: (data) => api.post('/auth/register', data),
   verifyEmail: (token) => api.get(`/auth/verify-email?token=${token}`),
   resendVerification: (email) => api.post('/auth/resend-verification', null, { params: { email } }),
   requestPasswordReset: (email) => api.post('/auth/request-password-reset', { email }),
   resetPassword: (token, newPassword) => api.post('/auth/reset-password', { token, new_password: newPassword }),
   verifyFirstLogin: (data) => api.post('/auth/verify-first-login', data),
-  // Corrected path
   getCurrentUser: () => api.get('/users/me'),
 };
 
-// Users API
 export const usersAPI = {
   list: (params) => api.get('/users', { params }),
   get: (id) => api.get(`/users/${id}`),
@@ -113,9 +161,7 @@ export const usersAPI = {
   updateMyTimezone: (timezone) => api.patch(`/users/me/timezone?timezone=${encodeURIComponent(timezone)}`),
 };
 
-// Projects API
 export const projectsAPI = {
-  // Removed redundant /projects/projects
   list: (params) => api.get('/projects', { params }),
   get: (id) => api.get(`/projects/${id}`),
   create: (data) => api.post('/projects', data),
@@ -126,9 +172,7 @@ export const projectsAPI = {
   removeMember: (projectId, userId) => api.delete(`/projects/${projectId}/members/${userId}`),
 };
 
-// Time Entries API
 export const timeEntriesAPI = {
-  // Removed redundant /time-entries/time-entries
   list: (params) => api.get('/time-entries', { params }),
   get: (id) => api.get(`/time-entries/${id}`),
   create: (data) => api.post('/time-entries', data),
@@ -144,7 +188,6 @@ export const timeEntriesAPI = {
   addComment: (id, comment) => api.post(`/time-entries/${id}/comments`, { comment }),
 };
 
-// Reports API
 export const reportsAPI = {
   getSummary: (params) => api.get('/reports/summary', { params }),
   getDaily: (params) => api.get('/reports/daily', { params }),
@@ -152,7 +195,6 @@ export const reportsAPI = {
   getUserReport: (userId, params) => api.get(`/reports/user/${userId}`, { params }),
 };
 
-// Notifications API
 export const notificationsAPI = {
   getNotifications: (params) => api.get('/notifications', { params }),
   markAsRead: (id) => api.patch(`/notifications/${id}/read`),

@@ -4,6 +4,7 @@ import { authAPI } from '../services/api';
 const useAuthStore = create((set, get) => ({
   user: JSON.parse(localStorage.getItem('user')) || null,
   token: localStorage.getItem('token') || null,
+  refreshToken: localStorage.getItem('refreshToken') || null,
   isAuthenticated: !!localStorage.getItem('token'),
   loading: false,
   error: null,
@@ -39,11 +40,13 @@ const useAuthStore = create((set, get) => ({
       }
 
       localStorage.setItem('token', data.token);
+      localStorage.setItem('refreshToken', data.refresh_token);
       localStorage.setItem('user', JSON.stringify(data.profile));
       
       set({
         user: data.profile,
         token: data.token,
+        refreshToken: data.refresh_token,
         isAuthenticated: true,
         loading: false,
         error: null,
@@ -70,11 +73,13 @@ const useAuthStore = create((set, get) => ({
       }
 
       localStorage.setItem('token', data.token);
+      localStorage.setItem('refreshToken', data.refresh_token);
       localStorage.setItem('user', JSON.stringify(data.profile));
       
       set({
         user: data.profile,
         token: data.token,
+        refreshToken: data.refresh_token,
         isAuthenticated: true,
         loading: false,
         error: null,
@@ -108,14 +113,14 @@ const useAuthStore = create((set, get) => ({
   },
 
   logout: () => {
-    // Fire-and-forget: blacklist the token server-side so it can't be reused
-    // even if the user just clears cookies/localStorage manually
     try { authAPI.logout().catch(() => {}); } catch (_) {}
     localStorage.removeItem('token');
+    localStorage.removeItem('refreshToken');
     localStorage.removeItem('user');
     set({
       user: null,
       token: null,
+      refreshToken: null,
       isAuthenticated: false,
       error: null,
     });
@@ -147,6 +152,3 @@ const useAuthStore = create((set, get) => ({
 }));
 
 export default useAuthStore;
-
-
-
