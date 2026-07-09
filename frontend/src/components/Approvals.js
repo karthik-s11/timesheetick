@@ -373,7 +373,7 @@ const getStatusBadge = (status) => `badge badge-${status.toLowerCase()}`;
           <p>Review and approve time entries</p>
         </div>
         <div className="header-actions" style={{ gap: '12px', alignItems: 'center' }}>
-          <div className="search-box">
+          <div className="search-container">
              <Search size={18} className="search-icon" />
              <input
                type="text"
@@ -778,6 +778,7 @@ const getStatusBadge = (status) => `badge badge-${status.toLowerCase()}`;
 };
 
 export default Approvals;
+
 
 
 
